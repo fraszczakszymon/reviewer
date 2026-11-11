@@ -91,3 +91,11 @@ button {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Scrollable without a visible scrollbar (long file paths in headers). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

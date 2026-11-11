@@ -252,7 +252,6 @@ function Entry({
           )}
         >
           <span className="group-hover:underline">#{number}</span>
-          <FollowEye number={number} followed size={12} />
         </button>
       ) : (
         <span className="inline-flex items-center gap-1 text-muted">

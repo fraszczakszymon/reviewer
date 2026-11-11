@@ -17,7 +17,9 @@
  *   lines, "+"), file headers a comment button, and `draft` rows show drafts and the comment box.
  */
 import clsx from "clsx";
-import { memo, useEffect, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CheckIcon, CopyIcon } from "@primer/octicons-react";
+import { copyText } from "../pr/CopyChip";
 import type {
   AppliedSource,
   AppliedState,
@@ -139,6 +141,8 @@ export const RowView = memo(function RowView({
     case "diffOfDiffs":
       return <DiffOfDiffsLineRow row={row} />;
     case "end":
+      // A collapsed file is just its (fully rounded) header: no card bottom under it.
+      if (context.states[row.file]?.collapsed) return <div className="h-1" />;
       return (
         <div className="h-4 px-4">
           <div className="h-1 rounded-b-md border-x border-b border-separator" />
@@ -212,7 +216,8 @@ function FileHeaderRow({
     <div className="bg-window px-4 pt-2">
       <div
         className={clsx(
-          "flex h-9 items-center gap-2 rounded-t-md border bg-surface pl-1 pr-2",
+          "flex h-9 items-center gap-2 border bg-surface pl-1 pr-2",
+          collapsed ? "rounded-md" : "rounded-t-md",
           focused ? "border-accent" : "border-separator",
           pinned && "shadow-[0_2px_4px_rgb(0_0_0/0.06)]",
         )}
@@ -231,13 +236,12 @@ function FileHeaderRow({
           <ChevronIcon className={clsx("transition-transform", !collapsed && "rotate-90")} />
         </button>
         <StatusLetter status={file.status} />
-        <span
-          className="selectable min-w-0 truncate font-mono text-sm"
+        <FilePath
+          path={file.path}
+          oldPath={renamed ? file.oldPath : null}
           title={renamed ? `${file.oldPath} → ${file.newPath}` : file.path}
-        >
-          {renamed && <span className="text-muted">{file.oldPath} → </span>}
-          {file.path}
-        </span>
+        />
+        <CopyPathButton path={file.path} />
         <Counts additions={file.additions} deletions={file.deletions} />
         {file.noise && <Badge>generated</Badge>}
         <span className="ml-auto flex shrink-0 items-center gap-1">
@@ -254,10 +258,17 @@ function FileHeaderRow({
               Hide diff
             </HeaderButton>
           )}
-          {file.gaps.length > 0 && !collapsed && (
+          {!collapsed && !isSingleItem(file) && (
+            // Always present for files with hunks, so the header doesn't shift; disabled when the
+            // diff already covers the whole file (a new file, or one changed top to bottom).
             <HeaderButton
               pressed={context.fullFile[fileIndex]}
-              title="Show the whole file with changes inline"
+              disabled={file.gaps.every((gap) => gap.lines === 0)}
+              title={
+                file.gaps.every((gap) => gap.lines === 0)
+                  ? "The whole file is already shown"
+                  : "Show the whole file with changes inline"
+              }
               onClick={() => context.onToggleFullFile(fileIndex)}
             >
               Full file
@@ -355,11 +366,13 @@ function ApplyToggle({
 
 function HeaderButton({
   pressed,
+  disabled,
   title,
   onClick,
   children,
 }: {
   pressed?: boolean;
+  disabled?: boolean;
   title?: string;
   onClick: () => void;
   children: ReactNode;
@@ -369,13 +382,19 @@ function HeaderButton({
       type="button"
       title={title}
       aria-pressed={pressed}
+      aria-disabled={disabled || undefined}
       className={clsx(
         "h-6 rounded px-2 text-xs font-medium transition-colors",
-        pressed ? "bg-accent/15 text-accent" : "text-muted hover:bg-fg/10 hover:text-fg",
+        disabled
+          ? "cursor-default text-subtle opacity-60"
+          : pressed
+            ? "bg-accent/15 text-accent"
+            : "text-muted hover:bg-fg/10 hover:text-fg",
       )}
       onClick={(event) => {
         event.stopPropagation();
-        onClick();
+        // aria-disabled rather than disabled, so the tooltip still explains why.
+        if (!disabled) onClick();
       }}
     >
       {children}
@@ -664,5 +683,62 @@ function LoadingRow({
         Loading {lines} unchanged {lines === 1 ? "line" : "lines"}…
       </div>
     </Card>
+  );
+}
+
+/**
+ * A file's path in its header: one line that scrolls sideways when it's long (trackpad or shift +
+ * wheel), starting scrolled to the end so the file name is what shows.
+ */
+function FilePath({
+  path,
+  oldPath,
+  title,
+}: {
+  path: string;
+  oldPath: string | null;
+  title: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (element) element.scrollLeft = element.scrollWidth;
+  }, [path, oldPath]);
+  return (
+    <span
+      ref={ref}
+      className="selectable no-scrollbar min-w-0 overflow-x-auto whitespace-nowrap font-mono text-sm"
+      title={title}
+    >
+      {oldPath && <span className="text-muted">{oldPath} → </span>}
+      {path}
+    </span>
+  );
+}
+
+/** Copies a file's path; a check shows briefly once it's on the clipboard. */
+function CopyPathButton({ path }: { path: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      aria-label={copied ? "Path copied" : "Copy path"}
+      title={copied ? "Copied" : "Copy path"}
+      className={clsx(
+        "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-fg/10",
+        copied ? "text-success" : "text-muted",
+      )}
+      onClick={(event) => {
+        event.stopPropagation();
+        void copyText(path).then((ok) => ok && setCopied(true));
+      }}
+    >
+      {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+    </button>
   );
 }
