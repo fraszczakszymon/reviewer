@@ -2,8 +2,7 @@ import clsx from "clsx";
 import { useRef } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { showRepositoryMenu, type Repository, type RepositoryId } from "../lib/core";
-import { basename } from "../lib/format";
-import { FolderIcon, GearIcon, PlusIcon, RepoIcon } from "./icons";
+import { GearIcon, PlusIcon, RepoIcon } from "./icons";
 import { IconButton, Kbd, focusRing } from "./ui";
 
 export function Sidebar({
@@ -186,16 +185,20 @@ function RepositoryList({
                       focusRing,
                     )}
                   >
-                    <span className="flex items-center gap-1.5">
-                      <RepoIcon className="shrink-0 text-muted" />
-                      <span className="truncate font-medium">{repository.name}</span>
-                    </span>
-                    <span
-                      title={repository.folders.map((folder) => folder.path).join("\n")}
-                      className="mt-0.5 flex items-center gap-1 pl-[22px] text-xs text-subtle"
-                    >
-                      <FolderIcon width={12} height={12} className="shrink-0" />
-                      <span className="truncate">{describeFolders(repository)}</span>
+                    <span className="flex items-center gap-2">
+                      <RepoIcon width={20} height={20} className="shrink-0 text-muted" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{repository.name}</span>
+                        <span
+                          title={repository.folders.map((folder) => folder.path).join("\n")}
+                          className={clsx(
+                            "block truncate text-xs",
+                            repository.folders.length === 0 ? "text-warning" : "text-subtle",
+                          )}
+                        >
+                          {describeRepository(repository)}
+                        </span>
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -222,12 +225,18 @@ function groupByOwner(repositories: Repository[]): { owner: string; members: Rep
   return groups;
 }
 
-function describeFolders(repository: Repository): string {
-  const main = repository.folders.find((folder) => folder.isMain);
+/** "12 open PRs · 3 worktrees". The PR count appears once the PR list has been loaded. */
+function describeRepository(repository: Repository): string {
+  if (repository.folders.length === 0) return "Clone not found";
   const worktrees = repository.folders.filter((folder) => !folder.isMain).length;
-  if (repository.folders.length === 0) return "clone not found";
-  const name = main ? basename(main.path) : "clone";
-  return worktrees === 0
-    ? name
-    : `${name} + ${worktrees} ${worktrees === 1 ? "worktree" : "worktrees"}`;
+  const parts = [worktrees === 0 ? "no worktrees" : plural(worktrees, "worktree")];
+  const openPullRequests = (repository as { openPullRequestCount?: number | null })
+    .openPullRequestCount;
+  if (openPullRequests != null) parts.unshift(plural(openPullRequests, "open PR"));
+  const text = parts.join(" · ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
