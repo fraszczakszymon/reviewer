@@ -62,45 +62,66 @@ pub async fn register_repository(
     with_core(app, move |core| core.register_repository(&path)).await
 }
 
-/// Opens the repository's main clone (or, failing that, its first worktree) in Finder. Takes an
-/// id rather than a path, so the UI can only open folders of registered repositories.
+/// Where "Open" sends a repository's folder.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OpenTarget {
+    Finder,
+    /// Terminal.app. A choice of terminal can come with the editor setting (ticket 13).
+    Terminal,
+}
+
+impl OpenTarget {
+    fn label(self) -> &'static str {
+        match self {
+            OpenTarget::Finder => "Finder",
+            OpenTarget::Terminal => "Terminal",
+        }
+    }
+}
+
+/// Opens the repository's main clone (or, failing that, its first worktree) in Finder or
+/// Terminal. Takes an id rather than a path, so the UI can only open folders of registered
+/// repositories.
 #[tauri::command]
-pub async fn reveal_repository_in_finder(
+pub async fn open_repository(
     app: AppHandle,
     id: RepositoryId,
+    target: OpenTarget,
 ) -> Result<(), ErrorMessage> {
-    with_core(app, move |core| core.repository(id))
-        .await
-        .and_then(|repository| {
-            let folder = repository
-                .folders
-                .iter()
-                .find(|folder| folder.is_main)
-                .or_else(|| repository.folders.first())
-                .ok_or_else(|| {
-                    ErrorMessage::new(
-                        "folder_not_found",
-                        format!(
-                            "No local folder of {} was found. Was the clone moved or deleted?",
-                            repository.full_name
-                        ),
-                    )
-                })?;
-            std::process::Command::new("/usr/bin/open")
-                .arg(&folder.path)
-                .status()
-                .map_err(|error| {
-                    ErrorMessage::new("open_failed", format!("Couldn't open Finder: {error}"))
-                })
-                .and_then(|status| {
-                    status.success().then_some(()).ok_or_else(|| {
-                        ErrorMessage::new(
-                            "open_failed",
-                            format!("Finder couldn't open {}.", folder.path),
-                        )
-                    })
-                })
-        })
+    let repository = with_core(app, move |core| core.repository(id)).await?;
+    let folder = repository
+        .folders
+        .iter()
+        .find(|folder| folder.is_main)
+        .or_else(|| repository.folders.first())
+        .ok_or_else(|| {
+            ErrorMessage::new(
+                "folder_not_found",
+                format!(
+                    "No local folder of {} was found. Was the clone moved or deleted?",
+                    repository.full_name
+                ),
+            )
+        })?;
+    let mut open = std::process::Command::new("/usr/bin/open");
+    if let OpenTarget::Terminal = target {
+        open.args(["-a", "Terminal"]);
+    }
+    let status = open.arg(&folder.path).status().map_err(|error| {
+        ErrorMessage::new(
+            "open_failed",
+            format!("Couldn't open {}: {error}", target.label()),
+        )
+    })?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(ErrorMessage::new(
+            "open_failed",
+            format!("{} couldn't open {}.", target.label(), folder.path),
+        ))
+    }
 }
 
 #[tauri::command]

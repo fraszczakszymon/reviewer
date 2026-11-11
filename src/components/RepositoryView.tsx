@@ -37,7 +37,7 @@ export function RepositoryView({
         <div className="ml-auto flex items-center gap-2">
           <Button
             aria-haspopup="menu"
-            title="Open in Finder or your IDE"
+            title="Open in Finder, Terminal or your IDE"
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               void showRepositoryMenu(

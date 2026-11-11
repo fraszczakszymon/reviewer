@@ -56,6 +56,9 @@ export type GitHubStatus =
 
 export type Access = "read" | "write";
 
+/** Where "Open" sends a repository's folder. */
+export type OpenTarget = "finder" | "terminal";
+
 export interface CatalogOperation {
   /** `R1`…`R11`, `W1`…`W8`. */
   id: string;
@@ -129,7 +132,8 @@ export const core = {
   listRepositories: () => call<Repository[]>("list_repositories"),
   registerRepository: (path: string) => call<Registration>("register_repository", { path }),
   removeRepository: (id: RepositoryId) => call<void>("remove_repository", { id }),
-  revealRepositoryInFinder: (id: RepositoryId) => call<void>("reveal_repository_in_finder", { id }),
+  openRepository: (id: RepositoryId, target: OpenTarget) =>
+    call<void>("open_repository", { id, target }),
 };
 
 // ─── Native dialogs ─────────────────────────────────────────────────────────
@@ -177,13 +181,19 @@ export async function showRepositoryMenu(
   at: MenuAnchor,
   { onRemove, onError }: { onRemove?: () => void; onError: (error: unknown) => void },
 ): Promise<void> {
+  const prefix = onRemove ? "Open in " : "In ";
   const items = [
     {
       id: "open-finder",
-      text: onRemove ? "Open in Finder" : "In Finder",
-      action: () => core.revealRepositoryInFinder(repository.id).catch(onError),
+      text: `${prefix}Finder`,
+      action: () => core.openRepository(repository.id, "finder").catch(onError),
     },
-    { id: "open-ide", text: onRemove ? "Open in IDE (soon)" : "In IDE (soon)", enabled: false },
+    {
+      id: "open-terminal",
+      text: `${prefix}Terminal`,
+      action: () => core.openRepository(repository.id, "terminal").catch(onError),
+    },
+    { id: "open-ide", text: `${prefix}IDE (soon)`, enabled: false },
   ];
   const menu = await Menu.new({
     items: onRemove
