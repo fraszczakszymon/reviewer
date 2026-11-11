@@ -10,19 +10,22 @@
 //! - drafts on lines outside the diff become file-level threads whose body starts with a link
 //!   to the lines at the pinned head (old lines: at the merge base) and a quote of them;
 //! - drafts on a file that isn't part of the diff can't hold a thread at all: they are appended
-//!   to the review summary with the same link and quote.
+//!   to the review summary with the same link and quote;
+//! - drafts turned into general PR comments during triage ([`Draft::general`], ticket 16) are
+//!   appended to the summary too, quoted and linked at the revision they were written on.
 //!
 //! **Before anything is written** ([`Core::publish_review`]) the publish is refused, with a
 //! [`PublishError`] saying why, when:
-//! - a draft was written on a revision other than the pinned one (re-anchoring, ticket 16, will
-//!   carry them over; until then they can't be published);
+//! - drafts wait for triage ([`Draft::needs_triage`]): the review moved to another revision and
+//!   re-anchoring couldn't carry them over on its own (ticket 16). The UI offers triage;
 //! - there's nothing to send (no comment and no summary, except for an approval);
 //! - Approve or Request changes is asked for on your own PR (GitHub refuses those);
 //! - GitHub can't be reached;
 //! - the PR moved on GitHub (one R5 poll): its head, its base branch, or its base when that
 //!   changes the merge base (or can't be told apart locally) differs from the pinned revision.
 //!   The error names where it is now and the recorded revision to move to, if a sync already
-//!   fetched it. Ticket 16 turns this into a guided move-and-triage flow;
+//!   fetched it. Moving there ([`Core::move_to_revision`]) re-anchors the drafts; those it can't
+//!   carry over need triage before publishing;
 //! - you have a pending review on the PR that Reviewer didn't start (R10). One that this app
 //!   started (the audit log has its W1) is a leftover of a publish that couldn't clean up, and
 //!   is deleted (W5) first. Adopting a pending review started on the website is ticket 19.
@@ -41,8 +44,7 @@
 //! **Success** deletes the published drafts (a draft edited while publishing is kept), and the
 //! caller syncs the PR so the new threads show (the app wakes its background sync).
 //!
-//! Later tickets slot in here: ticket 16 replaces the revision refusal with re-anchoring;
-//! ticket 18 adds queued replies (W3 after the threads, before W4) and resolves (W7 after W4)
+//! Later tickets slot in here: ticket 18 adds queued replies (W3 after the threads, before W4) and resolves (W7 after W4)
 //! to [`plan::Plan`]; ticket 19 adopts a pending review instead of refusing it.
 
 mod plan;
@@ -58,7 +60,7 @@ use crate::Core;
 use crate::audit;
 use crate::drafts::{DiffSide, Draft, DraftId, DraftKind};
 use crate::error::{CoreError, ErrorMessage};
-use crate::follow::FollowedPr;
+use crate::follow::{FollowedPr, RevisionInfo};
 use crate::registry::{Repository, RepositoryId};
 
 use plan::Plan;
@@ -139,8 +141,8 @@ pub struct PublishPreview {
     /// The PR is yours (by the login R1 last reported): Approve and Request changes aren't
     /// offered.
     pub own_pull_request: bool,
-    /// Why publishing would be refused, as far as this machine can tell (drafts on another
-    /// revision, nothing to send, approving your own PR). GitHub is checked when publishing.
+    /// Why publishing would be refused, as far as this machine can tell (drafts waiting for
+    /// triage, nothing to send, approving your own PR). GitHub is checked when publishing.
     pub blocked: Option<PublishFailure>,
 }
 
@@ -200,11 +202,10 @@ pub enum PublishError {
     #[error("{}", moved_message(*number, moved_to))]
     RevisionMoved { number: u64, moved_to: MovedTo },
 
-    #[error("{}", other_revision_message(*count, written_on, pinned))]
-    DraftsOnOtherRevision {
+    /// Drafts wait for triage after the review moved (ticket 16): the UI offers "Triage".
+    #[error("{}", needs_triage_message(*count, pinned))]
+    DraftsNeedTriage {
         count: usize,
-        /// Short head commits of the revisions the drafts were written on.
-        written_on: Vec<String>,
         /// Short head commit of the pinned revision.
         pinned: String,
     },
@@ -246,7 +247,7 @@ impl PublishError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::RevisionMoved { .. } => "revision_moved",
-            Self::DraftsOnOtherRevision { .. } => "drafts_on_other_revision",
+            Self::DraftsNeedTriage { .. } => "drafts_need_triage",
             Self::OwnPullRequest => "own_pull_request",
             Self::EmptyReview => "empty_review",
             Self::PendingReviewExists { .. } => "pending_review_exists",
@@ -310,6 +311,8 @@ struct Target {
     repository: Repository,
     pr: FollowedPr,
     drafts: Vec<Draft>,
+    /// Every recorded revision: general comments link the one they were written on.
+    revisions: Vec<RevisionInfo>,
 }
 
 impl Target {
@@ -325,6 +328,7 @@ impl Target {
         plan::plan(
             &self.repo(),
             &self.pr.pinned_revision,
+            &self.revisions,
             self.drafts.clone(),
             request,
         )
@@ -446,10 +450,12 @@ impl Core {
         let pr = self.followed_pull_request(repository_id, number)?;
         let repository = self.repository(repository_id)?;
         let drafts = self.pull_request_drafts(repository_id, number)?;
+        let revisions = self.pull_request_revisions(repository_id, number)?;
         Ok(Target {
             repository,
             pr,
             drafts,
+            revisions,
         })
     }
 
@@ -566,24 +572,17 @@ fn local_refusal(
     request: &PublishRequest,
     own_pull_request: bool,
 ) -> Option<PublishError> {
-    let pinned = &target.pr.pinned_revision;
-    let elsewhere: Vec<&Draft> = target
+    // Every draft that isn't on the pinned revision (and isn't a general comment) waits for
+    // triage: moving re-anchors the rest.
+    let waiting = target
         .drafts
         .iter()
-        .filter(|draft| draft.revision != pinned.number)
-        .collect();
-    if !elsewhere.is_empty() {
-        let mut written_on: Vec<String> = Vec::new();
-        for draft in &elsewhere {
-            let head = short(&draft.head_oid).to_owned();
-            if !written_on.contains(&head) {
-                written_on.push(head);
-            }
-        }
-        return Some(PublishError::DraftsOnOtherRevision {
-            count: elsewhere.len(),
-            written_on,
-            pinned: short(&pinned.head_oid).to_owned(),
+        .filter(|draft| draft.needs_triage)
+        .count();
+    if waiting > 0 {
+        return Some(PublishError::DraftsNeedTriage {
+            count: waiting,
+            pinned: short(&target.pr.pinned_revision.head_oid).to_owned(),
         });
     }
     if own_pull_request && request.event != ReviewEvent::Comment {
@@ -946,18 +945,13 @@ fn moved_message(number: u64, moved_to: &MovedTo) -> String {
     }
 }
 
-fn other_revision_message(count: usize, written_on: &[String], pinned: &str) -> String {
-    let drafts = if count == 1 {
-        "1 draft was".to_owned()
+fn needs_triage_message(count: usize, pinned: &str) -> String {
+    let (drafts, they, their, them) = if count == 1 {
+        ("1 draft needs".to_owned(), "it", "its", "it")
     } else {
-        format!("{count} drafts were")
+        (format!("{count} drafts need"), "they", "their", "them")
     };
-    let revisions = written_on
-        .iter()
-        .map(|head| format!("`{head}`"))
-        .collect::<Vec<_>>()
-        .join(", ");
     format!(
-        "{drafts} written on revision {revisions}, but you're reviewing `{pinned}`. Carrying drafts over to another revision (re-anchoring) isn't built yet, so they can't be published: copy what you need into new drafts on `{pinned}` and delete the old ones."
+        "{drafts} triage: {they} couldn't be carried over to revision `{pinned}` on {their} own. Confirm, move, dismiss or turn {them} into a PR comment first, then publish."
     )
 }

@@ -1,7 +1,7 @@
 //! Publishing a review (ticket 17), driven through the core service API against real fixture
 //! repositories and the fake GitHub: the exact writes for every kind of draft, the preview
-//! matching them, the refusals made before anything is written (revision moved, drafts on
-//! another revision, own PR, nothing to send, offline, a pending review from elsewhere), a
+//! matching them, the refusals made before anything is written (revision moved, drafts waiting
+//! for triage after a move, own PR, nothing to send, offline, a pending review from elsewhere), a
 //! failure at each step with its retry and rollback, and the audit log. Nothing here reaches the
 //! real GitHub.
 
@@ -12,7 +12,7 @@ use std::time::Duration;
 use reviewer_core::{
     Core, Draft, DraftTarget, NewDraft, PreviewPlacement, PublishError, PublishFailure,
     PublishPreview, PublishProgress, PublishRequest, PublishedReview, RepositoryId, ReviewEvent,
-    RevisionInfo,
+    RevisionInfo, TriageAction,
 };
 use reviewer_github::fake::NewPullRequest;
 use reviewer_github::{
@@ -478,42 +478,130 @@ fn a_moved_head_is_refused_until_the_review_moves() {
     }
     assert!(r.writes().is_empty());
 
-    // After moving, the drafts are still on the old revision: they can't be published until
-    // re-anchoring (ticket 16) carries them over.
-    r.core.move_to_revision(r.id, r.pr, revision).unwrap();
+    // Moving re-anchors the drafts (ticket 16): the push didn't touch their lines, so all three
+    // are carried over and publish on the new head, at the same lines.
+    let report = r.core.move_to_revision(r.id, r.pr, revision).unwrap();
+    assert_eq!((report.drafts.carried, report.drafts.needs_triage), (3, 0));
     let preview = r.preview(ReviewEvent::Comment, "");
-    assert_eq!(
-        preview.blocked.as_ref().map(|b| b.code.as_str()),
-        Some("drafts_on_other_revision")
+    assert_eq!(preview.blocked, None);
+    assert_eq!(preview.commit_oid, pushed);
+    r.comment().expect("publish on the new revision");
+    let writes = r.s.github.writes();
+    assert!(
+        matches!(&writes[0].request, WriteRequest::StartReview(s) if s.commit_oid == pushed),
+        "{:?}",
+        writes[0]
     );
-    match r.comment() {
-        Err(error @ PublishError::DraftsOnOtherRevision { .. }) => {
-            let message = error.to_string();
-            assert!(
-                message.starts_with(&format!(
-                    "3 drafts were written on revision `{}`, but you're reviewing `{}`.",
-                    &pinned.head_oid[..7],
-                    &pushed[..7]
-                )),
-                "{message}"
-            );
+    let threads: Vec<(&str, &ThreadAnchor)> = writes
+        .iter()
+        .filter_map(|write| match &write.request {
+            WriteRequest::AddReviewThread(thread) => Some((thread.path.as_str(), &thread.anchor)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(threads.len(), 3);
+    assert!(threads.contains(&(
+        APP,
+        &ThreadAnchor::Line {
+            line: 21,
+            side: Right,
+            start: None
         }
-        other => panic!("expected drafts on another revision to be refused, got {other:?}"),
+    )));
+    assert!(r.drafts().is_empty());
+}
+
+#[test]
+fn after_a_move_drafts_that_need_triage_block_publishing_until_triaged() {
+    let r = Review::new();
+    r.three_threads();
+    let written_on = r.pinned();
+    // The author drops the lines the line draft is on; the other two drafts are untouched.
+    let rewritten = app_after().replace(
+        "def fetch(conn):\n    retry(conn)\n    return conn.read()\n",
+        "line twenty\n",
+    );
+    let pushed = r.s.fx.amend_pr(r.pr, vec![write(APP, rewritten)]);
+    r.s.github.push(&r.pr_ref, &pushed);
+    let revision = sync_new_revision(&r.core, r.pr);
+    let moved_to = match r.comment() {
+        Err(PublishError::RevisionMoved { moved_to, .. }) => moved_to,
+        other => panic!("expected the head check to refuse, got {other:?}"),
+    };
+    assert_eq!(moved_to.revision, Some(revision));
+
+    // The dialog's "Move to …": re-anchoring carries two drafts and leaves one for triage.
+    let report = r.core.move_to_revision(r.id, r.pr, revision).unwrap();
+    assert_eq!(
+        (
+            report.drafts.carried,
+            report.drafts.orphaned,
+            report.drafts.needs_triage
+        ),
+        (2, 1, 1)
+    );
+    let preview = r.preview(ReviewEvent::Comment, "Looks good overall.");
+    let blocked = preview.blocked.expect("blocked by triage");
+    assert_eq!(blocked.code, "drafts_need_triage");
+    match r.comment() {
+        Err(error @ PublishError::DraftsNeedTriage { .. }) => assert_eq!(
+            error.to_string(),
+            format!(
+                "1 draft needs triage: it couldn't be carried over to revision `{}` on its own. Confirm, move, dismiss or turn it into a PR comment first, then publish.",
+                &pushed[..7]
+            )
+        ),
+        other => panic!("expected drafts needing triage to be refused, got {other:?}"),
     }
     assert!(r.writes().is_empty());
-    assert_eq!(r.drafts().len(), 3);
 
-    // Drafts written on the new revision publish.
-    for draft in r.drafts() {
-        r.core.delete_draft(draft.id).unwrap();
-    }
-    r.draft(APP, line(Right, 21), "Retry how often?");
-    r.comment().expect("publish on the new revision");
-    let start = &r.s.github.writes()[0].request;
+    // Triage: the orphaned draft becomes a general PR comment.
+    let triage = r.core.draft_triage(r.id, r.pr).unwrap();
+    assert_eq!(triage.drafts.len(), 1);
+    let orphan = &triage.drafts[0].draft;
+    assert_eq!(orphan.body, "Retry how often?");
+    r.core
+        .resolve_draft(orphan.id, &TriageAction::ConvertToPrComment)
+        .unwrap();
+
+    // Now it publishes at the new head: two threads, and the PR comment in the summary, quoted
+    // and linked where it was written.
+    let preview = r.preview(ReviewEvent::Comment, "Looks good overall.");
+    assert_eq!(preview.blocked, None);
+    r.comment().expect("publish after triage");
+    let writes = r.s.github.writes();
     assert!(
-        matches!(start, WriteRequest::StartReview(s) if s.commit_oid == pushed),
-        "{start:?}"
+        matches!(&writes[0].request, WriteRequest::StartReview(s) if s.commit_oid == pushed),
+        "{:?}",
+        writes[0]
     );
+    let threads: Vec<&AddReviewThread> = writes
+        .iter()
+        .filter_map(|write| match &write.request {
+            WriteRequest::AddReviewThread(thread) => Some(thread),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(threads.len(), 2);
+    assert_eq!(threads[0].path, NOTES);
+    // "line 37" moved up to new line 35 with the dropped lines, still outside the diff.
+    assert!(
+        threads[1].body.starts_with(&format!("[`{APP}`, line 35](")),
+        "{}",
+        threads[1].body
+    );
+    let summary = match &writes.last().unwrap().request {
+        WriteRequest::SubmitReview(submit) => submit.body.clone(),
+        other => panic!("expected the submit last, got {other:?}"),
+    };
+    assert_eq!(
+        summary,
+        format!(
+            "Looks good overall.\n\n---\n\n[`{APP}`, line 21](https://github.com/acme/widgets/blob/{}/{APP}#L21)\n\n```\n    retry(conn)\n```\n\nRetry how often?",
+            written_on.head_oid
+        )
+    );
+    assert!(r.drafts().is_empty());
 }
 
 #[test]
