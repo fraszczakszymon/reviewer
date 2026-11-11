@@ -22,15 +22,30 @@
 //!   so kept drafts would have nothing to stand on. The app's unfollow confirmation says how
 //!   many unpublished drafts go with the PR.
 //!
+//! - **Re-anchoring and triage** (ticket 16, in `triage`): moving the review to another revision
+//!   re-anchors every draft onto it. Carried drafts move silently; the rest keep the anchor they
+//!   were written at and [`Draft::needs_triage`] until the reviewer confirms, moves, dismisses or
+//!   converts them ([`Core::draft_triage`], [`Core::resolve_draft`]). An orphaned draft can become
+//!   a general PR comment ([`Draft::general`]).
+//!
 //! Integration points:
-//! - Re-anchoring (ticket 16) maps [`Draft::anchor`] onto a newer revision with
-//!   `reviewer_anchor::reanchor` and rewrites `drafts.anchor` and `drafts.revision` together;
-//!   [`Draft::revision`] tells which drafts still sit on an older revision.
-//! - Publishing (ticket 17) sends [`Draft::body`] at [`reviewer_anchor::Anchor::thread_anchor`]
-//!   (a line or file-level thread), prepending a quote of [`Draft::quote`] and a commit permalink
-//!   when [`Anchor::publishes_as_file`] says the lines are outside the diff.
+//! - Publishing (ticket 17) sends [`Core::publishable_drafts`]: never a draft that
+//!   [`Draft::needs_triage`]. A line or file draft goes at [`reviewer_anchor::Anchor::thread_anchor`]
+//!   (a line or file-level thread), with a quote of [`Draft::quote`] and a commit permalink
+//!   prepended when [`Anchor::publishes_as_file`] says the lines are outside the diff. A
+//!   [`Draft::general`] draft is appended to the review summary with [`Draft::reference`], whatever
+//!   revision it was written on. When the remote head moved, publishing moves the review
+//!   ([`Core::move_to_revision`], which re-anchors) and, if [`crate::MoveReport::drafts`] says
+//!   drafts need triage, sends the reviewer through triage first.
 
 mod store;
+mod triage;
+
+pub use triage::{
+    CodeExcerpt, DraftTriage, DraftsReanchored, ExcerptLine, SuggestedPlace, TriageAction,
+    TriageDraft, TriageOutcome, TriageSummary,
+};
+pub(crate) use triage::{DRAFT_COUNT_SQL, NEEDS_TRIAGE_COUNT_SQL};
 
 use reviewer_anchor::{Anchor, FileTexts, RevisionRef, RevisionView, Selection, Subject};
 use reviewer_git as git;
@@ -121,6 +136,14 @@ pub struct Draft {
     /// UI names it by.
     pub revision: u32,
     pub head_oid: String,
+    /// The review moved to another revision and re-anchoring couldn't carry this draft over
+    /// (probable or orphaned): it still sits where it was written ([`Draft::revision`] isn't the
+    /// pinned one) and is **never published** until it is triaged ([`Core::resolve_draft`]).
+    pub needs_triage: bool,
+    /// Converted to a general PR comment during triage: it has no position any more, and
+    /// publishing appends it to the review summary with its original file and line reference
+    /// ([`Draft::reference`]). Its anchor stays where it was written and is never re-anchored.
+    pub general: bool,
     pub created_at: String,
     pub updated_at: String,
     /// The whole anchor, for re-anchoring and publishing. Not sent to the UI.
@@ -343,12 +366,17 @@ pub(crate) struct StoredDraft {
     pub body: String,
     pub created_at: String,
     pub updated_at: String,
+    /// The PR's pinned revision.
+    pub pinned_revision: u32,
+    pub general: bool,
 }
 
 impl From<StoredDraft> for Draft {
     fn from(stored: StoredDraft) -> Self {
         let lines = stored.anchor.lines();
         Draft {
+            needs_triage: !stored.general && stored.revision != stored.pinned_revision,
+            general: stored.general,
             id: stored.id,
             repository_id: stored.repository_id,
             number: stored.number,
@@ -366,6 +394,29 @@ impl From<StoredDraft> for Draft {
             updated_at: stored.updated_at,
             anchor: stored.anchor,
         }
+    }
+}
+
+impl Draft {
+    /// Where the draft was written, as markdown for a general PR comment: "`src/app.py` line 21
+    /// (revision `a1b2c3d`)", "`src/app.py` old lines 30–31 (…)", or just the file.
+    pub fn reference(&self) -> String {
+        let lines = match (self.side, self.start_line, self.end_line) {
+            (Some(side), Some(start), Some(end)) => {
+                let range = if start == end {
+                    format!(" line {end}")
+                } else {
+                    format!(" lines {start}–{end}")
+                };
+                match side {
+                    DiffSide::Left => format!(" old{range}"),
+                    DiffSide::Right => range,
+                }
+            }
+            _ => String::new(),
+        };
+        let head: String = self.head_oid.chars().take(7).collect();
+        format!("`{}`{lines} (revision `{head}`)", self.path)
     }
 }
 

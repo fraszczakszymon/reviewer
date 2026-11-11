@@ -5,13 +5,16 @@
 //! against the new revision (see `review_state::recheck`): blocks whose identity still exists
 //! stay applied whatever happened to their line numbers or context, blocks that reworked an
 //! applied block **reopen** with the text applied back then (for a diff of the diffs), and the
-//! rest are new. Everything comes from the clone, so moving works offline.
+//! rest are new. It also re-anchors the PR's drafts (see `drafts::triage`): carried drafts move
+//! with the review, the rest wait for triage. Everything comes from the clone, so moving works
+//! offline.
 //!
 //! What else follows the pinned revision hooks into [`Core::pinned_revision_moved`].
 
 use serde::Serialize;
 
 use crate::Core;
+use crate::drafts::DraftsReanchored;
 use crate::error::{CoreError, Result};
 use crate::follow::{FollowedPr, RevisionInfo, git_store_failure, store};
 use crate::registry::RepositoryId;
@@ -36,6 +39,9 @@ pub struct MoveReport {
     pub new: u32,
     /// All blocks of `to`.
     pub total: u32,
+    /// What re-anchoring the PR's drafts onto `to` did: "5 drafts carried over automatically",
+    /// "3 drafts need your attention" (then [`Core::draft_triage`]).
+    pub drafts: DraftsReanchored,
     /// The PR as it is now, pinned to `to`.
     pub pull_request: FollowedPr,
 }
@@ -101,7 +107,7 @@ impl Core {
             tx.commit()?;
             Ok(())
         })?;
-        self.pinned_revision_moved(repository_id, number, &from, &to)?;
+        let drafts = self.pinned_revision_moved(repository_id, number, &from, &to);
 
         Ok(MoveReport {
             from,
@@ -110,6 +116,7 @@ impl Core {
             reopened: recheck.reopened.len() as u32,
             new: recheck.new,
             total: recheck.total,
+            drafts,
             pull_request: self.followed_pull_request(repository_id, number)?,
         })
     }
@@ -120,15 +127,16 @@ impl Core {
     ///
     /// - Ticket 13 (editor launcher): the PR's managed worktree, if it has one, moves to
     ///   `to.head_oid` (best effort; see `crate::editor`).
-    /// - Ticket 16 (re-anchoring) re-anchors the PR's drafts onto `to` here.
+    /// - Ticket 16 (re-anchoring): every draft of the PR that isn't on `to` is re-anchored onto
+    ///   it (best effort; see `crate::drafts`). Returns what that did, for the move summary.
     fn pinned_revision_moved(
         &self,
         repository_id: RepositoryId,
         number: u64,
-        _from: &RevisionInfo,
+        from: &RevisionInfo,
         to: &RevisionInfo,
-    ) -> Result<()> {
+    ) -> DraftsReanchored {
         self.managed_worktree_follows(repository_id, number, &to.head_oid);
-        Ok(())
+        self.reanchor_drafts_after_move(repository_id, number, from, to)
     }
 }

@@ -24,22 +24,23 @@ pub(super) fn written_on(location: &ThreadLocation, head: &str) -> bool {
         .any(|commit| commit.eq_ignore_ascii_case(head))
 }
 
-/// One revision loaded for placing: its diff and the file texts read so far.
-struct Loaded {
+/// One revision loaded for placing: its diff and the file texts read so far. Re-anchoring drafts
+/// (`crate::drafts`) loads the pinned revision the same way.
+pub(crate) struct Loaded {
     revision: RevisionRef,
     commits: git::Revision,
-    diff: Arc<git::Diff>,
+    pub(crate) diff: Arc<git::Diff>,
     texts: FileTexts,
 }
 
 impl Loaded {
-    fn view(&self) -> RevisionView<'_> {
+    pub(crate) fn view(&self) -> RevisionView<'_> {
         RevisionView::new(self.revision.clone(), &self.diff.files, &self.texts)
     }
 
     /// Reads the requested texts that aren't loaded yet: LEFT at the merge-base, RIGHT at the
     /// head. A file that doesn't exist there is left out.
-    fn read(
+    pub(crate) fn read(
         &mut self,
         repo: &git::Repo,
         requests: impl IntoIterator<Item = TextRequest>,
@@ -129,7 +130,13 @@ impl Core {
         ))
     }
 
-    fn load_revision(&self, repository_id: RepositoryId, info: &RevisionInfo) -> Result<Loaded> {
+    /// A recorded revision's diff, with no texts read yet; its [`RevisionRef`] id is the
+    /// revision's number.
+    pub(crate) fn load_revision(
+        &self,
+        repository_id: RepositoryId,
+        info: &RevisionInfo,
+    ) -> Result<Loaded> {
         let commits = DiffCommits {
             head: info.head_oid.clone(),
             base: info.base_oid.clone(),

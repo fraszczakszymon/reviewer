@@ -202,7 +202,8 @@ pub(super) fn load(
                 lr.number, lr.head_oid, lr.base_oid, lr.merge_base_oid, lr.base_ref_name,
                 lr.fetched_at,
                 f.refs_deleted_at,
-                {new_replies}
+                {new_replies},
+                {drafts}, {needing_triage}
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
@@ -215,6 +216,8 @@ pub(super) fn load(
           WHERE ?1 IS NULL OR (f.repository_id = ?1 AND f.number = ?2)
           ORDER BY rp.owner, rp.name, f.number",
         new_replies = crate::threads::NEW_REPLIES_SQL,
+        drafts = crate::drafts::DRAFT_COUNT_SQL,
+        needing_triage = crate::drafts::NEEDS_TRIAGE_COUNT_SQL,
     ))?;
     let rows = stmt.query_map(params![repository_id, number], followed_pr)?;
     rows.map(|row| Ok(row?)).collect()
@@ -226,6 +229,12 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
     let state: String = row.get(9)?;
     let pinned_number: u32 = row.get(21)?;
     let latest_revision: u32 = row.get(27)?;
+    let state = match state.as_str() {
+        "MERGED" => PrState::Merged,
+        "CLOSED" => PrState::Closed,
+        _ => PrState::Open,
+    };
+    let drafts: u32 = row.get(35)?;
     Ok(FollowedPr {
         repository_id: RepositoryId(row.get(0)?),
         number: row.get::<_, i64>(1)? as u64,
@@ -242,11 +251,7 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
                 })
             })
             .transpose()?,
-        state: match state.as_str() {
-            "MERGED" => PrState::Merged,
-            "CLOSED" => PrState::Closed,
-            _ => PrState::Open,
-        },
+        state,
         is_draft: row.get(10)?,
         base_ref_name: row.get(11)?,
         head_ref_name: row.get(12)?,
@@ -278,5 +283,8 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
         has_new_revision: latest_revision > pinned_number,
         refs_deleted_at: row.get(33)?,
         new_replies: row.get(34)?,
+        drafts,
+        drafts_needing_triage: row.get(36)?,
+        unpublished_drafts_warning: state != PrState::Open && drafts > 0,
     })
 }

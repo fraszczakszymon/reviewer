@@ -77,6 +77,14 @@ pub struct FollowedPr {
     /// Review thread comments that arrived since the PR was last opened, not counting your own:
     /// the "new replies" badge (see [`crate::threads`]).
     pub new_replies: u32,
+    /// Unpublished drafts on the PR (see [`crate::drafts`]).
+    pub drafts: u32,
+    /// Drafts waiting for triage after the review moved to another revision: the "Resume triage
+    /// (N)" entry (see [`Core::draft_triage`]).
+    pub drafts_needing_triage: u32,
+    /// Merged or closed with unpublished drafts: the warning in the list and the PR header, so
+    /// the work isn't lost unnoticed.
+    pub unpublished_drafts_warning: bool,
 }
 
 /// One observed state of a followed PR. Its diff is GitHub's three-dot diff:
