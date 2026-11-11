@@ -28,7 +28,10 @@ fn registering_a_clone_adds_its_github_repository() {
     assert_eq!(repository.remote_url, "git@github.com:acme/widgets.git");
     assert_eq!(repository.common_git_dir, path_str(&clone.join(".git")));
     assert_eq!(folders(repository), [path_str(&clone)]);
-    assert_eq!(core.list_repositories().unwrap(), std::slice::from_ref(repository));
+    assert_eq!(
+        core.list_repositories().unwrap(),
+        std::slice::from_ref(repository)
+    );
 }
 
 #[test]
