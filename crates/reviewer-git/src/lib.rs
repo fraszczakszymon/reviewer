@@ -16,7 +16,7 @@
 //!   blocks with content-based identities, mapped onto display hunks, plus
 //!   [`diff_of_diffs`].
 //! - **Blob reads** ([`Repo::read_file`], [`Repo::read_lines`]) with gix,
-//!   offline.
+//!   offline, and a commit's file list ([`Repo::list_files`]).
 //! - **Noise files** ([`NoiseRules`], [`Repo::classify_noise`]).
 //! - **Worktrees** for the editor launcher ([`Repo::worktrees`],
 //!   [`Repo::add_managed_worktree`] …).
@@ -33,6 +33,7 @@ mod error;
 mod noise;
 mod oid;
 mod repo;
+mod tree;
 mod whitespace;
 mod worktree;
 

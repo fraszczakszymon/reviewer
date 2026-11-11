@@ -7,6 +7,7 @@ import { DiscussionsTab } from "../pr/DiscussionsTab";
 import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
+import { ChangesView } from "../structure/ChangesView";
 import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
 import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
@@ -123,13 +124,22 @@ export function FollowedPrView({
       case "discussions":
         return <DiscussionsTab loaded={conversation} />;
       case "changes":
+        // Tree (the diff viewer) or top to bottom (by layers), toggled in the toolbar.
         return (
-          <DiffViewer
-            repositoryId={pr.repositoryId}
-            source={source}
+          <ChangesView
+            pr={pr}
             active={active && tab === "changes"}
-            review={{ number: pr.number }}
             onViewChange={setDiff}
+            tree={(viewToggle) => (
+              <DiffViewer
+                repositoryId={pr.repositoryId}
+                source={source}
+                active={active && tab === "changes"}
+                review={{ number: pr.number }}
+                onViewChange={setDiff}
+                toolbarExtras={viewToggle}
+              />
+            )}
           />
         );
     }

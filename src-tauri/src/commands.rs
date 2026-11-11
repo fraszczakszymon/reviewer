@@ -11,6 +11,7 @@ use reviewer_core::{
     ReviewProgress, ReviewState, RevisionCommit,
 };
 use reviewer_core::{NoiseFile, NoiseSettings};
+use reviewer_core::{PrStructure, ReadingDirection};
 use tauri::{AppHandle, Manager};
 
 use crate::editors::{self, Editors};
@@ -502,6 +503,22 @@ pub async fn set_applied_match_scope(
 ) -> Result<MatchScope, ErrorMessage> {
     with_core(app, move |core| {
         core.set_applied_match_scope(repository_id, scope)
+    })
+    .await
+}
+
+// ─── Top-to-bottom view (structure) ─────────────────────────────────────────
+
+/// The layers, modules, files and nodes of a followed PR's pinned revision. Works offline.
+#[tauri::command]
+pub async fn pr_structure(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    direction: Option<ReadingDirection>,
+) -> Result<PrStructure, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pr_structure(repository_id, number, direction.unwrap_or_default())
     })
     .await
 }

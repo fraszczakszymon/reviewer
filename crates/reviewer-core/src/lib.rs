@@ -15,7 +15,8 @@
 //!   model, context and full-file reads), [`commits`] (a revision's commits), [`sync`]
 //!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks,
 //!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
-//!   offline use).
+//!   offline use), [`structure`] (the top-to-bottom view's layers and nodes, from
+//!   `reviewer-structure`).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -38,6 +39,7 @@ pub mod registry;
 pub mod repo_settings;
 pub mod review_state;
 mod storage;
+pub mod structure;
 pub mod sync;
 pub mod tools;
 
@@ -73,6 +75,8 @@ pub use sync::{
     FollowedPrId, NewerRevision, REFS_KEPT_DAYS, SyncProblem, SyncReport, SyncStatus, SyncedPr,
 };
 pub use tools::ToolEnv;
+
+pub use structure::{PrStructure, ReadingDirection, Structure, StructureBlock};
 
 use storage::Store;
 
@@ -148,6 +152,8 @@ pub struct Core {
     diffs: diff::DiffCache,
     /// Cached avatar images (see [`avatars`]).
     avatars: avatars::AvatarCache,
+    /// Recent PR structures for the top-to-bottom view (see [`structure`]).
+    structures: structure::StructureCache,
 }
 
 impl Core {
@@ -168,6 +174,7 @@ impl Core {
             sync_lock: Mutex::new(()),
             diffs: diff::DiffCache::default(),
             avatars: avatars::AvatarCache::new(&config.data_dir, avatar_fetcher),
+            structures: structure::StructureCache::default(),
         })
     }
 
