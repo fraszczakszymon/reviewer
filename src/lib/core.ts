@@ -177,6 +177,32 @@ export interface PullRequestList {
   warning: string | null;
 }
 
+// Conversation (the panel over a followed PR).
+
+export type ConversationItemKind = "description" | "review" | "comment";
+
+export interface ConversationItem {
+  kind: ConversationItemKind;
+  id: string;
+  /** Null for a deleted account. */
+  author: string | null;
+  isBot: boolean;
+  /** Reviews only. */
+  state: "COMMENTED" | "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED" | null;
+  /** GitHub-flavoured markdown, with the HTML bots embed. */
+  body: string;
+  /** Created (description, comments) or submitted (reviews) time. */
+  at: string;
+  url: string;
+}
+
+export interface Conversation {
+  /** Oldest first; the description comes first. */
+  items: ConversationItem[];
+  /** When the conversation was last fetched from GitHub; null if never. */
+  fetchedAt: string | null;
+}
+
 // Followed PRs.
 
 export type PrState = "open" | "closed" | "merged";
@@ -446,6 +472,11 @@ export const core = {
   listFollowedPullRequests: () => call<FollowedPr[]>("list_followed_pull_requests"),
   followedPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<FollowedPr>("followed_pull_request", { repositoryId, number }),
+  /** The cached conversation of a followed PR (works offline). */
+  conversation: (repositoryId: RepositoryId, number: number) =>
+    call<Conversation>("conversation", { repositoryId, number }),
+  /** Opens a web link in the default browser. */
+  openUrl: (url: string) => call<void>("open_url", { url }),
   /** Three-dot diff of `headRef` against `baseRef`, both resolved locally (`git rev-parse`). */
   diffBetween: (repository: RepositoryId, baseRef: string, headRef: string) =>
     call<DiffView>("diff_between", { repository, baseRef, headRef }),

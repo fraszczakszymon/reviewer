@@ -22,6 +22,7 @@
 //!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
 pub mod catalog;
+pub mod conversation;
 pub mod diff;
 pub mod environment;
 pub mod error;
@@ -39,6 +40,7 @@ use std::sync::{Arc, Mutex};
 use reviewer_github::{Client, GitHub};
 
 pub use catalog::CatalogOperation;
+pub use conversation::{Conversation, ConversationItem, ItemKind};
 pub use diff::{
     ContextRequest, DiffCommits, DiffFile, DiffFileStatus, DiffGap, DiffHunk, DiffLine,
     DiffLineKind, DiffView, FullFileRequest,

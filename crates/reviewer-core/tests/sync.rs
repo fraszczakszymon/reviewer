@@ -83,7 +83,12 @@ fn a_force_push_records_revision_two_and_revision_one_stays_pinned_and_readable(
     assert_eq!(report.updated, [updated(id, pr, PrState::Open, Some(2))]);
     assert_eq!(
         s.github.read_operations(),
-        [OperationId::R5, OperationId::R6]
+        [
+            OperationId::R5,
+            OperationId::R6,
+            OperationId::R8,
+            OperationId::R9
+        ]
     );
     assert!(s.github.writes().is_empty());
 
@@ -333,7 +338,12 @@ fn nothing_is_fetched_when_nothing_changed() {
     assert_eq!(report.updated, [updated(id, pr, PrState::Open, None)]);
     assert_eq!(
         s.github.read_operations(),
-        [OperationId::R5, OperationId::R6]
+        [
+            OperationId::R5,
+            OperationId::R6,
+            OperationId::R8,
+            OperationId::R9
+        ]
     );
     assert_eq!(s.reviewer_refs(), refs);
     let after = core.followed_pull_request(id, pr).unwrap();
@@ -454,7 +464,15 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
     assert!(report.refs_deleted.is_empty());
     assert_eq!(
         s.github.read_operations(),
-        [OperationId::R5, OperationId::R6, OperationId::R6]
+        [
+            OperationId::R5,
+            OperationId::R6,
+            OperationId::R8,
+            OperationId::R9,
+            OperationId::R6,
+            OperationId::R8,
+            OperationId::R9
+        ]
     );
     assert_eq!(s.reviewer_refs(), all_refs);
     let merged_pr = core.followed_pull_request(id, merged).unwrap();

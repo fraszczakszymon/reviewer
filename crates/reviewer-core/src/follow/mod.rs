@@ -128,6 +128,9 @@ impl Core {
             .pull_request_details(&pr)
             .map_err(|error| github_failure(&format!("follow PR #{number}"), &error))?;
 
+        // The conversation (R8, R9) is cached with the PR, so the panel works offline.
+        let conversation = self.fetch_conversation(&pr)?;
+
         let repo = self.open_git_repo_of(&repository)?;
         // Refs of a PR that isn't followed belong to nothing (an interrupted follow, or a
         // database that was reset); start from a clean slate.
@@ -144,8 +147,21 @@ impl Core {
             .and_then(|revision| {
                 repo.record_revision(number, 1, &revision)
                     .map_err(|error| git_store_failure(&repository, error))?;
-                self.store
-                    .with(|conn| store::insert_followed(conn, repository_id, &details, &revision))
+                self.store.with(|conn| {
+                    store::insert_followed(conn, repository_id, &details, &revision)
+                })?;
+                let saved = self.save_conversation(
+                    repository_id,
+                    number,
+                    &conversation,
+                    &crate::sync::rfc3339(std::time::SystemTime::now()),
+                );
+                if saved.is_err() {
+                    let _ = self
+                        .store
+                        .with(|conn| store::delete_followed(conn, repository_id, number));
+                }
+                saved
             });
         if let Err(error) = followed {
             // The fetch is atomic, but revision 1 or the database write may have failed after

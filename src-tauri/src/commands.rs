@@ -211,6 +211,45 @@ pub async fn followed_pull_request(
     .await
 }
 
+// ─── Conversation ───────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn conversation(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<reviewer_core::Conversation, ErrorMessage> {
+    with_core(app, move |core| core.conversation(repository_id, number)).await
+}
+
+/// Opens a link from the conversation in the default browser (http and https only), so the
+/// webview never navigates away from the app.
+#[tauri::command]
+pub async fn open_url(url: String) -> Result<(), ErrorMessage> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(ErrorMessage::new(
+            "invalid_url",
+            "Only web links can be opened.".to_string(),
+        ));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        std::process::Command::new("/usr/bin/open")
+            .arg(&url)
+            .status()
+            .map_err(|error| error.to_string())
+            .and_then(|status| {
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err("The browser didn't open the link.".to_string())
+                }
+            })
+    })
+    .await
+    .map_err(|error| ErrorMessage::new("internal", error.to_string()))?
+    .map_err(|message| ErrorMessage::new("open_failed", message))
+}
+
 // ─── Diff viewer ────────────────────────────────────────────────────────────
 
 #[tauri::command]

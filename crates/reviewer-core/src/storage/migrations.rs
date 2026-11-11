@@ -34,6 +34,11 @@ const MIGRATIONS: &[Migration] = &[
         version: 5,
         sql: include_str!("migrations/0005_sync.sql"),
     },
+    // 0006 is reserved for applied state (ticket 07).
+    Migration {
+        version: 7,
+        sql: include_str!("migrations/0007_conversation.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {
@@ -59,10 +64,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn versions_are_contiguous_from_one() {
-        for (index, migration) in MIGRATIONS.iter().enumerate() {
-            assert_eq!(migration.version as usize, index + 1);
-        }
+    fn versions_are_ascending() {
+        // Numbers are reserved per feature while agents work in parallel, so gaps are allowed.
+        assert!(MIGRATIONS.windows(2).all(|w| w[0].version < w[1].version));
     }
 
     #[test]
@@ -72,7 +76,7 @@ mod tests {
         let version: u32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, MIGRATIONS.len() as u32);
+        assert_eq!(version, MIGRATIONS.last().unwrap().version);
         // Re-applying is a no-op.
         apply(&mut conn).unwrap();
     }
