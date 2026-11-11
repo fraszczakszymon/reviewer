@@ -5,7 +5,13 @@
  * Features that add, change or remove a shortcut should update this list in the same change.
  */
 
-export type ShortcutSection = "Global" | "Repository" | "Pull request" | "Diff" | "Comment box";
+export type ShortcutSection =
+  | "Global"
+  | "Repository"
+  | "Pull request"
+  | "Diff"
+  | "Comment box"
+  | "Review dialog";
 
 export interface Shortcut {
   /** Keys as displayed, one entry per key cap (e.g. ["⌥", "⌘", "1–4"]). */
@@ -20,6 +26,7 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
   "Pull request",
   "Diff",
   "Comment box",
+  "Review dialog",
 ];
 
 export const SHORTCUTS: Shortcut[] = [
@@ -40,6 +47,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Pull request", keys: ["⌥", "⌘", "1–4"], description: "Switch PR view tab" },
   { section: "Pull request", keys: ["⌘", "⇧", "C"], description: "Toggle Discussions" },
   { section: "Pull request", keys: ["←", "→"], description: "Move between PR view tabs" },
+  { section: "Pull request", keys: ["⌘", "↵"], description: "Review: publish your drafts" },
   { section: "Pull request", keys: ["Esc"], description: "Back to the repository" },
 
   { section: "Diff", keys: ["j", "k"], description: "Next / previous hunk" },
@@ -50,4 +58,7 @@ export const SHORTCUTS: Shortcut[] = [
 
   { section: "Comment box", keys: ["⌘", "↵"], description: "Save draft" },
   { section: "Comment box", keys: ["Esc"], description: "Cancel" },
+
+  { section: "Review dialog", keys: ["⌘", "↵"], description: "Publish the review" },
+  { section: "Review dialog", keys: ["Esc"], description: "Close (the summary is kept)" },
 ];

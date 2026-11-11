@@ -608,6 +608,118 @@ export interface PullRequestDrafts {
   drafts: Draft[];
 }
 
+// ─── Publishing (mirror reviewer-core `publisher` and `audit`) ──────────────
+
+/** What a review says overall. */
+export type ReviewEvent = "comment" | "approve" | "requestChanges";
+
+export interface PublishRequest {
+  /** The summary (markdown; may be empty). */
+  body: string;
+  event: ReviewEvent;
+}
+
+/** How a draft is sent: a line thread, a file-level thread, or inside the review summary. */
+export type PreviewPlacement = "line" | "file" | "summary";
+
+/** One draft exactly as it will be sent. */
+export interface PreviewComment {
+  draftId: number;
+  kind: DraftKind;
+  placement: PreviewPlacement;
+  path: string;
+  /** The draft's lines (null for a file-level draft); a line thread is sent on exactly these. */
+  side: DiffSide | null;
+  startLine: number | null;
+  endLine: number | null;
+  /** Outside the diff: posted as a file comment with a quote and a permalink. */
+  outsideDiff: boolean;
+  /** The markdown sent, quote and permalink included. */
+  body: string;
+}
+
+/** Where a PR is on GitHub after it moved away from the pinned revision. */
+export interface MovedTo {
+  headOid: string;
+  baseOid: string;
+  baseRefName: string;
+  /** The head moved (otherwise the base did). */
+  headMoved: boolean;
+  /** `f00ba12`, or `f00ba12 · base 9f8e7d6` when only the base moved. */
+  name: string;
+  /** The recorded revision to move to; null until a sync fetches it. */
+  revision: number | null;
+}
+
+/** Why a publish didn't happen (or didn't finish). `message` is for the user. */
+export interface PublishFailure {
+  /** `revision_moved`, `drafts_on_other_revision`, `own_pull_request`, `empty_review`,
+   * `pending_review_exists`, `offline`, `publish_failed`, `rollback_failed`,
+   * `publish_unconfirmed`, or a core error code. */
+  code: string;
+  message: string;
+  movedTo: MovedTo | null;
+  /** A pending review may be left on GitHub (invisible to others). */
+  pendingReviewLeft: boolean;
+}
+
+/** Exactly what publishing would send now (from this machine; works offline). */
+export interface PublishPreview {
+  repositoryId: RepositoryId;
+  number: number;
+  event: ReviewEvent;
+  /** The pinned head: where the review is started. */
+  commitOid: string;
+  /** The summary as sent: yours, then drafts that can only be general comments. */
+  body: string;
+  /** In send order: threads, then those in the summary. */
+  comments: PreviewComment[];
+  /** Your PR: Approve and Request changes aren't offered. */
+  ownPullRequest: boolean;
+  /** Why publishing would be refused, as far as this machine can tell. */
+  blocked: PublishFailure | null;
+}
+
+export interface PublishedReview {
+  repositoryId: RepositoryId;
+  number: number;
+  reviewId: string;
+  url: string | null;
+  event: ReviewEvent;
+  threads: number;
+  draftsDeleted: number;
+  /** Published drafts still here (edited while publishing). */
+  draftsKept: number;
+}
+
+export type PublishProgress =
+  | { step: "checking" }
+  | { step: "starting" }
+  | { step: "posting"; index: number; total: number }
+  | { step: "submitting" }
+  | { step: "rollingBack" };
+
+export interface PublishProgressEvent {
+  repositoryId: RepositoryId;
+  number: number;
+  progress: PublishProgress;
+}
+
+/** One write the app attempted on GitHub (Settings › GitHub access). */
+export interface AuditEntry {
+  id: number;
+  at: string;
+  /** `W1`…`W8`. */
+  operation: string;
+  repository: string | null;
+  number: number | null;
+  /** What was sent, in short. */
+  summary: string;
+  succeeded: boolean;
+  /** The node id GitHub created or changed, or why it failed. */
+  result: string;
+}
+
 // ─── Repository settings ────────────────────────────────────────────────────
 
 /** A repository's noise settings. Both lists are empty until you change them. */
@@ -822,6 +934,45 @@ function toCoreError(error: unknown): CoreError {
   return new CoreError("unknown", "Something went wrong.");
 }
 
+/** A refused or failed publish, with the details the review dialog acts on. */
+export class PublishError extends CoreError {
+  readonly failure: PublishFailure;
+
+  constructor(failure: PublishFailure) {
+    super(failure.code, failure.message);
+    this.name = "PublishError";
+    this.failure = failure;
+  }
+}
+
+function toPublishError(error: unknown): PublishError {
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const raw = error as Partial<PublishFailure>;
+    if (typeof raw.message === "string") {
+      return new PublishError({
+        code: typeof raw.code === "string" ? raw.code : "unknown",
+        message: raw.message,
+        movedTo: raw.movedTo ?? null,
+        pendingReviewLeft: raw.pendingReviewLeft === true,
+      });
+    }
+  }
+  const { code, message } = toCoreError(error);
+  return new PublishError({ code, message, movedTo: null, pendingReviewLeft: false });
+}
+
+async function publishReview(
+  repositoryId: RepositoryId,
+  number: number,
+  request: PublishRequest,
+): Promise<PublishedReview> {
+  try {
+    return await invoke<PublishedReview>("publish_review", { repositoryId, number, request });
+  } catch (error) {
+    throw toPublishError(error);
+  }
+}
+
 /** The user-facing message of anything thrown by this module. */
 export function errorMessage(error: unknown): string {
   return toCoreError(error).message;
@@ -952,6 +1103,17 @@ export const core = {
   /** Layers, modules, files and nodes of a followed PR's pinned revision. Works offline. */
   prStructure: (repositoryId: RepositoryId, number: number, direction: ReadingDirection) =>
     call<PrStructure>("pr_structure", { repositoryId, number, direction }),
+
+  /** Exactly what publishing would send. Works offline; nothing reaches GitHub. */
+  publishPreview: (repositoryId: RepositoryId, number: number, request: PublishRequest) =>
+    call<PublishPreview>("publish_preview", { repositoryId, number, request }),
+  /**
+   * Publishes the PR's drafts as one review (W1, W2…, W4); progress via `onPublishProgress`.
+   * Rejects with a `PublishError` (refused, failed and rolled back, …); drafts are kept then.
+   */
+  publishReview,
+  /** The most recent writes to GitHub, newest first. */
+  auditLog: (limit?: number) => call<AuditEntry[]>("audit_log", { limit: limit ?? null }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────
@@ -959,6 +1121,13 @@ export const core = {
 /** Called when a background sync starts and when it finishes. Resolves to an unsubscribe. */
 export function onSyncProgress(handler: (progress: SyncProgress) => void): Promise<UnlistenFn> {
   return listen<SyncProgress>("sync-progress", (event) => handler(event.payload));
+}
+
+/** Called as each step of a publish starts. Resolves to an unsubscribe. */
+export function onPublishProgress(
+  handler: (event: PublishProgressEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<PublishProgressEvent>("publish-progress", (event) => handler(event.payload));
 }
 
 // ─── Native dialogs ─────────────────────────────────────────────────────────
