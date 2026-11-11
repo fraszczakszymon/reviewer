@@ -574,6 +574,124 @@ export interface NoiseFile {
   neverNoise: NoiseSource | null;
 }
 
+// ─── Top-to-bottom view (structure) ─────────────────────────────────────────
+// `Structure` and everything in it are `reviewer-structure`'s serde shapes, passed through the
+// core as is: their fields and values are snake_case.
+
+/** Which way the top-to-bottom view reads: foundations first, or what the PR does first. */
+export type ReadingDirection = "dependencies_first" | "entry_points_first";
+
+export type NodeKind = "function" | "method" | "class" | "component" | "hook" | "module" | "file";
+
+export interface LineSpan {
+  side: "old" | "new";
+  start: number;
+  end: number;
+}
+
+/** A layer in reading order ("also in Layer 3"). */
+export interface LayerRef {
+  /** 1-based position in reading order. */
+  number: number;
+  name: string;
+}
+
+export interface Hop {
+  path: string;
+  symbol: string;
+}
+
+export interface NodeLink {
+  node: string;
+  /** Unchanged symbols the dependency passes through (at most 2). */
+  via: Hop[];
+  wrong_direction: boolean;
+}
+
+/** A changed symbol, a file's module-level code, or a whole file, with its change blocks. */
+export interface StructureNode {
+  /** `<path>#<kind>:<symbol>`, `<path>#module` or `<path>#file`. */
+  id: string;
+  kind: NodeKind;
+  symbol: string | null;
+  path: string;
+  span: LineSpan | null;
+  /** Keys into `PrStructure.blocks`. */
+  blocks: string[];
+  depends_on: NodeLink[];
+  used_by: NodeLink[];
+  wrong_direction: boolean;
+  cycle: number | null;
+  also_in: LayerRef[];
+}
+
+export interface StructureFile {
+  path: string;
+  nodes: StructureNode[];
+  /** Other layers holding nodes of this file. */
+  also_in: LayerRef[];
+}
+
+export interface StructureModule {
+  name: string;
+  files: StructureFile[];
+}
+
+export type LayerPlacement =
+  | { type: "rule"; index: number }
+  /** Files matching no layer rule, by depth in the dependency graph (0 = no dependencies). */
+  | { type: "graph_depth"; depth: number };
+
+export interface StructureLayer {
+  /** 1-based position in reading order (`Layer 2/4`). */
+  number: number;
+  name: string;
+  rank: number;
+  placement: LayerPlacement;
+  modules: StructureModule[];
+}
+
+export type LayerPreset = "python_clean_architecture" | "ts_frontend";
+
+export type LayerRulesOrigin = { type: "detected"; presets: LayerPreset[] } | { type: "custom" };
+
+export interface LayerRule {
+  name: string;
+  rank: number;
+  globs: string[];
+}
+
+export interface LayerRules {
+  origin: LayerRulesOrigin;
+  layers: LayerRule[];
+}
+
+/** Layers → modules → files → nodes, in reading order (only layers holding nodes). */
+export interface Structure {
+  direction: ReadingDirection;
+  rules: LayerRules;
+  layers: StructureLayer[];
+}
+
+/** Where a node's change block is in the revision's diff. */
+export interface StructureBlock {
+  id: BlockId;
+  /** Index into `DiffView.files`. */
+  file: number;
+  /** Index into the file's `blocks`. */
+  block: number;
+  /** The normal diff's display hunk; null for whole-file blocks. */
+  hunk: number | null;
+}
+
+export interface PrStructure {
+  /** The revision it was built for. */
+  commits: DiffCommits;
+  structure: Structure;
+  /** Every node block id → where it is in the diff. */
+  blocks: Record<string, StructureBlock>;
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -705,6 +823,10 @@ export const core = {
   /** Which files of a followed PR are noise and why, optionally under unsaved settings. */
   noisePreview: (repositoryId: RepositoryId, number: number, settings?: NoiseSettings) =>
     call<NoiseFile[]>("noise_preview", { repositoryId, number, settings: settings ?? null }),
+
+  /** Layers, modules, files and nodes of a followed PR's pinned revision. Works offline. */
+  prStructure: (repositoryId: RepositoryId, number: number, direction: ReadingDirection) =>
+    call<PrStructure>("pr_structure", { repositoryId, number, direction }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────

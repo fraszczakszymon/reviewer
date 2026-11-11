@@ -11,6 +11,7 @@ use reviewer_core::{
     RevisionCommit,
 };
 use reviewer_core::{NoiseFile, NoiseSettings};
+use reviewer_core::{PrStructure, ReadingDirection};
 use tauri::{AppHandle, Manager};
 
 use crate::editors::{self, Editors};
@@ -467,6 +468,22 @@ pub async fn noise_preview(
 ) -> Result<Vec<NoiseFile>, ErrorMessage> {
     with_core(app, move |core| {
         core.noise_preview(repository_id, number, settings)
+    })
+    .await
+}
+
+// ─── Top-to-bottom view (structure) ─────────────────────────────────────────
+
+/// The layers, modules, files and nodes of a followed PR's pinned revision. Works offline.
+#[tauri::command]
+pub async fn pr_structure(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    direction: Option<ReadingDirection>,
+) -> Result<PrStructure, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pr_structure(repository_id, number, direction.unwrap_or_default())
     })
     .await
 }

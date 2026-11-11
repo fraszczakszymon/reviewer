@@ -235,7 +235,7 @@ function Centered({ children }: { children: ReactNode }) {
 }
 
 /** The PR's progress in the toolbar: a slim bar and "12/40 hunks". */
-function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
+export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
   const { hunks, files } = progress;
   const done = hunks.total > 0 && hunks.applied === hunks.total;
   return (
@@ -697,7 +697,7 @@ function LoadedDiff({
  * keys can go unseen (the window lost focus mid-press), so blur and any pointer move without ⌥
  * end the peek too.
  */
-function usePeek(enabled: boolean): boolean {
+export function usePeek(enabled: boolean): boolean {
   const [peek, setPeek] = useState(false);
   const current = useRef(false);
   useEffect(() => {
@@ -737,7 +737,7 @@ function usePeek(enabled: boolean): boolean {
   return peek;
 }
 
-function isEditable(target: EventTarget | null): boolean {
+export function isEditable(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
