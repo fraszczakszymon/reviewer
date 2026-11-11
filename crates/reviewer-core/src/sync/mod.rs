@@ -7,7 +7,8 @@
 //!    reloads its details (R6), conversation (R8, R9) and review threads (R7). When the head,
 //!    base or base branch of an open PR moved, it also fetches the PR into
 //!    `refs/reviewer/pr/<N>/` and records the next revision (`refs/reviewer/pr/<N>/rev/<n>`), so
-//!    earlier revisions stay readable after a force-push;
+//!    earlier revisions stay readable after a force-push. It then checks for your pending review
+//!    on the PR (R10) and adopts it ([`crate::adopt`], ticket 19);
 //! 3. deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days ago, keeping
 //!    their stored data, marked ([`crate::FollowedPr::refs_deleted_at`]).
 //!
@@ -197,7 +198,19 @@ impl Core {
                     continue;
                 }
                 match self.sync_changed(target, &snapshot, &now) {
-                    Ok(Some(synced)) => report.updated.push(synced),
+                    Ok(Some(synced)) => {
+                        // Your pending review on github.com, adopted (ticket 19, `crate::adopt`).
+                        if let Err(error) =
+                            self.check_pending_review(target.repository_id, target.number)
+                        {
+                            report.problems.push(problem(
+                                target.repository_id,
+                                target.number,
+                                error.to_string(),
+                            ));
+                        }
+                        report.updated.push(synced);
+                    }
                     // Unfollowed while the sync ran.
                     Ok(None) => {}
                     Err(error) => report.problems.push(problem(

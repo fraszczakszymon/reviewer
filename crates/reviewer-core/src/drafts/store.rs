@@ -93,7 +93,9 @@ pub(super) fn load(conn: &Connection, filter: Filter) -> Result<Vec<Draft>> {
     };
     let mut stmt = conn.prepare(
         "SELECT d.id, f.repository_id, f.number, d.revision, d.anchor, d.body, d.created_at,
-                d.updated_at, f.pinned_revision, d.general
+                d.updated_at, f.pinned_revision, d.general,
+                -- Imported from an adopted pending review (ticket 19, `crate::adopt`).
+                EXISTS (SELECT 1 FROM adopted_review_comments a WHERE a.draft_id = d.id)
            FROM drafts d
            JOIN followed_pull_requests f ON f.id = d.followed_pr_id
           WHERE (?1 IS NULL OR d.id = ?1)
@@ -119,6 +121,7 @@ fn stored_draft(row: &Row<'_>) -> rusqlite::Result<StoredDraft> {
         updated_at: row.get(7)?,
         pinned_revision: row.get(8)?,
         general: row.get(9)?,
+        imported: row.get(10)?,
     })
 }
 

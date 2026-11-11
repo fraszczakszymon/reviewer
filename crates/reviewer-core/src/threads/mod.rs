@@ -4,7 +4,7 @@
 //! - **Fetching.** R7 is fetched when a PR is followed and when a sync finds the PR changed, next
 //!   to the conversation (R8, R9), and cached in SQLite, so threads read offline. PRs followed
 //!   before threads were cached get theirs on the next sync. Comments of the viewer's own pending
-//!   review are left out (they are drafts on GitHub; adopting them is ticket 19), and so are
+//!   review are left out (they are drafts on GitHub, imported by [`crate::adopt`]), and so are
 //!   threads holding nothing else.
 //! - **Placing.** [`Core::pull_request_threads`] places every thread on the PR's **pinned
 //!   revision** with `reviewer-anchor`: the thread's anchor is captured where it was written

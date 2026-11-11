@@ -13,6 +13,7 @@ import { NeedsTriageBadge, PrCommentBadge } from "../triage/TriageButtons";
 import type { Row } from "../diff/model";
 import type { RowContext } from "../diff/rows";
 import { Composer, FileCommentNote } from "./Composer";
+import { ImportedBadge } from "./ImportedBadge";
 import { describeTarget, draftLocation, shortHead } from "./format";
 import type { ComposerState } from "./layout";
 import { composerKey, editKey, isSelected, type RowComments } from "./useComments";
@@ -141,6 +142,7 @@ export function DraftCard({
           </span>
         )}
         {draft.outsideDiff && !draft.general && <FileCommentNote />}
+        {draft.imported && <ImportedBadge />}
         {draft.needsTriage ? (
           <NeedsTriageBadge draft={draft} />
         ) : draft.general ? (

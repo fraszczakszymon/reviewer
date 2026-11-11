@@ -606,6 +606,11 @@ export interface Draft {
   needsTriage: boolean;
   /** Turned into a general PR comment in triage: no position; published in the summary. */
   general: boolean;
+  /**
+   * Imported from your pending review on github.com (ticket 19), which the next published review
+   * replaces. Cleared once that pending review is gone from GitHub.
+   */
+  imported: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -845,7 +850,7 @@ export interface MovedTo {
 /** Why a publish didn't happen (or didn't finish). `message` is for the user. */
 export interface PublishFailure {
   /** `revision_moved`, `drafts_need_triage`, `own_pull_request`, `empty_review`,
-   * `pending_review_exists`, `offline`, `publish_failed`, `rollback_failed`,
+   * `pending_review_changed`, `offline`, `publish_failed`, `rollback_failed`,
    * `publish_unconfirmed`, or a core error code. */
   code: string;
   message: string;
@@ -877,6 +882,44 @@ export interface PublishPreview {
   resolutions: PreviewResolution[];
   /** Queued top-level comments, posted once the review is submitted (W8). */
   topLevelComments: OutboxItem[];
+  /** Your pending review on github.com, adopted: publishing replaces it (W5 before W1). */
+  adoptedReview: AdoptedReview | null;
+}
+
+// ─── Adopting a pending review (mirror reviewer-core `adopt`, ticket 19) ─────
+
+/** Your pending review on github.com, adopted on a followed PR. */
+export interface AdoptedReview {
+  repositoryId: RepositoryId;
+  number: number;
+  /** Its node id on GitHub. */
+  reviewId: string;
+  /** The commit it was started at. */
+  commitOid: string | null;
+  /** Its summary as written on github.com (usually empty). */
+  body: string;
+  /** How many comments it holds on GitHub, as of the last check. */
+  comments: number;
+  /** Drafts imported from it that are still here. */
+  drafts: number;
+  /** Queued replies imported from it that are still here. */
+  replies: number;
+  adoptedAt: string;
+  checkedAt: string;
+}
+
+/** What one check for your pending review on github.com did. */
+export interface PendingReviewCheck {
+  /** The adopted review after the check; null when GitHub has none of yours. */
+  adopted: AdoptedReview | null;
+  importedDrafts: number;
+  importedReplies: number;
+  /** Imported drafts waiting for triage (written on another revision). */
+  needsTriage: number;
+  /** The review adopted before is gone from GitHub: its drafts and replies are ordinary now. */
+  released: boolean;
+  /** It was submitted on github.com: copies of its comments not edited here were removed. */
+  removed: number;
 }
 
 /** A queued resolve or unresolve as a publish applies it. */
@@ -913,6 +956,7 @@ export interface PublishedReview {
 
 export type PublishProgress =
   | { step: "checking" }
+  | { step: "replacing" }
   | { step: "starting" }
   | { step: "posting"; index: number; total: number }
   | { step: "replying"; index: number; total: number }
@@ -1506,6 +1550,12 @@ export const core = {
   publishReview,
   /** The most recent writes to GitHub, newest first. */
   auditLog: (limit?: number) => call<AuditEntry[]>("audit_log", { limit: limit ?? null }),
+  /** Your pending review on github.com adopted on a followed PR (works offline); null if none. */
+  adoptedReview: (repositoryId: RepositoryId, number: number) =>
+    call<AdoptedReview | null>("adopted_review", { repositoryId, number }),
+  /** Asks GitHub for your pending review on a followed PR (R10) and imports what's new in it. */
+  checkPendingReview: (repositoryId: RepositoryId, number: number) =>
+    call<PendingReviewCheck>("check_pending_review", { repositoryId, number }),
 
   /** Queues a reply, resolve action or top-level comment (works offline). */
   queueOutboxItem: (repositoryId: RepositoryId, number: number, item: NewOutboxItem) =>

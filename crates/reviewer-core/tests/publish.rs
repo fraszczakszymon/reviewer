@@ -1,9 +1,9 @@
 //! Publishing a review (ticket 17), driven through the core service API against real fixture
 //! repositories and the fake GitHub: the exact writes for every kind of draft, the preview
 //! matching them, the refusals made before anything is written (revision moved, drafts waiting
-//! for triage after a move, own PR, nothing to send, offline, a pending review from elsewhere), a
-//! failure at each step with its retry and rollback, and the audit log. Nothing here reaches the
-//! real GitHub.
+//! for triage after a move, own PR, nothing to send, offline), a pending review from elsewhere
+//! replaced, a failure at each step with its retry and rollback, and the audit log. Nothing here
+//! reaches the real GitHub.
 
 mod support;
 
@@ -735,21 +735,20 @@ fn offline_nothing_is_sent_and_the_drafts_stay() {
 }
 
 #[test]
-fn a_pending_review_started_elsewhere_is_left_alone() {
+fn a_pending_review_started_elsewhere_is_replaced() {
+    // Adopted (ticket 19, see `tests/adopt.rs`): an empty one is simply deleted before W1.
     let r = Review::new();
     r.three_threads();
     let head = r.pinned().head_oid;
     let web = r.s.github.start_pending_review_on_web(&r.pr_ref, &head, "");
 
-    match r.comment() {
-        Err(error @ PublishError::PendingReviewExists { .. }) => {
-            assert_eq!(PublishFailure::from(&error).code, "pending_review_exists");
-        }
-        other => panic!("expected the pending review to be refused, got {other:?}"),
+    r.comment().expect("publish");
+    assert_eq!(r.writes(), vec![W5, W1, W2, W2, W2, W4]);
+    match &r.s.github.writes()[0].request {
+        WriteRequest::DeleteReview(DeleteReview { review_id }) => assert_eq!(review_id, &web),
+        other => panic!("expected the pending review to be replaced first, got {other:?}"),
     }
-    assert!(r.writes().is_empty());
-    assert_eq!(r.s.github.pending_review_of(&r.pr_ref).unwrap().id, web);
-    assert_eq!(r.drafts().len(), 3);
+    assert!(r.drafts().is_empty());
 }
 
 #[test]
