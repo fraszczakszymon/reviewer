@@ -94,9 +94,10 @@ pub(crate) fn save_details(
         "INSERT OR REPLACE INTO pull_request_details
              (followed_pr_id, node_id, title, body, url, author_login, author_is_bot, state,
               is_draft, base_ref_name, head_ref_name, is_cross_repository, head_repository,
-              head_repository_url, labels, created_at, updated_at, merged_at, closed_at)
+              head_repository_url, labels, created_at, updated_at, merged_at, closed_at,
+              head_ref_oid, base_ref_oid)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                 ?19)",
+                 ?19, ?20, ?21)",
         params![
             followed_pr_id,
             summary.id,
@@ -117,6 +118,8 @@ pub(crate) fn save_details(
             summary.updated_at,
             details.merged_at,
             details.closed_at,
+            summary.head_ref_oid,
+            summary.base_ref_oid,
         ],
     )?;
     Ok(())
@@ -135,6 +138,32 @@ pub(super) fn delete_followed(
     Ok(())
 }
 
+/// Every recorded revision of a followed PR, oldest first (none if it isn't followed).
+pub(super) fn revisions(
+    conn: &Connection,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Vec<RevisionInfo>> {
+    let mut stmt = conn.prepare(
+        "SELECT r.number, r.head_oid, r.base_oid, r.merge_base_oid, r.base_ref_name, r.fetched_at
+           FROM pull_request_revisions r
+           JOIN followed_pull_requests f ON f.id = r.followed_pr_id
+          WHERE f.repository_id = ?1 AND f.number = ?2
+          ORDER BY r.number",
+    )?;
+    let rows = stmt.query_map(params![repository_id.0, number as i64], |row| {
+        Ok(RevisionInfo {
+            number: row.get(0)?,
+            head_oid: row.get(1)?,
+            base_oid: row.get(2)?,
+            merge_base_oid: row.get(3)?,
+            base_ref_name: row.get(4)?,
+            fetched_at: row.get(5)?,
+        })
+    })?;
+    rows.map(|row| Ok(row?)).collect()
+}
+
 /// Followed PRs (all, or just one), by `owner/repo`, then number.
 pub(super) fn load(
     conn: &Connection,
@@ -151,7 +180,8 @@ pub(super) fn load(
                 d.head_repository_url, d.labels, d.created_at, d.updated_at, d.merged_at,
                 d.closed_at,
                 r.number, r.head_oid, r.base_oid, r.merge_base_oid, r.base_ref_name, r.fetched_at,
-                (SELECT MAX(number) FROM pull_request_revisions WHERE followed_pr_id = f.id)
+                (SELECT MAX(number) FROM pull_request_revisions WHERE followed_pr_id = f.id),
+                f.refs_deleted_at
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
@@ -168,6 +198,8 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
     let author_login: Option<String> = row.get(7)?;
     let labels: String = row.get(16)?;
     let state: String = row.get(9)?;
+    let pinned_number: u32 = row.get(21)?;
+    let latest_revision: u32 = row.get(27)?;
     Ok(FollowedPr {
         repository_id: RepositoryId(row.get(0)?),
         number: row.get::<_, i64>(1)? as u64,
@@ -201,13 +233,15 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
         merged_at: row.get(19)?,
         closed_at: row.get(20)?,
         pinned_revision: RevisionInfo {
-            number: row.get(21)?,
+            number: pinned_number,
             head_oid: row.get(22)?,
             base_oid: row.get(23)?,
             merge_base_oid: row.get(24)?,
             base_ref_name: row.get(25)?,
             fetched_at: row.get(26)?,
         },
-        latest_revision: row.get(27)?,
+        latest_revision,
+        has_new_revision: latest_revision > pinned_number,
+        refs_deleted_at: row.get(28)?,
     })
 }

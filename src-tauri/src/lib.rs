@@ -7,11 +7,13 @@ mod commands;
 mod editors;
 mod shell_path;
 mod state;
+mod sync;
 mod terminals;
 
 use tauri::Manager;
 
 use state::AppState;
+use sync::SyncWorker;
 
 pub fn run() {
     tauri::Builder::default()
@@ -27,6 +29,10 @@ pub fn run() {
             std::thread::spawn(move || {
                 let _ = handle.state::<AppState>().core();
             });
+
+            // Followed PRs sync in the background while the app runs (ticket 10).
+            app.manage(SyncWorker::new());
+            sync::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -51,6 +57,9 @@ pub fn run() {
             commands::diff_file,
             commands::diff_context,
             commands::diff_full_file,
+            commands::sync_now,
+            commands::sync_progress,
+            commands::newer_revision,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

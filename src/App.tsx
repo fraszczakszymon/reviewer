@@ -14,6 +14,7 @@ import {
   saveTabs,
   touchRecent,
 } from "./components/tabs/tabState";
+import { FollowedPrsContext, useSync } from "./components/prs/sync";
 import {
   confirmRemoveRepository,
   confirmUnfollowPullRequest,
@@ -77,6 +78,12 @@ export default function App() {
     setFollowed(list);
     return list;
   }, []);
+
+  // Background sync of followed PRs (ticket 10): reload them after every sync; ⌘⇧R syncs now.
+  const reloadFollowedQuietly = useCallback(() => {
+    void reloadFollowed().catch(() => {});
+  }, [reloadFollowed]);
+  const { progress: syncProgress, syncNow } = useSync(reloadFollowedQuietly);
 
   // R1, then fill in GitHub details (R2) for repositories registered while GitHub was unreachable.
   const checkGitHub = useCallback(async () => {
@@ -372,6 +379,9 @@ export default function App() {
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
         onSelectPr={selectPr}
+        sync={syncProgress}
+        githubStatus={githubStatus}
+        onSyncNow={syncNow}
       />
       <main className="relative flex min-w-0 flex-1 flex-col">
         <TabStrip
@@ -419,6 +429,7 @@ export default function App() {
               onClose={() => setView("repositories")}
             />
           ) : openPr ? null : selected ? (
+            <FollowedPrsContext.Provider value={followed}>
             <RepositoryView
               repository={selected}
               banner={banner}
@@ -429,6 +440,7 @@ export default function App() {
               onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
               onListLoaded={reloadRepositoriesQuietly}
             />
+            </FollowedPrsContext.Provider>
           ) : repositories ? (
             <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />
           ) : (

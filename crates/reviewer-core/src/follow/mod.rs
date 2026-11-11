@@ -6,14 +6,14 @@
 //! merge-base), pins the review to it and caches the PR details, so the PR can be reviewed
 //! offline. Nothing is ever checked out. Unfollowing deletes the PR's refs and local data.
 //!
-//! The model is ready for later revisions: `pull_request_revisions` holds every observed
-//! revision, numbered per PR, and `followed_pull_requests.pinned_revision` names the pinned
-//! one. Sync (a later ticket) records revision 2+ with [`store::insert_revision`] and refreshes
-//! details with [`store::save_details`].
+//! `pull_request_revisions` holds every observed revision, numbered per PR, and
+//! `followed_pull_requests.pinned_revision` names the pinned one. Sync ([`crate::sync`]) records
+//! revision 2+ with [`store::insert_revision`] and refreshes details with
+//! [`store::save_details`]; the pinned revision only changes when the reviewer moves it.
 
 mod store;
 
-pub(crate) use store::followed_numbers;
+pub(crate) use store::{followed_numbers, insert_revision, save_details};
 
 use std::sync::MutexGuard;
 
@@ -61,6 +61,12 @@ pub struct FollowedPr {
     /// The newest recorded revision number (equal to the pinned one until a newer revision is
     /// fetched).
     pub latest_revision: u32,
+    /// A newer revision than the pinned one was fetched: the "new revision" badge. The pinned
+    /// revision never changes on its own.
+    pub has_new_revision: bool,
+    /// When Reviewer deleted the PR's refs from the clone, 14 days after it was merged or closed.
+    /// Everything stored about it stays, but its commits may be gone from the clone.
+    pub refs_deleted_at: Option<String>,
 }
 
 /// One observed state of a followed PR. Its diff is GitHub's three-dot diff:
@@ -186,19 +192,42 @@ impl Core {
         let pinned = self
             .followed_pull_request(repository_id, number)?
             .pinned_revision;
-        let oid = |hex: &str| {
-            Oid::new(hex).map_err(|error| CoreError::GitStore {
-                message: format!(
-                    "The stored revision {} of PR #{number} is damaged: {error}.",
-                    pinned.number
-                ),
-            })
-        };
-        Ok(Revision {
-            head: oid(&pinned.head_oid)?,
-            base: oid(&pinned.base_oid)?,
-            merge_base: oid(&pinned.merge_base_oid)?,
-        })
+        git_revision(number, &pinned)
+    }
+
+    /// Every recorded revision of a followed PR, oldest first (from this machine; works offline).
+    /// Revision `n`'s head is kept by `refs/reviewer/pr/<N>/rev/<n>`, so earlier revisions stay
+    /// readable after a force-push.
+    pub fn pull_request_revisions(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+    ) -> Result<Vec<RevisionInfo>> {
+        let revisions = self
+            .store
+            .with(|conn| store::revisions(conn, repository_id, number))?;
+        if revisions.is_empty() {
+            return Err(CoreError::NotFollowed {
+                repository_id,
+                number,
+            });
+        }
+        Ok(revisions)
+    }
+
+    /// Revision `revision` of a followed PR, for git work on it (like [`Core::pinned_revision`]).
+    pub fn revision(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        revision: u32,
+    ) -> Result<Revision> {
+        let info = self
+            .pull_request_revisions(repository_id, number)?
+            .into_iter()
+            .find(|info| info.number == revision)
+            .ok_or(CoreError::RevisionNotFound { number, revision })?;
+        git_revision(number, &info)
     }
 
     /// Opens a repository's clone for git work, spawning `git` on the core's PATH.
@@ -207,7 +236,7 @@ impl Core {
         self.open_git_repo_of(&repository)
     }
 
-    fn open_git_repo_of(&self, repository: &Repository) -> Result<Repo> {
+    pub(crate) fn open_git_repo_of(&self, repository: &Repository) -> Result<Repo> {
         Repo::open(self.tools.git(), &repository.common_git_dir)
             .map_err(|error| git_store_failure(repository, error))
     }
@@ -226,7 +255,7 @@ impl Core {
     }
 
     /// Deletes a PR's refs. A clone that is gone (moved or deleted) took its refs with it.
-    fn delete_pr_refs(&self, repository: &Repository, number: u64) -> Result<()> {
+    pub(crate) fn delete_pr_refs(&self, repository: &Repository, number: u64) -> Result<()> {
         let repo = match Repo::open(self.tools.git(), &repository.common_git_dir) {
             Ok(repo) => repo,
             Err(reviewer_git::Error::NotARepository { .. } | reviewer_git::Error::Io { .. }) => {
@@ -239,7 +268,9 @@ impl Core {
             .map_err(|error| git_store_failure(repository, error))
     }
 
-    fn follow_guard(&self) -> MutexGuard<'_, ()> {
+    /// Serialises git and database writes for followed PRs (following, unfollowing, and sync
+    /// recording a revision), so no refs are left without a followed PR.
+    pub(crate) fn follow_guard(&self) -> MutexGuard<'_, ()> {
         // Nothing is left half-done while the lock is held (refs are cleaned up on failure), so
         // a poisoned lock is safe to keep using.
         self.follow_lock
@@ -264,13 +295,13 @@ const OFFLINE_HINTS: &[&str] = &[
     "network is down",
 ];
 
-fn looks_offline(stderr: &str) -> bool {
+pub(crate) fn looks_offline(stderr: &str) -> bool {
     let stderr = stderr.to_ascii_lowercase();
     OFFLINE_HINTS.iter().any(|hint| stderr.contains(hint))
 }
 
 /// The first line git printed, without its `fatal:`/`error:` prefix.
-fn first_line(stderr: &str) -> String {
+pub(crate) fn first_line(stderr: &str) -> String {
     stderr
         .lines()
         .map(str::trim)
@@ -310,7 +341,7 @@ fn fetch_failure(repository: &Repository, number: u64, error: reviewer_git::Erro
     }
 }
 
-fn git_store_failure(repository: &Repository, error: reviewer_git::Error) -> CoreError {
+pub(crate) fn git_store_failure(repository: &Repository, error: reviewer_git::Error) -> CoreError {
     match error {
         reviewer_git::Error::Spawn(source) if source.kind() == std::io::ErrorKind::NotFound => {
             CoreError::GitNotFound
@@ -334,6 +365,23 @@ fn git_store_failure(repository: &Repository, error: reviewer_git::Error) -> Cor
             ),
         },
     }
+}
+
+/// A stored revision as `reviewer_git` takes it.
+fn git_revision(number: u64, info: &RevisionInfo) -> Result<Revision> {
+    let oid = |hex: &str| {
+        Oid::new(hex).map_err(|error| CoreError::GitStore {
+            message: format!(
+                "The stored revision {} of PR #{number} is damaged: {error}.",
+                info.number
+            ),
+        })
+    };
+    Ok(Revision {
+        head: oid(&info.head_oid)?,
+        base: oid(&info.base_oid)?,
+        merge_base: oid(&info.merge_base_oid)?,
+    })
 }
 
 impl From<&PullRequestDetails> for PrState {

@@ -4,6 +4,7 @@ import { DiffViewer } from "../diff/DiffViewer";
 import { Badge, Button } from "../ui";
 import { absoluteTime, branches, relativeTime, shortOid, useNow } from "./format";
 import { PinIcon } from "./icons";
+import { PrSyncBanners } from "./RevisionBanner";
 import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
 
 /**
@@ -57,6 +58,7 @@ export function FollowedPrView({
       banner={
         <>
           {banner}
+          <PrSyncBanners pr={pr} />
           <div className="flex border-b border-separator px-4 py-1">
             <StackBreadcrumb pr={pr} links={stackLinks} />
           </div>
@@ -70,9 +72,6 @@ export function FollowedPrView({
                 revision {pinned.number} · {shortOid(pinned.headOid)}
               </span>
             </Badge>
-            {pr.latestRevision > pinned.number && (
-              <Badge tone="warning">revision {pr.latestRevision} available</Badge>
-            )}
             <span className="text-muted" title={absoluteTime(pr.lastSyncedAt)}>
               Synced {relativeTime(pr.lastSyncedAt, now)}
             </span>

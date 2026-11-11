@@ -30,6 +30,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 4,
         sql: include_str!("migrations/0004_followed_pull_requests.sql"),
     },
+    Migration {
+        version: 5,
+        sql: include_str!("migrations/0005_sync.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {

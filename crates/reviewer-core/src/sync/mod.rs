@@ -1,0 +1,366 @@
+//! Sync and new revisions (spec: user stories 12, 13, 15–17, 22, 24; Implementation Decisions ›
+//! Sync engine, Revision tracker, Git store (cleanup); catalog operations R5, R6).
+//!
+//! One sync:
+//! 1. polls every followed PR whose refs are still kept with **one** aliased GraphQL query (R5);
+//! 2. for each PR whose head, base, base branch, state or `updatedAt` differ from what is stored,
+//!    reloads its details (R6). When the head, base or base branch of an open PR moved, it also
+//!    fetches the PR into `refs/reviewer/pr/<N>/` and records the next revision
+//!    (`refs/reviewer/pr/<N>/rev/<n>`), so earlier revisions stay readable after a force-push;
+//! 3. deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days ago, keeping
+//!    their stored data, marked ([`crate::FollowedPr::refs_deleted_at`]).
+//!
+//! Nothing else is fetched: a PR the poll shows unchanged costs nothing but its alias.
+//!
+//! Being offline is a normal state, not an error: the sync reports [`SyncStatus::Offline`] and
+//! changes nothing. The pinned revision never changes here; moving to a newer revision is the
+//! reviewer's decision. [`Core::newer_revision`] has the banner data for a newer revision.
+//!
+//! The caller decides when to sync (the app: a background loop every few minutes, and "Sync
+//! now"). Syncs never overlap: a second call waits for the running one to finish.
+
+mod newer;
+mod store;
+mod time;
+
+pub use newer::NewerRevision;
+
+use std::time::SystemTime;
+
+use reviewer_git::{Repo, Revision};
+use reviewer_github::{Error as GitHubError, PrSnapshot};
+use serde::Serialize;
+
+use crate::Core;
+use crate::error::{CoreError, Result};
+use crate::follow::{PrState, first_line, git_store_failure, looks_offline};
+use crate::github::github_failure;
+use crate::registry::{Repository, RepositoryId};
+
+use store::{NewRevision, Target};
+
+/// How many days a merged or closed PR keeps its refs (`refs/reviewer/pr/<N>/…`) in the clone.
+pub const REFS_KEPT_DAYS: u32 = 14;
+
+/// The outcome of one sync, for the UI: whether GitHub answered, and what changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReport {
+    pub status: SyncStatus,
+    /// Why GitHub couldn't be asked, for the user (`Offline` and `Failed` only).
+    pub message: Option<String>,
+    /// When this sync ran (UTC, RFC 3339).
+    pub ran_at: String,
+    /// The most recent time a followed PR was synced (by this sync, or an earlier one when this
+    /// one couldn't reach GitHub). `None` with no followed PRs.
+    pub last_synced_at: Option<String>,
+    /// How many followed PRs were polled.
+    pub checked: usize,
+    /// PRs where something changed, and what.
+    pub updated: Vec<SyncedPr>,
+    /// PRs that couldn't be synced this time. Nothing was stored for them; the next sync tries
+    /// again.
+    pub problems: Vec<SyncProblem>,
+    /// PRs whose refs were deleted because they were merged or closed at least
+    /// [`REFS_KEPT_DAYS`] days ago.
+    pub refs_deleted: Vec<FollowedPrId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncStatus {
+    /// GitHub answered the poll.
+    Online,
+    /// GitHub can't be reached. Nothing changed; everything on this machine still works.
+    Offline,
+    /// GitHub answered with an error (not logged in, rate limited…). Nothing changed.
+    Failed,
+    /// There was nothing to poll (no followed PRs with refs), so GitHub wasn't asked.
+    Idle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowedPrId {
+    pub repository_id: RepositoryId,
+    pub number: u64,
+}
+
+/// A followed PR where the sync found something new.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncedPr {
+    pub repository_id: RepositoryId,
+    pub number: u64,
+    pub state: PrState,
+    /// The revision this sync recorded, when the head or base moved.
+    pub new_revision: Option<u32>,
+}
+
+/// A followed PR the sync couldn't bring up to date.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncProblem {
+    pub repository_id: RepositoryId,
+    pub number: u64,
+    /// For the user.
+    pub message: String,
+}
+
+impl Core {
+    /// Brings every followed PR up to date with GitHub and the clone's remote, now. See the
+    /// module docs. Fails only when local storage fails; GitHub being unreachable is reported in
+    /// the [`SyncReport`].
+    pub fn sync_followed_pull_requests(&self) -> Result<SyncReport> {
+        self.sync_followed_pull_requests_at(SystemTime::now())
+    }
+
+    /// [`Core::sync_followed_pull_requests`] as if the clock said `now`: it decides which merged
+    /// or closed PRs are old enough to lose their refs, and is stored as the sync time.
+    pub fn sync_followed_pull_requests_at(&self, now: SystemTime) -> Result<SyncReport> {
+        let _sync = self
+            .sync_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let now = time::rfc3339(now);
+        let mut report = SyncReport {
+            status: SyncStatus::Idle,
+            message: None,
+            ran_at: now.clone(),
+            last_synced_at: None,
+            checked: 0,
+            updated: Vec::new(),
+            problems: Vec::new(),
+            refs_deleted: Vec::new(),
+        };
+
+        let targets = self.store.with(|conn| store::targets(conn))?;
+        if !targets.is_empty() {
+            let prs: Vec<_> = targets.iter().map(Target::pr_ref).collect();
+            let polls = match self.github.poll_pull_requests(&prs) {
+                Ok(polls) => polls,
+                Err(error) => {
+                    report.status = if error.is_offline() {
+                        SyncStatus::Offline
+                    } else {
+                        SyncStatus::Failed
+                    };
+                    report.message = Some(poll_failure(&error));
+                    report.last_synced_at = self.store.with(|conn| store::last_synced_at(conn))?;
+                    return Ok(report);
+                }
+            };
+            report.status = SyncStatus::Online;
+            report.checked = targets.len();
+
+            let mut unchanged = Vec::new();
+            // Results come back in request order.
+            for (target, poll) in targets.iter().zip(polls) {
+                let Some(snapshot) = poll.snapshot else {
+                    report.problems.push(problem(
+                        target.repository_id,
+                        target.number,
+                        format!(
+                            "GitHub doesn't show PR #{} of {}/{} any more: it was deleted, or your `gh` login lost access to it.",
+                            target.number, target.owner, target.name
+                        ),
+                    ));
+                    continue;
+                };
+                if target.seen.matches(&snapshot) {
+                    unchanged.push(target.followed_pr_id);
+                    continue;
+                }
+                match self.sync_changed(target, &snapshot, &now) {
+                    Ok(Some(synced)) => report.updated.push(synced),
+                    // Unfollowed while the sync ran.
+                    Ok(None) => {}
+                    Err(error) => report.problems.push(problem(
+                        target.repository_id,
+                        target.number,
+                        error.to_string(),
+                    )),
+                }
+            }
+            self.store
+                .with(|conn| store::mark_synced(conn, &unchanged, &now))?;
+            report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
+        }
+        report.last_synced_at = self.store.with(|conn| store::last_synced_at(conn))?;
+        Ok(report)
+    }
+
+    /// Brings one PR that the poll shows changed up to date. `None` if it was unfollowed
+    /// meanwhile. On failure nothing is stored, so the next sync tries again.
+    fn sync_changed(
+        &self,
+        target: &Target,
+        snapshot: &PrSnapshot,
+        now: &str,
+    ) -> Result<Option<SyncedPr>> {
+        let number = target.number;
+        let details = self
+            .github
+            .pull_request_details(&target.pr_ref())
+            .map_err(|error| github_failure(&format!("sync PR #{number}"), &error))?;
+        let state = PrState::from(&details);
+        let base_ref_name = details.summary.base_ref_name.as_str();
+
+        // Refs and rows of one PR change together, never half-way through an unfollow.
+        let _guard = self.follow_guard();
+        let still_followed = self
+            .store
+            .with(|conn| store::followed_pr_id(conn, target.repository_id, number))?;
+        if still_followed != Some(target.followed_pr_id) {
+            return Ok(None);
+        }
+
+        // A merged or closed PR keeps the revisions it has: there's nothing left to review.
+        let mut recorded: Option<(u32, Revision)> = None;
+        if target.seen.git_moved(snapshot) && state == PrState::Open {
+            let repository = self.repository(target.repository_id)?;
+            let repo = self.open_git_repo_of(&repository)?;
+            let fetched = repo
+                .fetch_pr(&repository.remote_name, number, base_ref_name)
+                .map_err(|error| fetch_failure(&repository, number, error))?;
+            let latest = self
+                .store
+                .with(|conn| store::latest_revision(conn, target.followed_pr_id))?;
+            if latest.differs(&fetched, base_ref_name) {
+                let next = next_revision_number(&repo, number, latest.number, &fetched)
+                    .and_then(|next| {
+                        repo.record_revision(number, next, &fetched)?;
+                        Ok(next)
+                    })
+                    .map_err(|error| git_store_failure(&repository, error))?;
+                recorded = Some((next, fetched));
+            }
+        }
+
+        let new = recorded.as_ref().map(|(number, revision)| NewRevision {
+            number: *number,
+            revision,
+            base_ref_name,
+        });
+        self.store
+            .with(|conn| store::record(conn, target.followed_pr_id, &details, new, now))?;
+        Ok(Some(SyncedPr {
+            repository_id: target.repository_id,
+            number,
+            state,
+            new_revision: recorded.map(|(number, _)| number),
+        }))
+    }
+
+    /// Deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days before `now`,
+    /// and marks them. Their stored data stays.
+    fn delete_expired_refs(
+        &self,
+        now: &str,
+        problems: &mut Vec<SyncProblem>,
+    ) -> Result<Vec<FollowedPrId>> {
+        let expired = self
+            .store
+            .with(|conn| store::expired(conn, now, REFS_KEPT_DAYS))?;
+        let mut deleted = Vec::new();
+        for pr in expired {
+            let _guard = self.follow_guard();
+            let still_followed = self
+                .store
+                .with(|conn| store::followed_pr_id(conn, pr.repository_id, pr.number))?;
+            if still_followed != Some(pr.followed_pr_id) {
+                continue;
+            }
+            let cleaned = self
+                .repository(pr.repository_id)
+                .and_then(|repository| self.delete_pr_refs(&repository, pr.number));
+            match cleaned {
+                Ok(()) => {
+                    self.store
+                        .with(|conn| store::mark_refs_deleted(conn, pr.followed_pr_id, now))?;
+                    deleted.push(FollowedPrId {
+                        repository_id: pr.repository_id,
+                        number: pr.number,
+                    });
+                }
+                Err(error) => problems.push(problem(
+                    pr.repository_id,
+                    pr.number,
+                    format!(
+                        "Couldn't delete the refs of PR #{} (merged or closed {REFS_KEPT_DAYS} days ago): {error}",
+                        pr.number
+                    ),
+                )),
+            }
+        }
+        Ok(deleted)
+    }
+}
+
+/// The number for a revision recorded after revision `latest`: normally `latest + 1`. A revision
+/// ref above the latest stored revision is left over from a sync that recorded it but couldn't
+/// store it. It is reused when it holds the same head, and skipped otherwise, since revision refs
+/// are immutable.
+fn next_revision_number(
+    repo: &Repo,
+    pr: u64,
+    latest: u32,
+    revision: &Revision,
+) -> reviewer_git::Result<u32> {
+    let mut next = latest + 1;
+    // By number, ascending.
+    for (number, head) in repo.revision_refs(pr)? {
+        if number < next {
+            continue;
+        }
+        if number == next && head == revision.head {
+            return Ok(next);
+        }
+        next = number + 1;
+    }
+    Ok(next)
+}
+
+fn problem(repository_id: RepositoryId, number: u64, message: String) -> SyncProblem {
+    SyncProblem {
+        repository_id,
+        number,
+        message,
+    }
+}
+
+/// Why the poll failed, for the sidebar.
+fn poll_failure(error: &GitHubError) -> String {
+    if error.is_offline() {
+        "GitHub can't be reached. Everything on this machine still works; followed PRs sync once you're back online.".into()
+    } else {
+        github_failure("sync followed PRs", error).to_string()
+    }
+}
+
+fn fetch_failure(repository: &Repository, number: u64, error: reviewer_git::Error) -> CoreError {
+    match error {
+        reviewer_git::Error::Fetch { remote, stderr } if looks_offline(&stderr) => {
+            CoreError::Offline {
+                message: format!(
+                    "Couldn't reach `{remote}` ({}) to fetch PR #{number}'s new commits; the next sync tries again. ({})",
+                    repository.remote_url,
+                    first_line(&stderr)
+                ),
+            }
+        }
+        reviewer_git::Error::Fetch { remote, stderr } => CoreError::FetchFailed {
+            message: format!(
+                "Couldn't fetch PR #{number}'s new commits from `{remote}`: {}.",
+                first_line(&stderr)
+            ),
+        },
+        reviewer_git::Error::UnknownRemote(remote) => CoreError::FetchFailed {
+            message: format!(
+                "The clone of {} has no remote named `{remote}` any more, so PR #{number} can't be synced. Remove {} from Reviewer and add it again.",
+                repository.full_name, repository.full_name
+            ),
+        },
+        error => git_store_failure(repository, error),
+    }
+}

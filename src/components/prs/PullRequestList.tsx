@@ -5,6 +5,7 @@ import {
   core,
   errorMessage,
   type CiSummary,
+  type FollowedPr,
   type PrFilter,
   type PrStackNode,
   type PullRequestList as List,
@@ -15,6 +16,7 @@ import { PullRequestIcon, WarningIcon } from "../icons";
 import { Badge, Button, Kbd, RichText, focusRing } from "../ui";
 import { absoluteTime, branches, describeCi, relativeTime, useNow } from "./format";
 import { CheckIcon, CrossIcon, DotIcon, PinIcon, RefreshIcon } from "./icons";
+import { useFollowedPrsOf } from "./sync";
 
 const FILTERS: { value: PrFilter; label: string; hint: string; empty: string }[] = [
   {
@@ -164,6 +166,8 @@ export function PullRequestList({
     () => new Map(list?.pullRequests.map((pr) => [pr.number, pr]) ?? []),
     [list],
   );
+  // New revisions and merged/closed state of followed PRs, kept current by the background sync.
+  const followedPrs = useFollowedPrsOf(repository.id);
   const filterInfo = FILTERS.find((f) => f.value === filter) ?? FILTERS[0];
   const loadedAt = list?.loadedAt ?? null;
 
@@ -247,6 +251,7 @@ export function PullRequestList({
                           pr={pr}
                           depth={depth}
                           followed={followedNumbers.has(number)}
+                          followedPr={followedPrs.get(number) ?? null}
                           following={following.has(number)}
                           now={now}
                           onFollow={() => void follow(number)}
@@ -278,6 +283,7 @@ function PrRow({
   pr,
   depth,
   followed,
+  followedPr,
   following,
   now,
   onFollow,
@@ -286,6 +292,8 @@ function PrRow({
   pr: PullRequestRow;
   depth: number;
   followed: boolean;
+  /** What's stored about it when followed: new revisions, merged or closed. */
+  followedPr: FollowedPr | null;
   following: boolean;
   now: number;
   onFollow: () => void;
@@ -324,6 +332,16 @@ function PrRow({
               <PinIcon width={11} height={11} />
               Following
             </Badge>
+          )}
+          {followed && followedPr?.hasNewRevision && !followedPr.refsDeletedAt && (
+            <span
+              title={`Revision ${followedPr.latestRevision} is available; you're reviewing revision ${followedPr.pinnedRevision.number}`}
+            >
+              <Badge tone="warning">New revision</Badge>
+            </span>
+          )}
+          {followed && followedPr && followedPr.state !== "open" && (
+            <Badge>{followedPr.state === "merged" ? "Merged" : "Closed"}</Badge>
           )}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
