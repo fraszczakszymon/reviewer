@@ -13,6 +13,7 @@ import {
   type ToolStatus,
 } from "../lib/core";
 import { displayPath } from "../lib/format";
+import { ViewerSettings } from "./diff/ViewerSettings";
 import { Badge, Button, RichText } from "./ui";
 
 export type Loadable<T> =
@@ -92,6 +93,7 @@ export function SettingsView({
               />
             </div>
           </section>
+          <ViewerSettings />
 
           <section aria-labelledby="tools">
             <h2 id="tools" className="text-lg font-semibold">

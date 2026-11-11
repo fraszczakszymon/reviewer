@@ -4,8 +4,9 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::{
-    CatalogOperation, Core, Environment, ErrorMessage, FollowedPr, GitHubStatus, PrFilter,
-    PullRequestList, Registration, Repository, RepositoryId,
+    CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffView, Environment,
+    ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, PrFilter, PullRequestList,
+    Registration, Repository, RepositoryId,
 };
 use tauri::{AppHandle, Manager};
 
@@ -207,4 +208,62 @@ pub async fn followed_pull_request(
         core.followed_pull_request(repository_id, number)
     })
     .await
+}
+
+// ─── Diff viewer ────────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn diff_between(
+    app: AppHandle,
+    repository: RepositoryId,
+    base_ref: String,
+    head_ref: String,
+) -> Result<DiffView, ErrorMessage> {
+    with_core(app, move |core| {
+        core.diff_between(repository, &base_ref, &head_ref)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn diff_revision(
+    app: AppHandle,
+    repository: RepositoryId,
+    commits: DiffCommits,
+) -> Result<DiffView, ErrorMessage> {
+    with_core(app, move |core| {
+        core.diff_revision(repository, &commits.to_revision()?)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn diff_file(
+    app: AppHandle,
+    repository: RepositoryId,
+    commits: DiffCommits,
+    path: String,
+) -> Result<DiffFile, ErrorMessage> {
+    with_core(app, move |core| {
+        core.diff_file(repository, &commits.to_revision()?, &path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn diff_context(
+    app: AppHandle,
+    repository: RepositoryId,
+    request: ContextRequest,
+) -> Result<Vec<DiffLine>, ErrorMessage> {
+    with_core(app, move |core| core.diff_context(repository, &request)).await
+}
+
+#[tauri::command]
+pub async fn diff_full_file(
+    app: AppHandle,
+    repository: RepositoryId,
+    request: FullFileRequest,
+) -> Result<Vec<Vec<DiffLine>>, ErrorMessage> {
+    with_core(app, move |core| core.diff_full_file(repository, &request)).await
 }

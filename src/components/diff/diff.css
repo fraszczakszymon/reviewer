@@ -1,0 +1,131 @@
+/* Syntax colours for the diff stream (classes from highlight.ts, `hl-` + Prism token type).
+ * Light values first; the dark block follows the macOS appearance, like the app's tokens. */
+:root {
+  --hl-comment: #6e7781;
+  --hl-keyword: #cf222e;
+  --hl-string: #0a3069;
+  --hl-number: #0550ae;
+  --hl-function: #8250df;
+  --hl-type: #953800;
+  --hl-property: #0550ae;
+  --hl-tag: #116329;
+  --hl-attribute: #953800;
+  --hl-deleted: #82071e;
+  --hl-inserted: #116329;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hl-comment: #8b949e;
+    --hl-keyword: #ff7b72;
+    --hl-string: #a5d6ff;
+    --hl-number: #79c0ff;
+    --hl-function: #d2a8ff;
+    --hl-type: #ffa657;
+    --hl-property: #79c0ff;
+    --hl-tag: #7ee787;
+    --hl-attribute: #ffa657;
+    --hl-deleted: #ffa198;
+    --hl-inserted: #7ee787;
+  }
+}
+
+.diff-code {
+  tab-size: 4;
+}
+
+.diff-code .hl-comment,
+.diff-code .hl-prolog,
+.diff-code .hl-doctype,
+.diff-code .hl-cdata,
+.diff-code .hl-blockquote {
+  color: var(--hl-comment);
+}
+
+.diff-code .hl-keyword,
+.diff-code .hl-atrule,
+.diff-code .hl-important,
+.diff-code .hl-selector {
+  color: var(--hl-keyword);
+}
+
+.diff-code .hl-string,
+.diff-code .hl-char,
+.diff-code .hl-template-string,
+.diff-code .hl-regex,
+.diff-code .hl-url,
+.diff-code .hl-code,
+.diff-code .hl-code-snippet {
+  color: var(--hl-string);
+}
+
+.diff-code .hl-number,
+.diff-code .hl-boolean,
+.diff-code .hl-constant,
+.diff-code .hl-symbol,
+.diff-code .hl-entity,
+.diff-code .hl-null {
+  color: var(--hl-number);
+}
+
+.diff-code .hl-function,
+.diff-code .hl-function-variable,
+.diff-code .hl-macro,
+.diff-code .hl-decorator,
+.diff-code .hl-annotation {
+  color: var(--hl-function);
+}
+
+.diff-code .hl-class-name,
+.diff-code .hl-builtin,
+.diff-code .hl-namespace,
+.diff-code .hl-variable,
+.diff-code .hl-interpolation-punctuation {
+  color: var(--hl-type);
+}
+
+.diff-code .hl-property,
+.diff-code .hl-key,
+.diff-code .hl-title,
+.diff-code .hl-list {
+  color: var(--hl-property);
+}
+
+.diff-code .hl-tag {
+  color: var(--hl-tag);
+}
+
+.diff-code .hl-attr-name {
+  color: var(--hl-attribute);
+}
+
+.diff-code .hl-attr-value {
+  color: var(--hl-string);
+}
+
+.diff-code .hl-deleted {
+  color: var(--hl-deleted);
+}
+
+.diff-code .hl-inserted {
+  color: var(--hl-inserted);
+}
+
+.diff-code .hl-punctuation,
+.diff-code .hl-operator {
+  color: inherit;
+}
+
+.diff-code .hl-bold,
+.diff-code .hl-title {
+  font-weight: 600;
+}
+
+.diff-code .hl-italic {
+  font-style: italic;
+}
+
+/* Template literals and f-strings: the embedded code reads as code, not as string. */
+.diff-code .hl-interpolation {
+  color: rgb(var(--fg));
+}

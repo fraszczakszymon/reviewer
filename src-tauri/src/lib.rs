@@ -46,6 +46,11 @@ pub fn run() {
             commands::unfollow_pull_request,
             commands::list_followed_pull_requests,
             commands::followed_pull_request,
+            commands::diff_between,
+            commands::diff_revision,
+            commands::diff_file,
+            commands::diff_context,
+            commands::diff_full_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

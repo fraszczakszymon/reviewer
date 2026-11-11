@@ -11,7 +11,8 @@
 //! - One module per feature, each adding its own `impl Core` block and owning its tables' SQL:
 //!   [`registry`] (repository registry), [`catalog`] (GitHub operation catalog),
 //!   [`environment`] (tool and storage status for Settings), [`pull_requests`] (the PR list),
-//!   [`follow`] (followed PRs, their refs and revisions).
+//!   [`follow`] (followed PRs, their refs and revisions), [`diff`] (the diff viewer's view
+//!   model, context and full-file reads).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -21,6 +22,7 @@
 //!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
 pub mod catalog;
+pub mod diff;
 pub mod environment;
 pub mod error;
 pub mod follow;
@@ -36,6 +38,10 @@ use std::sync::{Arc, Mutex};
 use reviewer_github::{Client, GitHub};
 
 pub use catalog::CatalogOperation;
+pub use diff::{
+    ContextRequest, DiffCommits, DiffFile, DiffFileStatus, DiffGap, DiffHunk, DiffLine,
+    DiffLineKind, DiffView, FullFileRequest,
+};
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, PrLabel, PrState, RevisionInfo};
