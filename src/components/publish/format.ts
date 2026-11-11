@@ -18,6 +18,8 @@ export function progressText(progress: PublishProgress): string {
   switch (progress.step) {
     case "checking":
       return "Checking the PR on GitHub…";
+    case "replacing":
+      return "Replacing your pending review from github.com…";
     case "starting":
       return "Starting the review…";
     case "posting":
@@ -45,4 +47,10 @@ export function previewLocation(comment: PreviewComment): string {
 
 export function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** "Your pending review from github.com (3 comments) will be replaced by this one." */
+export function replacementNotice(comments: number): string {
+  const held = comments === 0 ? "no comments" : plural(comments, "comment");
+  return `Your pending review from github.com (${held}) will be replaced by this one.`;
 }

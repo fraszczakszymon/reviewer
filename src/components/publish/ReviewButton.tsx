@@ -12,6 +12,8 @@ import { core, type FollowedPr, type MoveReport, type PublishedReview } from "..
 import { CloseIcon } from "../icons";
 import { openDraftTriage } from "../triage/store";
 import { IconButton, focusRing } from "../ui";
+import { AdoptedReviewMark } from "./AdoptedReviewMark";
+import { useAdoptedReview } from "./adopted";
 import { useOffline } from "./online";
 import { ReviewDialog } from "./ReviewDialog";
 
@@ -35,6 +37,8 @@ export function useReviewDialog({
   const [published, setPublished] = useState<PublishedReview | null>(null);
   const offline = useOffline();
   const close = useCallback(() => setOpen(false), []);
+  // Your pending review on github.com, adopted (ticket 19): marked next to the button.
+  const adopted = useAdoptedReview(pr.repositoryId, pr.number);
 
   // Drafts waiting for triage (after "Move to …", or a refusal): the dialog steps aside for the
   // triage flow (ticket 16) and comes back once every draft is triaged.
@@ -72,21 +76,24 @@ export function useReviewDialog({
   }, [published]);
 
   const button = (
-    <button
-      type="button"
-      onClick={() => setOpen(true)}
-      title="Publish your drafts and outbox as one review on GitHub (⌘↵)"
-      className={clsx(
-        "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
-        draftCount
-          ? "bg-accent text-on-accent hover:bg-accent/90"
-          : "border border-separator bg-raised text-fg shadow-sm hover:bg-surface",
-        focusRing,
-      )}
-    >
-      <CodeReviewIcon size={14} />
-      Review{draftCount !== null && draftCount > 0 && <span className="tabular-nums">({draftCount})</span>}
-    </button>
+    <>
+      {adopted && <AdoptedReviewMark adopted={adopted} />}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title="Publish your drafts and outbox as one review on GitHub (⌘↵)"
+        className={clsx(
+          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
+          draftCount
+            ? "bg-accent text-on-accent hover:bg-accent/90"
+            : "border border-separator bg-raised text-fg shadow-sm hover:bg-surface",
+          focusRing,
+        )}
+      >
+        <CodeReviewIcon size={14} />
+        Review{draftCount !== null && draftCount > 0 && <span className="tabular-nums">({draftCount})</span>}
+      </button>
+    </>
   );
 
   const element = (

@@ -4,9 +4,13 @@
  * Publish (`⌘↵`). Approve and Request changes are hidden on your own PRs. While publishing it
  * shows "Posting 2/5 comments…"; a refusal or failure is explained in place, with "Move to
  * `f00ba12`" when the PR moved on GitHub. Offline it still opens, with Publish disabled.
+ *
+ * Your pending review on github.com (ticket 19) is checked for as the dialog opens: its comments
+ * are imported, the dialog says "Includes your pending review from github.com" and the preview
+ * that it will be replaced by this review. Its summary, if it had one, starts this one's.
  */
 import clsx from "clsx";
-import { AlertIcon, FileIcon } from "@primer/octicons-react";
+import { AlertIcon, FileIcon, MarkGithubIcon } from "@primer/octicons-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   core,
@@ -29,12 +33,23 @@ import { OutboxPreview, outboxSummary } from "../outbox/OutboxPreview";
 import { notifyOutboxChanged, usePrOutbox } from "../outbox/store";
 import { shortOid } from "../prs/format";
 import { Button, IconButton, Kbd, RichText } from "../ui";
-import { EVENT_HINT, EVENT_LABEL, plural, previewLocation, progressText } from "./format";
+import { AdoptedReviewMark, adoptedDetails } from "./AdoptedReviewMark";
+import { checkPendingReview } from "./adopted";
+import {
+  EVENT_HINT,
+  EVENT_LABEL,
+  plural,
+  previewLocation,
+  progressText,
+  replacementNotice,
+} from "./format";
 import { syncAndWait } from "./online";
 
 /** Summaries and events being written, per PR, kept while the dialog is closed. */
 const summaries = new Map<string, string>();
 const events = new Map<string, ReviewEvent>();
+/** Adopted pending reviews whose summary already started this one's (ticket 19). */
+const seededSummaries = new Set<string>();
 
 const EVENTS: ReviewEvent[] = ["comment", "approve", "requestChanges"];
 
@@ -157,6 +172,24 @@ export function ReviewDialog({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [publishing, onClose]);
 
+  // Your pending review on github.com (ticket 19): imported now, so the preview shows it. Offline,
+  // or when GitHub can't say, publishing checks again anyway.
+  useEffect(() => {
+    if (offline) return;
+    checkPendingReview(pr.repositoryId, pr.number).catch(() => {});
+    // Once per opening (and when coming back online).
+  }, [pr.repositoryId, pr.number, offline]);
+
+  // Its summary, if it had one, starts this review's (publishing replaces it).
+  const adopted = preview?.adoptedReview ?? null;
+  useEffect(() => {
+    if (!adopted || !adopted.body.trim() || seededSummaries.has(adopted.reviewId)) return;
+    seededSummaries.add(adopted.reviewId);
+    if (!summary.trim()) setSummary(adopted.body);
+    // `setSummary` only writes state and the per-PR memory; `summary` is read once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adopted]);
+
   const blocked = preview?.blocked ?? null;
   const canPublish = !!preview && !blocked && !offline && !publishing;
 
@@ -188,6 +221,11 @@ export function ReviewDialog({
       setFailure(failed);
       setProgress(null);
       setPublishing(false);
+      // Your pending review on github.com changed (ticket 19): what was imported shows now.
+      if (failed.code === "pending_review_changed") {
+        notifyDraftsChanged();
+        notifyOutboxChanged();
+      }
     }
   };
 
@@ -221,6 +259,7 @@ export function ReviewDialog({
             Review <span className="font-normal text-muted">#{pr.number}</span>{" "}
             <span className="font-normal">{pr.title}</span>
           </h2>
+          {adopted && <AdoptedReviewMark adopted={adopted} className="h-6" />}
           <span
             className="ml-auto shrink-0 font-mono text-xs text-muted"
             title={`The review is started at the pinned head, ${pr.pinnedRevision.headOid}`}
@@ -309,6 +348,20 @@ export function ReviewDialog({
                 : "Comments"}
             </h3>
             {previewError && <p className="selectable text-danger">{previewError}</p>}
+            {adopted && (
+              <p
+                className="mb-2 flex items-start gap-1.5 rounded-md border border-separator bg-surface px-2.5 py-1.5 text-xs"
+                title={adoptedDetails(adopted)}
+              >
+                <MarkGithubIcon size={12} className="mt-0.5 shrink-0 text-muted" />
+                <span>
+                  {replacementNotice(adopted.comments)}{" "}
+                  <span className="text-muted">
+                    Its comments are in this review, marked “from github.com”.
+                  </span>
+                </span>
+              </p>
+            )}
             {!preview && !previewError ? (
               <p className="text-subtle">Loading…</p>
             ) : (
@@ -335,6 +388,7 @@ export function ReviewDialog({
               onMoved(report);
             }}
             onTriage={onTriage}
+            needsTriage={blocked?.code === "drafts_need_triage"}
           />
         )}
 
@@ -431,15 +485,19 @@ function Problem({
   pr,
   onMoved,
   onTriage,
+  needsTriage,
 }: {
   failure: PublishFailure;
   pr: FollowedPr;
   onMoved: (report: MoveReport) => void;
   onTriage: () => void;
+  /** Drafts wait for triage (the preview says so), e.g. ones just imported from github.com. */
+  needsTriage: boolean;
 }) {
-  // A failure that cleaned up after itself is a warning; the rest need attention.
+  // A failure that cleaned up after itself, or a pending review on github.com that changed (its
+  // comments were just imported, ticket 19), is a warning; the rest need attention.
   const tone =
-    failure.code === "publish_failed"
+    failure.code === "publish_failed" || failure.code === "pending_review_changed"
       ? "border-warning/40 bg-warning/10"
       : "border-danger/30 bg-danger/[0.07]";
   return (
@@ -453,7 +511,8 @@ function Problem({
           <RichText text={failure.message} />
         </p>
         {failure.movedTo && <MoveAction pr={pr} movedTo={failure.movedTo} onMoved={onMoved} />}
-        {failure.code === "drafts_need_triage" && (
+        {(failure.code === "drafts_need_triage" ||
+          (failure.code === "pending_review_changed" && needsTriage)) && (
           <Button
             onClick={onTriage}
             title="Confirm, move, dismiss or convert them one at a time, then come back here"
