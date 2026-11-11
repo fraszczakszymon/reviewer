@@ -458,7 +458,7 @@ function HunkHeaderRow({
     <Card>
       <div
         className={clsx(
-          "flex h-7 items-center gap-2 pr-3 font-mono text-xs",
+          "flex h-7 items-center gap-2 pr-2 font-mono text-xs",
           focused
             ? "bg-accent/15 text-fg shadow-[inset_2px_0_0_rgb(var(--accent))]"
             : state === "applied"
@@ -468,6 +468,19 @@ function HunkHeaderRow({
         onClick={() => context.onFocus(fileIndex, hunkIndex)}
       >
         <span className="flex min-w-8 shrink-0 justify-center" data-slot="hunk-actions">
+          {context.hunkActions?.(file, fileIndex, hunkIndex)}
+        </span>
+        <span className="shrink-0">{hunk.header}</span>
+        {hunk.section && <span className="truncate text-subtle">{hunk.section}</span>}
+        {/* Right edge: the source badge, then the eye, in the same column as the file's eye so a
+            hunk or the whole file is one click from the same spot. */}
+        <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
+          {review?.inherited && review.number !== undefined && (
+            <AppliedSourceBadge
+              sources={hunk.blocks.map((block) => review.inherited?.[fileIndex]?.[block] ?? null)}
+              number={review.number}
+            />
+          )}
           {review && state && hunk.blocks.length > 0 && (
             <ApplyToggle
               state={state}
@@ -475,18 +488,7 @@ function HunkHeaderRow({
               onToggle={() => review.onToggle(fileIndex, hunkIndex)}
             />
           )}
-          {context.hunkActions?.(file, fileIndex, hunkIndex)}
         </span>
-        <span className="shrink-0">{hunk.header}</span>
-        {hunk.section && <span className="truncate text-subtle">{hunk.section}</span>}
-        {review?.inherited && review.number !== undefined && (
-          <span className="ml-auto flex shrink-0 items-center pl-2">
-            <AppliedSourceBadge
-              sources={hunk.blocks.map((block) => review.inherited?.[fileIndex]?.[block] ?? null)}
-              number={review.number}
-            />
-          </span>
-        )}
       </div>
     </Card>
   );
