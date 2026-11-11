@@ -9,6 +9,7 @@ import { CommentIcon, PlusIcon } from "@primer/octicons-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { errorMessage, type Draft } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
+import { NeedsTriageBadge, PrCommentBadge } from "../triage/TriageButtons";
 import type { Row } from "../diff/model";
 import type { RowContext } from "../diff/rows";
 import { Composer, FileCommentNote } from "./Composer";
@@ -139,14 +140,20 @@ export function DraftCard({
             Suggestion
           </span>
         )}
-        {draft.outsideDiff && <FileCommentNote />}
-        {stale && (
-          <span
-            className="rounded bg-warning/15 px-1.5 py-px text-2xs font-medium text-warning"
-            title="Written on another revision. It moves to this one when drafts are re-anchored."
-          >
-            Written on {shortHead(draft.headOid)}
-          </span>
+        {draft.outsideDiff && !draft.general && <FileCommentNote />}
+        {draft.needsTriage ? (
+          <NeedsTriageBadge draft={draft} />
+        ) : draft.general ? (
+          <PrCommentBadge draft={draft} />
+        ) : (
+          stale && (
+            <span
+              className="rounded bg-warning/15 px-1.5 py-px text-2xs font-medium text-warning"
+              title="Written on another revision than the one shown."
+            >
+              Written on {shortHead(draft.headOid)}
+            </span>
+          )
         )}
         {extra}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">

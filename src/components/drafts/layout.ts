@@ -8,7 +8,8 @@
  * - a line or range draft goes right below its last line, on its side: an old (LEFT) line is a
  *   removed or context row, a new (RIGHT) line an added or context row;
  * - a file-level draft goes right below the file header, and so does a draft written on another
- *   revision (re-anchoring it is ticket 16), labelled as such;
+ *   revision (one waiting for triage after a move, ticket 16), badged "Needs triage";
+ * - a draft turned into a general PR comment in triage isn't shown (the drafts panel lists it);
  * - a LEFT draft whose removed line is hidden because its block is applied (shown as resulting
  *   code) leaves a marker right below its hunk's header instead, so it is never hidden without
  *   a trace; holding ⌥ (peek) brings the line and the draft back;

@@ -23,7 +23,8 @@ export function notifyDraftsChanged() {
   window.dispatchEvent(new Event(CHANGED));
 }
 
-function useDraftsChanged(reload: () => void) {
+/** Runs `reload` whenever drafts change anywhere (also the triage flow and the PR list's counts). */
+export function useDraftsChanged(reload: () => void) {
   useEffect(() => {
     window.addEventListener(CHANGED, reload);
     return () => window.removeEventListener(CHANGED, reload);

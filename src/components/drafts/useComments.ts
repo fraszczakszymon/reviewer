@@ -31,6 +31,7 @@ import type { StreamHandle } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
 import { usePreference } from "../diff/preferences";
 import { inOneHunk, newLines, withDrafts, type ComposerState } from "./layout";
+import { useMovePick } from "../triage/store";
 import { draftActions, type DraftReveal } from "./store";
 
 /** "Show drafts": a global view preference, remembered on this Mac. */
@@ -222,8 +223,13 @@ export function useComments({
     for (const [id, draft] of upserts) {
       if (!removed.has(id) && !loaded.some((d) => d.id === id)) out.push(draft);
     }
-    return out;
+    // A general PR comment (from triage) has no place in the diff: the drafts panel lists it.
+    return out.filter((draft) => !draft.general);
   }, [loaded, optimistic]);
+
+  // Triage's Move… (ticket 16): while it waits for a place in this PR, the gestures that open
+  // the comment box pick that place instead.
+  const movePick = useMovePick(repositoryId, number);
 
   const model = useMemo(
     () =>
@@ -238,13 +244,45 @@ export function useComments({
     [enabled, baseModel, files, showDrafts, drafts, composer, view, states],
   );
 
-  const latest = useRef({ model, files, states, selection, composer, focus, number, onExpandFile });
-  latest.current = { model, files, states, selection, composer, focus, number, onExpandFile };
+  const latest = useRef({
+    model,
+    files,
+    states,
+    selection,
+    composer,
+    focus,
+    number,
+    onExpandFile,
+    movePick,
+  });
+  latest.current = {
+    model,
+    files,
+    states,
+    selection,
+    composer,
+    focus,
+    number,
+    onExpandFile,
+    movePick,
+  };
 
   /** Opens the box on lines of a file (or the whole file), which then show as selected. A
-   * collapsed file expands first: comments show only in expanded files. */
+   * collapsed file expands first: comments show only in expanded files. While triage waits for
+   * a place (Move…), the lines or file go there instead. */
   const open = useCallback((file: number, range: LineRange | null) => {
-    const { states, onExpandFile } = latest.current;
+    const { states, onExpandFile, movePick, files } = latest.current;
+    if (movePick) {
+      movePick.onPick(
+        files[file].path,
+        range
+          ? { kind: "lines", side: range.side, start: range.start, end: range.end }
+          : { kind: "file" },
+      );
+      latest.current.selection = null;
+      setSelection(null);
+      return;
+    }
     if (states[file]?.collapsed) onExpandFile?.(file);
     setEditing(null);
     setComposer(composerOn(latest.current.files, file, range));

@@ -10,6 +10,7 @@ import {
 } from "../../lib/core";
 import { PullRequestIcon } from "../icons";
 import { NewRepliesBadge, newRepliesText } from "../threads/NewReplies";
+import { UnpublishedDraftsMark } from "../triage/TriageButtons";
 import { focusRing } from "../ui";
 import { FollowEye } from "./followStack";
 import { absoluteTime, revisionName } from "./format";
@@ -381,10 +382,26 @@ function prIconTone(pr: FollowedPr): string {
 /** Compact marks at the end of a followed PR's row: new replies, a newer revision, merged or
  * closed. */
 function PrMarks({ pr }: { pr: FollowedPr }) {
-  if (!pr.hasNewRevision && pr.state === "open" && pr.newReplies <= 0) return null;
+  if (
+    !pr.hasNewRevision &&
+    pr.state === "open" &&
+    pr.newReplies <= 0 &&
+    pr.draftsNeedingTriage <= 0
+  ) {
+    return null;
+  }
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1 pl-1">
       <NewRepliesBadge pr={pr} compact />
+      {pr.draftsNeedingTriage > 0 && pr.state === "open" && (
+        <span
+          title={`${pr.draftsNeedingTriage} ${pr.draftsNeedingTriage === 1 ? "draft needs" : "drafts need"} triage`}
+          className="rounded bg-warning/15 px-1 text-2xs font-medium tabular-nums text-warning"
+        >
+          triage {pr.draftsNeedingTriage}
+        </span>
+      )}
+      <UnpublishedDraftsMark pr={pr} />
       {pr.hasNewRevision && !pr.refsDeletedAt && (
         <span className="rounded bg-warning/15 px-1 font-mono text-2xs font-medium text-warning">
           {revisionName(pr.latest, pr.pinnedRevision)}
@@ -407,8 +424,18 @@ function describe(pr: FollowedPr): string {
       `Revision ${revisionName(pr.latest, pr.pinnedRevision)} is available (reviewing revision ${revisionName(pr.pinnedRevision, pr.latest)})`,
     );
   }
+  if (pr.draftsNeedingTriage > 0) {
+    lines.push(
+      `${pr.draftsNeedingTriage} ${pr.draftsNeedingTriage === 1 ? "draft needs" : "drafts need"} triage after moving to another revision`,
+    );
+  }
   if (pr.state !== "open")
     lines.push(pr.state === "merged" ? "Merged" : "Closed");
+  if (pr.unpublishedDraftsWarning) {
+    lines.push(
+      `You still have ${pr.drafts} unpublished ${pr.drafts === 1 ? "draft" : "drafts"} on it`,
+    );
+  }
   if (pr.refsDeletedAt) lines.push("Its commits were removed from your clone");
   lines.push(`Last synced ${absoluteTime(pr.lastSyncedAt)}`);
   return lines.join("\n");
