@@ -85,6 +85,25 @@ pub(super) fn load(
     Ok((loaded_at, entries))
 }
 
+/// Your GitHub login as R1 last reported it (`github_viewer`).
+pub(super) fn viewer_login(conn: &Connection) -> Result<Option<String>> {
+    Ok(conn
+        .query_row("SELECT login FROM github_viewer WHERE id = 1", [], |row| {
+            row.get(0)
+        })
+        .optional()?)
+}
+
+pub(super) fn save_viewer_login(conn: &Connection, login: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO github_viewer (id, login, seen_at)
+         VALUES (1, ?1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         ON CONFLICT (id) DO UPDATE SET login = excluded.login, seen_at = excluded.seen_at",
+        [login],
+    )?;
+    Ok(())
+}
+
 fn ensure_repository(conn: &Connection, id: RepositoryId) -> Result<()> {
     let exists = conn
         .query_row("SELECT 1 FROM repositories WHERE id = ?1", [id.0], |_| {

@@ -2,6 +2,7 @@
 //!
 //! - [`scenario`]: anything that fetches PRs. Built on `reviewer-testkit` fixtures (a real
 //!   origin serving `refs/pull/N/head`) and a `FakeGitHub` seeded with their real object ids.
+//! - [`review`]: review sessions across PRs and revisions, naming change blocks by their text.
 //! - [`Sandbox`] (below): temp folders and bare-bones clones with arbitrary remotes, for the
 //!   registry tests, which never fetch and need remote setups a fixture doesn't have.
 //!
@@ -10,6 +11,7 @@
 
 #![allow(dead_code)]
 
+pub mod review;
 pub mod scenario;
 
 use std::path::{Path, PathBuf};

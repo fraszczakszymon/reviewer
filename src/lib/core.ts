@@ -129,12 +129,20 @@ export interface CiSummary {
   neutral: number;
 }
 
+/** Someone assigned to a PR. */
+export interface PrAssignee {
+  login: string;
+  /** Their avatar on GitHub; see `core.downloadAvatars`. */
+  avatarUrl: string | null;
+}
+
 export interface PullRequestRow {
   number: number;
   title: string;
   url: string;
   /** Null for a deleted account. */
   author: PrAuthor | null;
+  authorAvatarUrl: string | null;
   isDraft: boolean;
   baseRefName: string;
   headRefName: string;
@@ -146,11 +154,17 @@ export interface PullRequestRow {
   updatedAt: string;
   /** Logins, and `org/team` for teams. */
   requestedReviewers: string[];
+  /** Up to 10, in GitHub's order. */
+  assignees: PrAssignee[];
   /** Null when the head commit has no checks, or CI couldn't be loaded. */
   ci: CiSummary | null;
   /** False for a PR listed only because a matching PR is stacked on it. */
   matchesFilter: boolean;
   followed: boolean;
+  /** You opened it (its author is `PullRequestList.viewerLogin`). */
+  byViewer: boolean;
+  /** Your review is requested by name (requests to your teams aren't known). */
+  reviewRequested: boolean;
 }
 
 export interface PrStackNode {
@@ -173,8 +187,26 @@ export interface PullRequestList {
   pullRequests: PullRequestRow[];
   /** The same PRs as stack trees, in display order. */
   stacks: PrStack[];
+  /** Your GitHub login as last seen; null until GitHub was reached once. */
+  viewerLogin: string | null;
+  /** Your PRs (`byViewer`) as stack trees, with the PRs they're stacked on. */
+  mine: PrStack[];
   /** Set by a refresh when part of the list (CI) couldn't be loaded. */
   warning: string | null;
+}
+
+// Avatars (cached on this machine, served as data URLs).
+
+/** Where a login's avatar can be downloaded from. */
+export interface AvatarSource {
+  login: string;
+  url: string | null;
+}
+
+export interface Avatar {
+  login: string;
+  /** `data:image/png;base64,…`. */
+  dataUrl: string;
 }
 
 // Conversation (the panel over a followed PR).
@@ -475,6 +507,8 @@ export interface AppliedSource {
   revision: number;
   headOid: string;
   appliedAt: string;
+  /** The PR's title (current while followed, else as it was when applied); null if unknown. */
+  title: string | null;
 }
 
 export interface AppliedBlock {
@@ -511,6 +545,8 @@ export interface ReviewState {
   commits: DiffCommits;
   /** The revision's applied blocks, in diff order. */
   applied: AppliedBlock[];
+  /** Blocks that changed since they were applied (after a revision move), in diff order. */
+  reopened: ReopenedBlock[];
   progress: ReviewProgress;
 }
 
@@ -572,6 +608,77 @@ export interface PullRequestDrafts {
   drafts: Draft[];
 }
 
+// ─── Repository settings ────────────────────────────────────────────────────
+
+/** A repository's noise settings. Both lists are empty until you change them. */
+export interface NoiseSettings {
+  /** Extra globs that make a file noise, on top of the defaults. */
+  patterns: string[];
+  /** Globs that force a file not to be noise. */
+  optOuts: string[];
+  /** The built-in patterns (read-only; ignored when saving). */
+  defaultPatterns: string[];
+}
+
+export type NoiseSource =
+  | { kind: "generated" }
+  | { kind: "diffDisabled" }
+  | { kind: "defaultPattern"; pattern: string }
+  | { kind: "yourPattern"; pattern: string }
+  | { kind: "migration" }
+  | { kind: "optedOut"; pattern: string };
+
+export interface NoiseFile {
+  path: string;
+  /** Why the file is noise; null when it is reviewed normally. */
+  noise: NoiseSource | null;
+  /** Why a file that would be noise isn't: a migration, or one of your opt-outs. */
+  neverNoise: NoiseSource | null;
+}
+
+/** How a line of a diff of diffs relates what was applied to what the block says now. */
+export type DiffOfDiffsChange = "unchanged" | "removed" | "added";
+
+/** A line of a normalized block (with its own `-`/`+`) and how it changed since applied. */
+export interface DiffOfDiffsLine {
+  change: DiffOfDiffsChange;
+  text: string;
+}
+
+/**
+ * A block that reopened when the review moved revisions: it reworks a block applied before and
+ * stays unapplied until applied again.
+ */
+export interface ReopenedBlock {
+  id: BlockId;
+  /** The normalized text that was applied (removed then added lines). */
+  previous: string;
+  /** The block's normalized text now. */
+  current: string;
+  /** `previous` → `current`, line by line. */
+  diffOfDiffs: DiffOfDiffsLine[];
+  /** Where `previous` had been applied. */
+  source: AppliedSource;
+}
+
+/** Which applied records count in a repository's PRs (a per-repository setting). */
+export type MatchScope = "repository" | "samePr";
+
+/** What moving a review to another revision did. */
+export interface MoveReport {
+  from: RevisionInfo;
+  to: RevisionInfo;
+  /** Blocks of `to` that are applied. */
+  carried: number;
+  /** Blocks of `to` that reworked an applied block and need another look. */
+  reopened: number;
+  /** Blocks of `to` that `from` didn't have and nothing applied. */
+  new: number;
+  total: number;
+  /** The PR as it is now, pinned to `to`. */
+  pullRequest: FollowedPr;
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -630,6 +737,10 @@ export const core = {
   /** Loads the list from GitHub; rejects with code `offline` when GitHub can't be reached. */
   refreshPullRequestList: (repositoryId: RepositoryId, filter: PrFilter) =>
     call<PullRequestList>("refresh_pull_request_list", { repositoryId, filter }),
+  /** Cached avatars of these logins, however old (works offline); logins without one are left out. */
+  cachedAvatars: (logins: string[]) => call<Avatar[]>("cached_avatars", { logins }),
+  /** Downloads missing or day-old avatars, then returns every cached one of them. */
+  downloadAvatars: (sources: AvatarSource[]) => call<Avatar[]>("download_avatars", { sources }),
   followPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<FollowedPr>("follow_pull_request", { repositoryId, number }),
   unfollowPullRequest: (repositoryId: RepositoryId, number: number) =>
@@ -698,6 +809,27 @@ export const core = {
     call<Draft[]>("pull_request_drafts", { repositoryId, number }),
   /** Every draft on every followed PR, grouped by PR. */
   listDrafts: () => call<PullRequestDrafts[]>("list_drafts"),
+
+  /** The repository's noise settings. */
+  noiseSettings: (repositoryId: RepositoryId) =>
+    call<NoiseSettings>("noise_settings", { repositoryId }),
+  /** Saves noise settings; open PRs pick them up when their diff reloads. */
+  setNoiseSettings: (repositoryId: RepositoryId, settings: NoiseSettings) =>
+    call<NoiseSettings>("set_noise_settings", { repositoryId, settings }),
+  /** Back to the defaults. */
+  resetNoiseSettings: (repositoryId: RepositoryId) =>
+    call<NoiseSettings>("reset_noise_settings", { repositoryId }),
+  /** Which files of a followed PR are noise and why, optionally under unsaved settings. */
+  noisePreview: (repositoryId: RepositoryId, number: number, settings?: NoiseSettings) =>
+    call<NoiseFile[]>("noise_preview", { repositoryId, number, settings: settings ?? null }),
+  /** Moves the review to revision `revision` and re-checks applied state. Works offline. */
+  moveToRevision: (repositoryId: RepositoryId, number: number, revision: number) =>
+    call<MoveReport>("move_to_revision", { repositoryId, number, revision }),
+  /** Which applied records count in a repository's PRs. */
+  appliedMatchScope: (repositoryId: RepositoryId) =>
+    call<MatchScope>("applied_match_scope", { repositoryId }),
+  setAppliedMatchScope: (repositoryId: RepositoryId, scope: MatchScope) =>
+    call<MatchScope>("set_applied_match_scope", { repositoryId, scope }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────

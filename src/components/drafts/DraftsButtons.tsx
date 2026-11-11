@@ -73,7 +73,7 @@ export function ShowDraftsToggle() {
         checked={show}
         onChange={(event) => setShow(event.target.checked)}
       />
-      Show drafts
+      Draft comments
     </label>
   );
 }

@@ -17,15 +17,14 @@ macro_rules! actor {
     };
 }
 
+/// Avatars come at [`crate::AVATAR_SIZE`] pixels (`avatarUrl` is on the `Actor` interface and on
+/// `User`, which is all `assignees` returns).
 macro_rules! pr_summary_fragment {
     () => {
-        concat!(
-            "
+        "
 fragment PrSummary on PullRequest {
   id number title url isDraft state
-  author ",
-            actor!(),
-            "
+  author { __typename login avatarUrl(size: 64) }
   baseRefName baseRefOid headRefName headRefOid isCrossRepository
   headRepositoryOwner { login }
   createdAt updatedAt
@@ -40,9 +39,9 @@ fragment PrSummary on PullRequest {
       }
     }
   }
+  assignees(first: 10) { nodes { login avatarUrl(size: 64) } }
 }
 "
-        )
     };
 }
 

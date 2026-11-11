@@ -1,23 +1,34 @@
-//! Review state (spec: user stories 36–43, 50; Implementation Decisions › Review state and
-//! Change block engine; ticket 07): which change blocks of a followed PR the reviewer has
-//! **applied**, and the progress that follows from it.
+//! Review state (spec: user stories 25, 36–48, 50; Implementation Decisions › Review state and
+//! Change block engine; tickets 07, 09 and 11): which change blocks of a followed PR the reviewer
+//! has **applied**, and the progress that follows from it.
 //!
 //! - **Stored per block identity.** Applying records each block's identity (path, hash of the
 //!   normalized block, occurrence) in the repository, with where it was applied (PR and pinned
-//!   revision) and the normalized text. Nothing here ever reaches GitHub.
+//!   revision), the PR's title and the normalized text. Nothing here ever reaches GitHub.
 //! - **Matched by identity.** A revision's blocks are applied when a record with the same
 //!   identity matches, whatever the line numbers, context or blob hashes, so applied state
 //!   survives rebases that leave a block's removed and added lines alone. Which records match is
-//!   a [`MatchScope`]: the same PR for now; ticket 09 widens the default to the whole repository
-//!   with a per-repository setting (and adds local overrides for un-applying inherited blocks).
+//!   the repository's [`MatchScope`]: by default **any PR of the repository** (when lower stack
+//!   PRs are merged into their parent, the bottom PR collects the whole stack, and everything
+//!   read in the upper PRs stays applied), or the same PR only.
+//! - **Inherited blocks.** A block applied through another PR or revision carries its source
+//!   ([`AppliedSource`]: "applied in #4 · a1b2c3d"). Un-applying an inherited block records a
+//!   **local override** for the current PR only; the other PR keeps its state. Applying it again
+//!   in this PR lifts the override.
+//! - **Reopened blocks** (ticket 11): moving the review to another revision
+//!   ([`Core::move_to_revision`]) re-checks applied state (see `recheck`). A block whose identity
+//!   is new but which reworks a block applied in the previous pinned revision **reopens**: it is
+//!   listed in [`ReviewState::reopened`] with the text applied back then and the diff of the
+//!   diffs, until it is applied again.
 //! - **Derived upwards.** Display hunks and files are applied when all their blocks are, and
 //!   partially applied when some are. A file shown as a single item (binary change, pure rename,
 //!   noise file, other content-less change) has exactly one block and counts as one hunk.
-//!
-//! For ticket 11 (moving to a newer revision): [`Core::review_state_at`] matches any revision of
-//! the PR, and the stored normalized text is what a reopened block diffs against.
 
+mod recheck;
 mod store;
+
+pub(crate) use recheck::recheck;
+pub(crate) use store::replace_reopened;
 
 use std::collections::HashMap;
 
@@ -50,13 +61,14 @@ impl From<git::AppliedState> for AppliedState {
     }
 }
 
-/// Which applied records count for a PR.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Which applied records count for a PR: a per-repository setting.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MatchScope {
     /// Blocks applied in the same PR, in any of its revisions.
     SamePr,
-    /// Blocks applied in any PR of the repository: the spec's default, from ticket 09.
+    /// Blocks applied in any PR of the repository (the default).
+    #[default]
     Repository,
 }
 
@@ -71,6 +83,9 @@ pub struct AppliedSource {
     pub revision: u32,
     pub head_oid: String,
     pub applied_at: String,
+    /// The PR's title: its current one while it is followed, else the one it had when the block
+    /// was applied. `None` if unknown.
+    pub title: Option<String>,
 }
 
 /// An applied block of the revision being reviewed.
@@ -78,6 +93,44 @@ pub struct AppliedSource {
 #[serde(rename_all = "camelCase")]
 pub struct AppliedBlock {
     pub id: BlockId,
+    pub source: AppliedSource,
+}
+
+/// How a line of a diff of diffs relates what was applied to what the block says now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffOfDiffsChange {
+    /// In both.
+    Unchanged,
+    /// Only in what was applied.
+    Removed,
+    /// Only in the block now.
+    Added,
+}
+
+/// One line of a diff of diffs: a line of a normalized block (with its own `-`/`+`, or git's
+/// `\ No newline at end of file`) and how it changed since the block was applied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffOfDiffsLine {
+    pub change: DiffOfDiffsChange,
+    pub text: String,
+}
+
+/// A block of the revision being reviewed that **reopened**: applied before the review moved to
+/// this revision, it changed since (see [`Core::move_to_revision`]). It is unapplied until the
+/// reviewer applies it again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReopenedBlock {
+    pub id: BlockId,
+    /// The normalized text that was applied: the block's removed then added lines.
+    pub previous: String,
+    /// The block's normalized text now.
+    pub current: String,
+    /// `previous` → `current`, line by line: what changed since it was applied.
+    pub diff_of_diffs: Vec<DiffOfDiffsLine>,
+    /// Where `previous` had been applied.
     pub source: AppliedSource,
 }
 
@@ -122,12 +175,14 @@ pub struct ReviewState {
     pub commits: DiffCommits,
     /// The revision's applied blocks, in diff order.
     pub applied: Vec<AppliedBlock>,
+    /// The revision's reopened blocks, in diff order (never applied ones).
+    pub reopened: Vec<ReopenedBlock>,
     pub progress: ReviewProgress,
 }
 
 impl Core {
     /// The applied state of a followed PR's pinned revision: which blocks are applied, where
-    /// that came from, and the progress per file and in total. Works offline.
+    /// that came from, which reopened, and the progress per file and in total. Works offline.
     pub fn review_state(&self, repository_id: RepositoryId, number: u64) -> Result<ReviewState> {
         let revision = self.pinned_revision(repository_id, number)?;
         self.review_state_at(repository_id, number, &revision)
@@ -144,16 +199,14 @@ impl Core {
         // Only followed PRs have a review.
         self.followed_pull_request(repository_id, number)?;
         let diff = self.revision_diff(repository_id, revision)?;
-        let scope = self.match_scope(repository_id);
-        let applied = self
-            .store
-            .with(|conn| store::applied(conn, repository_id, number, scope))?;
+        let (applied, reopened) = self.review_records(repository_id, number)?;
         Ok(review_state(
             repository_id,
             number,
             revision,
             &diff,
             &applied,
+            &reopened,
         ))
     }
 
@@ -168,36 +221,42 @@ impl Core {
 
     /// Applies change blocks of a followed PR's pinned revision (a hunk's blocks, or a file's),
     /// recording each one's identity, normalized text and where it was applied. Blocks already
-    /// applied keep their original record. Identities that aren't part of the pinned revision
-    /// are ignored (the caller's view was out of date); the returned state shows what is applied.
+    /// applied (in this PR, or inherited from another one) keep their record and its source.
+    /// Applying clears a block's reopened state and this PR's override. Identities that aren't
+    /// part of the pinned revision are ignored (the caller's view was out of date); the returned
+    /// state shows what is applied.
     pub fn apply_blocks(
         &self,
         repository_id: RepositoryId,
         number: u64,
         blocks: &[BlockId],
     ) -> Result<ReviewState> {
-        let pinned = self
-            .followed_pull_request(repository_id, number)?
-            .pinned_revision;
+        let followed = self.followed_pull_request(repository_id, number)?;
+        let pinned = &followed.pinned_revision;
         let revision = self.pinned_revision(repository_id, number)?;
         let diff = self.revision_diff(repository_id, &revision)?;
+        let (applied, _) = self.review_records(repository_id, number)?;
         let by_id: HashMap<&BlockId, &git::ChangeBlock> =
             diff.blocks().map(|block| (&block.id, block)).collect();
         let records: Vec<&git::ChangeBlock> = blocks
             .iter()
+            .filter(|id| !applied.contains_key(*id))
             .filter_map(|id| by_id.get(id).copied())
             .collect();
         let source = store::Source {
             number,
             revision: pinned.number,
             head_oid: &pinned.head_oid,
+            title: &followed.title,
         };
         self.store
             .with(|conn| store::insert(conn, repository_id, &source, &records))?;
         self.review_state_at(repository_id, number, &revision)
     }
 
-    /// Un-applies change blocks of a followed PR, in this PR only.
+    /// Un-applies change blocks of a followed PR, in this PR only: its own records go, and blocks
+    /// applied through another PR of the repository get a local override here, so that PR keeps
+    /// its state.
     pub fn unapply_blocks(
         &self,
         repository_id: RepositoryId,
@@ -205,17 +264,46 @@ impl Core {
         blocks: &[BlockId],
     ) -> Result<ReviewState> {
         let revision = self.pinned_revision(repository_id, number)?;
-        // Ticket 09: with repository-wide matching, a block also applied in another PR stays
-        // applied here unless this PR records a local override.
         self.store
             .with(|conn| store::delete(conn, repository_id, number, blocks))?;
         self.review_state_at(repository_id, number, &revision)
     }
 
-    /// Which applied records count in a repository. Ticket 09 reads this from the repository's
-    /// settings, defaulting to [`MatchScope::Repository`].
-    fn match_scope(&self, _repository_id: RepositoryId) -> MatchScope {
-        MatchScope::SamePr
+    /// Which applied records count in a repository's PRs: any PR of the repository (the default)
+    /// or the same PR only. Works offline.
+    pub fn applied_match_scope(&self, repository_id: RepositoryId) -> Result<MatchScope> {
+        self.store.with(|conn| store::scope(conn, repository_id))
+    }
+
+    /// Changes which applied records count in a repository's PRs. Nothing stored is lost:
+    /// switching back restores what matched before.
+    pub fn set_applied_match_scope(
+        &self,
+        repository_id: RepositoryId,
+        scope: MatchScope,
+    ) -> Result<MatchScope> {
+        self.store
+            .with(|conn| store::set_scope(conn, repository_id, scope))?;
+        Ok(scope)
+    }
+
+    /// What counts for PR `number` now: its applied records under the repository's scope (minus
+    /// its overrides) and its reopened blocks.
+    pub(crate) fn review_records(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+    ) -> Result<(
+        HashMap<BlockId, AppliedSource>,
+        HashMap<BlockId, store::Reopened>,
+    )> {
+        self.store.with(|conn| {
+            let scope = store::scope(conn, repository_id)?;
+            Ok((
+                store::applied(conn, repository_id, number, scope)?,
+                store::reopened(conn, repository_id, number)?,
+            ))
+        })
     }
 }
 
@@ -225,6 +313,7 @@ fn review_state(
     revision: &git::Revision,
     diff: &git::Diff,
     applied: &HashMap<BlockId, AppliedSource>,
+    reopened: &HashMap<BlockId, store::Reopened>,
 ) -> ReviewState {
     let is_applied = |id: &BlockId| applied.contains_key(id);
     let files: Vec<FileProgress> = diff
@@ -258,7 +347,36 @@ fn review_state(
                 })
             })
             .collect(),
+        reopened: diff
+            .blocks()
+            .filter(|block| !is_applied(&block.id))
+            .filter_map(|block| {
+                reopened
+                    .get(&block.id)
+                    .map(|stored| reopened_block(block, stored))
+            })
+            .collect(),
         progress,
+    }
+}
+
+fn reopened_block(block: &git::ChangeBlock, stored: &store::Reopened) -> ReopenedBlock {
+    ReopenedBlock {
+        id: block.id.clone(),
+        previous: stored.previous.clone(),
+        current: block.normalized.clone(),
+        diff_of_diffs: git::diff_of_diffs(&stored.previous, &block.normalized)
+            .into_iter()
+            .map(|line| DiffOfDiffsLine {
+                change: match line.change {
+                    git::DiffOfDiffsChange::Unchanged => DiffOfDiffsChange::Unchanged,
+                    git::DiffOfDiffsChange::Removed => DiffOfDiffsChange::Removed,
+                    git::DiffOfDiffsChange::Added => DiffOfDiffsChange::Added,
+                },
+                text: line.text,
+            })
+            .collect(),
+        source: stored.source.clone(),
     }
 }
 

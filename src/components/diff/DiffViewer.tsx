@@ -12,7 +12,10 @@
  * With `review` (a followed PR), hunks and files can be **applied**: the eye in each hunk header
  * and file header applies or un-applies it, applied blocks render as resulting code, holding ⌥
  * shows them as diffs again (peek), and progress shows per file and for the PR. Applied state is
- * loaded with the diff and changed optimistically (see `review.ts`).
+ * loaded with the diff and changed optimistically (see `review.ts`). Fully applied files collapse
+ * to their header (`appliedCollapse.ts`), inherited blocks name their source, blocks that changed
+ * since they were applied show a diff of the diffs (`reopened.tsx`), and the toolbar counts the
+ * lines left to apply (`linesLeft.tsx`).
  *
  * Keyboard: `j`/`k` move between hunks, `n`/`p` between files, `v` applies the current hunk and
  * moves to the next unapplied one, `⌥` (held) peeks.
@@ -42,10 +45,12 @@ import {
   type RepositoryId,
   type ReviewState,
 } from "../../lib/core";
+import { useNoiseVersion } from "../../lib/noiseVersion";
 import { useComments, type DraftsSource } from "../drafts/useComments";
 import { Button, IconButton, Kbd } from "../ui";
 import "./diff.css";
 import { DiffStream, type StreamHandle } from "./DiffStream";
+import { useAppliedCollapse } from "./appliedCollapse";
 import { FileTree } from "./FileTree";
 import { Highlighter, languageOf } from "./highlight";
 import { TreeIcon } from "./icons";
@@ -58,8 +63,11 @@ import {
   type FileState,
   type Stop,
 } from "./model";
+import { LinesLeft, blockLineCounts, linesLeft } from "./linesLeft";
 import { FULL_FILES_BY_DEFAULT, usePreference } from "./preferences";
+import { withReopened, type ReopenedRowContext } from "./reopened";
 import {
+  blockKey,
   fileProgress,
   fileState,
   reviewProgress,
@@ -131,6 +139,8 @@ export function DiffViewer({
   const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
   const sourceKey = JSON.stringify(source);
   const reviewNumber = review?.number ?? null;
+  // Saving the repository's noise settings changes which files are noise: reload.
+  const noiseVersion = useNoiseVersion(repositoryId);
 
   useEffect(() => {
     let cancelled = false;
@@ -152,7 +162,7 @@ export function DiffViewer({
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sourceKey, hideWhitespace, reviewNumber, attempt]);
+  }, [repositoryId, sourceKey, hideWhitespace, reviewNumber, attempt, noiseVersion]);
 
   const [treeOpen, setTreeOpen] = usePreference("viewer.fileTreeOpen", true);
   const view = load.state === "ready" ? load.view : null;
@@ -167,6 +177,15 @@ export function DiffViewer({
     <div className="flex h-full flex-col">
       <div className="flex h-9 shrink-0 items-center gap-3 border-b border-separator px-4">
         {view && progress && <ReviewMeter progress={progress} />}
+        {view && progress?.left && <LinesLeft left={progress.left} />}
+        {view && !!progress?.reopened && (
+          <span
+            className="shrink-0 select-none text-xs text-warning"
+            title="Changes you applied before moving to this revision that changed since"
+          >
+            {progress.reopened} reopened
+          </span>
+        )}
         {toolbarExtras}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           {view && (
@@ -309,7 +328,9 @@ function LoadedDiff({
     reviewSource?.target ?? null,
     view.files,
     reviewSource?.initial ?? null,
+    view.commits.head,
   );
+  const reviewNumber = reviewSource?.target.number;
   const peek = usePeek(active && review !== null);
   const flags = review?.flags ?? null;
   const anyApplied = useMemo(() => !!flags?.some((file) => file.some(Boolean)), [flags]);
@@ -323,39 +344,59 @@ function LoadedDiff({
     () => view.files.map((file, index) => shownFile(file, states[index])),
     [view, states],
   );
-  const baseModel = useMemo(
-    () =>
-      buildModel(
-        view.files,
-        states,
-        fullByDefault,
-        flags ? { flags, peek: peek && anyApplied } : null,
-      ),
-    [view, states, fullByDefault, flags, peek, anyApplied],
-  );
-  // Drafts and the comment box (ticket 12) go in as rows of their own.
-  const { model, comments } = useComments({
-    repositoryId,
-    number: reviewSource?.target.number ?? null,
-    view,
-    files,
-    states,
-    baseModel,
-    active,
-    source: drafts,
-    focus,
-    streamRef,
-  });
-  const languages = useMemo(() => view.files.map((file) => languageOf(file.path)), [view]);
-  const fullFile = useMemo(
-    () => files.map((file, index) => isFullFile(file, states[index], fullByDefault)),
-    [files, states, fullByDefault],
-  );
 
   const update = useCallback(
     (file: number, change: (state: FileState) => FileState) =>
       setStates((current) => ({ ...current, [file]: change(current[file] ?? {}) })),
     [],
+  );
+  // Fully applied files render collapsed unless expanded by hand.
+  const collapse = useAppliedCollapse(flags, states, update);
+  const shownStates = collapse.states;
+
+  // Reopened blocks show as a diff of diffs unless switched to their normal diff.
+  const [plainDiff, setPlainDiff] = useState<ReadonlySet<string>>(() => new Set());
+  const showsDiffOfDiffs = useCallback(
+    (file: number, block: number) => {
+      const id = view.files[file]?.blocks[block]?.id;
+      return !id || !plainDiff.has(blockKey(id));
+    },
+    [view, plainDiff],
+  );
+  const reopened = review?.reopened ?? null;
+
+  const baseModel = useMemo(
+    () =>
+      withReopened(
+        buildModel(
+          view.files,
+          shownStates,
+          fullByDefault,
+          flags ? { flags, peek: peek && anyApplied } : null,
+        ),
+        reopened,
+        showsDiffOfDiffs,
+      ),
+    [view, shownStates, fullByDefault, flags, peek, anyApplied, reopened, showsDiffOfDiffs],
+  );
+  // Drafts and the comment box (ticket 12) go in as rows of their own, after reopened blocks.
+  const { model, comments } = useComments({
+    repositoryId,
+    number: reviewSource?.target.number ?? null,
+    view,
+    files,
+    states: shownStates,
+    baseModel,
+    active,
+    source: drafts,
+    focus,
+    streamRef,
+    onExpandFile: collapse.toggleCollapsed,
+  });
+  const languages = useMemo(() => view.files.map((file) => languageOf(file.path)), [view]);
+  const fullFile = useMemo(
+    () => files.map((file, index) => isFullFile(file, states[index], fullByDefault)),
+    [files, states, fullByDefault],
   );
 
   /** Run one read for a file, flagging it busy and recording a failure on the file. */
@@ -446,9 +487,13 @@ function LoadedDiff({
     [read, update, repositoryId],
   );
 
+  /** A file just expanded: once the stream shows its rows, its header goes to the top. */
+  const [revealFile, setRevealFile] = useState<number | null>(null);
+
   const onShowNoise = useCallback(
     (fileIndex: number, show: boolean) => {
       const { view, states } = latest.current;
+      if (show) setRevealFile(fileIndex);
       if (!show || states[fileIndex]?.loaded) {
         update(fileIndex, (state) => ({ ...state, showNoise: show }));
         return;
@@ -458,14 +503,21 @@ function LoadedDiff({
         fileIndex,
         () => core.diffFile(repositoryId, view.commits, path, view.options),
         (state, loaded: DiffFile) => ({ ...state, loaded, showNoise: true }),
-      );
+      ).then(() => setRevealFile(fileIndex));
     },
     [read, update, repositoryId],
   );
 
+  // Expanding a collapsed file (fully applied, or collapsed by hand) lands on its first line.
+  const shownStatesRef = useRef(shownStates);
+  shownStatesRef.current = shownStates;
+  const { toggleCollapsed } = collapse;
   const onToggleCollapsed = useCallback(
-    (file: number) => update(file, (state) => ({ ...state, collapsed: !state.collapsed })),
-    [update],
+    (fileIndex: number) => {
+      if (shownStatesRef.current[fileIndex]?.collapsed) setRevealFile(fileIndex);
+      toggleCollapsed(fileIndex);
+    },
+    [toggleCollapsed],
   );
 
   const onToggleFullFile = useCallback(
@@ -506,23 +558,67 @@ function LoadedDiff({
     () => (flags ? view.files.map((file, index) => fileProgress(file, flags[index])) : null),
     [view, flags],
   );
+  const inherited = review?.inherited;
   const rowReview: RowReview | null = useMemo(
     () =>
       flags && fileStates && progress
-        ? { flags, fileStates, progress, onToggle: onToggleApplied }
+        ? {
+            flags,
+            fileStates,
+            progress,
+            onToggle: onToggleApplied,
+            inherited,
+            number: reviewNumber,
+          }
         : null,
-    [flags, fileStates, progress, onToggleApplied],
+    [flags, fileStates, progress, onToggleApplied, inherited, reviewNumber],
   );
 
-  // The PR's progress, for the header.
+  const reopenedContext: ReopenedRowContext | undefined = useMemo(
+    () =>
+      reopened && reviewNumber !== undefined
+        ? {
+            blocks: reopened,
+            number: reviewNumber,
+            showsDiffOfDiffs,
+            onToggleMode: (file, block) => {
+              const id = latest.current.view.files[file]?.blocks[block]?.id;
+              if (!id) return;
+              setPlainDiff((current) => {
+                const next = new Set(current);
+                if (next.has(blockKey(id))) next.delete(blockKey(id));
+                else next.add(blockKey(id));
+                return next;
+              });
+            },
+            onApply: (file, block) => latest.current.review?.setApplied(file, [block], true),
+          }
+        : undefined,
+    [reopened, reviewNumber, showsDiffOfDiffs],
+  );
+
+  // The PR's progress and the lines left, for the toolbar.
+  const lineCounts = useMemo(() => blockLineCounts(view.files), [view]);
+  const reopenedCount = useMemo(
+    () => reopened?.reduce((sum, file) => sum + file.filter(Boolean).length, 0) ?? 0,
+    [reopened],
+  );
   useLayoutEffect(() => {
-    onProgress(flags ? reviewProgress(view.files, flags) : null);
-  }, [view, flags, onProgress]);
+    onProgress(
+      flags
+        ? {
+            ...reviewProgress(view.files, flags),
+            left: linesLeft(lineCounts, flags),
+            reopened: reopenedCount,
+          }
+        : null,
+    );
+  }, [view, flags, lineCounts, reopenedCount, onProgress]);
 
   const context: RowContext = useMemo(
     () => ({
       files,
-      states,
+      states: shownStates,
       fullFile,
       languages,
       highlighter,
@@ -537,10 +633,11 @@ function LoadedDiff({
       hunkActions,
       fileActions,
       comments,
+      reopened: reopenedContext,
     }),
     [
       files,
-      states,
+      shownStates,
       fullFile,
       languages,
       highlighter,
@@ -555,6 +652,7 @@ function LoadedDiff({
       hunkActions,
       fileActions,
       comments,
+      reopenedContext,
     ],
   );
 
@@ -571,6 +669,15 @@ function LoadedDiff({
     }
     setScrollTarget(null);
   }, [model, scrollTarget]);
+
+  // A file was expanded: put its header at the top, on the rebuilt rows (`scrollToFile` settles
+  // again once the rows around it are measured).
+  useEffect(() => {
+    if (revealFile === null) return;
+    const row = model.fileRows[revealFile];
+    if (row !== undefined) streamRef.current?.scrollToFile(row);
+    setRevealFile(null);
+  }, [model, revealFile]);
 
   const jumpToFile = useCallback(
     (file: number) => {

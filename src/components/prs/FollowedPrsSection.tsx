@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   core,
   type FollowedPr,
-  type PrFilter,
   type PrStackNode,
   type PullRequestRow,
   type Repository,
@@ -11,6 +10,7 @@ import {
 } from "../../lib/core";
 import { PullRequestIcon } from "../icons";
 import { focusRing } from "../ui";
+import { FollowEye } from "./followStack";
 import { absoluteTime, revisionName } from "./format";
 
 export interface PrKey {
@@ -24,14 +24,7 @@ export function samePr(a: PrKey | null, b: PrKey | null): boolean {
   );
 }
 
-const FILTERS: PrFilter[] = [
-  "reviewRequested",
-  "mine",
-  "involvesMe",
-  "allOpen",
-];
-
-/** What the cached PR lists say about a repository's stacks (offline; no network). */
+/** What the cached list of open PRs says about a repository's stacks (offline; no network). */
 interface CachedStacks {
   /** PR number to the PR below it (null for a root). */
   parent: Map<number, number | null>;
@@ -59,24 +52,19 @@ function useCachedStacks(
           rows: new Map(),
           rootBase: new Map(),
         };
-        for (const filter of FILTERS) {
-          try {
-            const list = await core.pullRequestList(repositoryId, filter);
-            for (const row of list.pullRequests) {
-              if (!entry.rows.has(row.number)) entry.rows.set(row.number, row);
-            }
-            for (const stack of list.stacks) {
-              entry.rootBase.set(stack.root.number, stack.baseRefName);
-              const visit = (node: PrStackNode, parent: number | null) => {
-                if (!entry.parent.has(node.number))
-                  entry.parent.set(node.number, parent);
-                node.children.forEach((child) => visit(child, node.number));
-              };
-              visit(stack.root, null);
-            }
-          } catch {
-            // No cached list for this filter.
+        try {
+          const list = await core.pullRequestList(repositoryId, "allOpen");
+          for (const row of list.pullRequests) entry.rows.set(row.number, row);
+          for (const stack of list.stacks) {
+            entry.rootBase.set(stack.root.number, stack.baseRefName);
+            const visit = (node: PrStackNode, parent: number | null) => {
+              entry.parent.set(node.number, parent);
+              node.children.forEach((child) => visit(child, node.number));
+            };
+            visit(stack.root, null);
           }
+        } catch {
+          // No cached list yet.
         }
         result.set(repositoryId, entry);
       }
@@ -333,7 +321,7 @@ function FollowedRow({
   );
 }
 
-/** An unfollowed PR between followed ones: dimmed, with a small Follow action. */
+/** An unfollowed PR between followed ones: dimmed, with the crossed eye to follow it. */
 function MissingLink({
   item,
   onFollow,
@@ -366,17 +354,15 @@ function MissingLink({
         {item.row?.title ?? ""}
       </span>
       {onFollow && (
-        <button
-          type="button"
-          onClick={() => void follow()}
+        <FollowEye
+          number={item.number}
+          followed={false}
+          size={14}
+          progress={following ? "Following…" : null}
           disabled={following}
-          className={clsx(
-            "ml-auto shrink-0 rounded border border-separator px-1 text-2xs text-muted hover:bg-fg/[0.05] hover:text-fg",
-            focusRing,
-          )}
-        >
-          {following ? "Following…" : "Follow"}
-        </button>
+          onFollow={() => void follow()}
+          className="ml-auto"
+        />
       )}
     </div>
   );

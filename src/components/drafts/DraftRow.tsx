@@ -254,8 +254,19 @@ export function CommentGutter({ row, comments }: { row: LineRow; comments: RowCo
   );
 }
 
-/** The file header's comment button, with the file's draft count. */
-export function FileCommentButton({ file, comments }: { file: number; comments: RowComments }) {
+/**
+ * The file header's comment button, with the file's draft count. A collapsed file (by hand, or
+ * fully applied) hides its drafts, so its header says "N drafts" in words.
+ */
+export function FileCommentButton({
+  file,
+  comments,
+  collapsed = false,
+}: {
+  file: number;
+  comments: RowComments;
+  collapsed?: boolean;
+}) {
   const count = comments.fileDrafts[file] ?? 0;
   return (
     <button
@@ -276,7 +287,11 @@ export function FileCommentButton({ file, comments }: { file: number; comments: 
       }}
     >
       <CommentIcon size={13} />
-      {count > 0 && <span className="tabular-nums">{count}</span>}
+      {count > 0 && (
+        <span className="tabular-nums">
+          {collapsed ? `${count} ${count === 1 ? "draft" : "drafts"}` : count}
+        </span>
+      )}
     </button>
   );
 }

@@ -44,7 +44,19 @@ const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 8,
-        sql: include_str!("migrations/0008_drafts.sql"),
+        sql: include_str!("migrations/0008_viewer_and_avatars.sql"),
+    },
+    Migration {
+        version: 9,
+        sql: include_str!("migrations/0009_repository_settings.sql"),
+    },
+    Migration {
+        version: 10,
+        sql: include_str!("migrations/0010_applied_scope.sql"),
+    },
+    Migration {
+        version: 11,
+        sql: include_str!("migrations/0011_drafts.sql"),
     },
 ];
 

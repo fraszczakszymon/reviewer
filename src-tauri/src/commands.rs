@@ -3,13 +3,15 @@
 //!
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
+use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
-    DiffView, Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, NewerRevision,
-    PrFilter, PullRequestList, Registration, Repository, RepositoryId, ReviewProgress, ReviewState,
-    RevisionCommit,
+    DiffView, Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, MatchScope,
+    MoveReport, NewerRevision, PrFilter, PullRequestList, Registration, Repository, RepositoryId,
+    ReviewProgress, ReviewState, RevisionCommit,
 };
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
+use reviewer_core::{NoiseFile, NoiseSettings};
 use tauri::{AppHandle, Manager};
 
 use crate::editors::{self, Editors};
@@ -168,6 +170,24 @@ pub async fn refresh_pull_request_list(
         core.refresh_pull_request_list(repository_id, filter)
     })
     .await
+}
+
+// ─── Avatars ────────────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn cached_avatars(
+    app: AppHandle,
+    logins: Vec<String>,
+) -> Result<Vec<Avatar>, ErrorMessage> {
+    with_core(app, move |core| core.cached_avatars(&logins)).await
+}
+
+#[tauri::command]
+pub async fn download_avatars(
+    app: AppHandle,
+    sources: Vec<AvatarSource>,
+) -> Result<Vec<Avatar>, ErrorMessage> {
+    with_core(app, move |core| core.download_avatars(&sources)).await
 }
 
 // ─── Followed PRs ───────────────────────────────────────────────────────────
@@ -407,6 +427,82 @@ pub async fn unapply_blocks(
 ) -> Result<ReviewState, ErrorMessage> {
     with_core(app, move |core| {
         core.unapply_blocks(repository_id, number, &blocks)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn noise_settings(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<NoiseSettings, ErrorMessage> {
+    with_core(app, move |core| core.noise_settings(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn set_noise_settings(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    settings: NoiseSettings,
+) -> Result<NoiseSettings, ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_noise_settings(repository_id, settings)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn reset_noise_settings(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<NoiseSettings, ErrorMessage> {
+    with_core(app, move |core| core.reset_noise_settings(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn noise_preview(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    settings: Option<NoiseSettings>,
+) -> Result<Vec<NoiseFile>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.noise_preview(repository_id, number, settings)
+    })
+    .await
+}
+
+/// Moves a followed PR's review to its revision `revision` and re-checks applied state.
+#[tauri::command]
+pub async fn move_to_revision(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    revision: u32,
+) -> Result<MoveReport, ErrorMessage> {
+    with_core(app, move |core| {
+        core.move_to_revision(repository_id, number, revision)
+    })
+    .await
+}
+
+/// Which applied records count in a repository's PRs (repository-wide or the same PR only).
+#[tauri::command]
+pub async fn applied_match_scope(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<MatchScope, ErrorMessage> {
+    with_core(app, move |core| core.applied_match_scope(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn set_applied_match_scope(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    scope: MatchScope,
+) -> Result<MatchScope, ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_applied_match_scope(repository_id, scope)
     })
     .await
 }

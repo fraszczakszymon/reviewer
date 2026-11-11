@@ -183,6 +183,7 @@ export function useComments({
   source,
   focus,
   streamRef,
+  onExpandFile,
 }: {
   repositoryId: RepositoryId;
   /** The followed PR; null when the diff isn't a review (no comments then). */
@@ -196,6 +197,8 @@ export function useComments({
   source: DraftsSource | undefined;
   focus: { file: number; hunk: number | null } | null;
   streamRef: RefObject<StreamHandle>;
+  /** Expands a collapsed file (to show a draft the drafts panel jumps to). */
+  onExpandFile?: (file: number) => void;
 }): { model: StreamModel; comments: RowComments | null } {
   const enabled = number !== null && source !== undefined;
   const [showDrafts] = usePreference(SHOW_DRAFTS, true);
@@ -448,10 +451,12 @@ export function useComments({
       (row) => row.type === "draft" && row.item.kind === "composer",
     );
     if (!stream || index < 0 || stream.isRangeVisible(index, index)) return;
-    stream.scrollToRow(Math.max(0, index - 1));
+    stream.scrollToRow(Math.max(0, index - 2));
   }, [composer, model, streamRef]);
 
   // A jump from the drafts panel: scroll to the draft (or its file) and highlight it.
+  const expandedFor = useRef<DraftReveal | null>(null);
+  const collapsedFile = useCallback((file: number) => !!states[file]?.collapsed, [states]);
   const reveal = source?.reveal ?? null;
   const onRevealed = source?.onRevealed;
   useEffect(() => {
@@ -466,17 +471,23 @@ export function useComments({
           (row.item.kind === "hidden" && row.item.drafts.some((d) => d.id === reveal.draftId))),
     );
     if (index >= 0) {
-      // Show the commented line above the draft too.
-      const above = rows[index - 1]?.type === "line" ? index - 1 : index;
-      stream.scrollToRow(above);
+      // Show the commented line above the draft too (a pinned hunk header may cover one row).
+      const above = rows[index - 1]?.type === "line" ? index - 2 : index - 1;
+      stream.scrollToRow(Math.max(0, above));
     } else {
       const draft = loaded.find((d) => d.id === reveal.draftId);
       const file = draft ? files.findIndex((f) => f.path === draft.path) : -1;
+      // Drafts show only in expanded files: expand a collapsed one (once), then look again.
+      if (file >= 0 && collapsedFile(file) && onExpandFile && expandedFor.current !== reveal) {
+        expandedFor.current = reveal;
+        onExpandFile(file);
+        return;
+      }
       if (file >= 0) stream.scrollToFile(fileRows[file]);
     }
     setFlash(reveal.draftId);
     onRevealed();
-  }, [reveal, loaded, onRevealed, model, files, streamRef]);
+  }, [reveal, loaded, onRevealed, model, files, streamRef, collapsedFile, onExpandFile]);
 
   useEffect(() => {
     if (flash === null) return;

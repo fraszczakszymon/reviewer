@@ -232,6 +232,51 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
     assert!(first.author.is_some());
     assert!(prs.iter().any(|p| p.is_draft));
 
+    // Authors and assignees come with their 64-pixel avatars.
+    let query = gh.body(1)["query"].as_str().unwrap().to_owned();
+    assert!(
+        query.contains("author { __typename login avatarUrl(size: 64) }"),
+        "{query}"
+    );
+    assert!(
+        query.contains("assignees(first: 10) { nodes { login avatarUrl(size: 64) } }"),
+        "{query}"
+    );
+    assert_eq!(
+        first.author_avatar_url.as_deref(),
+        Some("https://avatars.githubusercontent.com/in/91028?s=64&v=4")
+    );
+    assert_eq!(
+        first.assignees,
+        vec![
+            Assignee {
+                login: "dev-1".into(),
+                avatar_url: Some("https://avatars.githubusercontent.com/u/9000413?s=64&v=4".into()),
+            },
+            Assignee {
+                login: "dev-2".into(),
+                avatar_url: Some("https://avatars.githubusercontent.com/u/9000414?s=64&v=4".into()),
+            },
+        ]
+    );
+    let assigned: Vec<(u64, Vec<&str>)> = prs
+        .iter()
+        .map(|p| {
+            let logins = p.assignees.iter().map(|a| a.login.as_str()).collect();
+            (p.number, logins)
+        })
+        .collect();
+    assert_eq!(
+        assigned,
+        [
+            (101, vec!["dev-1", "dev-2"]),
+            (102, vec![]),
+            (103, vec!["dev-5"]),
+            (151, vec![]),
+            (152, vec!["dev-1"]),
+        ]
+    );
+
     // The fixture stacks page 1's second PR on the first one's head branch.
     let trees = build_stack_trees(&prs);
     let stacked = trees
@@ -390,6 +435,8 @@ fn r6_details() {
     );
     assert!(d.body.starts_with("Synthetic comment"));
     assert_eq!(d.summary.state, PrState::Merged);
+    // Recorded before assignees were part of the shared fragment: missing fields are empty.
+    assert!(d.summary.assignees.is_empty());
     assert!(!d.labels.is_empty());
     assert!(d.head_repository.is_some());
     assert!(d.merged_at.is_some());

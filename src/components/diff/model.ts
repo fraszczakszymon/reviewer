@@ -11,7 +11,7 @@
  * added lines read as plain code, unless ⌥ is held (peek). Line rows keep their keys either way,
  * so the virtualized stream keeps measured heights and the row at the top stays put.
  */
-import type { DiffFile, DiffHunk, DiffLine } from "../../lib/core";
+import type { DiffFile, DiffHunk, DiffLine, DiffOfDiffsLine } from "../../lib/core";
 import type { CommentItem } from "../drafts/layout";
 import type { LineRef, Segment } from "./highlight";
 import type { AppliedFlags } from "./review";
@@ -55,6 +55,18 @@ export type Row =
   | { type: "notice"; key: string; file: number; notice: NoticeKind }
   | { type: "error"; key: string; file: number; message: string }
   | { type: "hunk"; key: string; file: number; hunk: number }
+  /** A reopened block's label (ticket 11; added by `withReopened` in `reopened.tsx`). */
+  | { type: "reopened"; key: string; file: number; hunk: number | null; block: number }
+  /** A line of a reopened block's diff of diffs; `line` null folds `skipped` unchanged lines. */
+  | {
+      type: "diffOfDiffs";
+      key: string;
+      file: number;
+      hunk: number | null;
+      block: number;
+      line: DiffOfDiffsLine | null;
+      skipped: number;
+    }
   | {
       type: "line";
       key: string;

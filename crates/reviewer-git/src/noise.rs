@@ -4,7 +4,8 @@
 //! A path is noise when, in this order:
 //!
 //! 1. it is **not** a migration ([`is_migration`]) — migrations are never
-//!    noise, whatever the attributes or patterns say;
+//!    noise, whatever the attributes or patterns say — and matches none of
+//!    the user's opt-out patterns ([`NoiseRules::with_opt_outs`]);
 //! 2. `.gitattributes` at the commit marks it `linguist-generated`, or
 //!    disables its diff (`-diff`, including the `binary` macro);
 //! 3. otherwise, unless `.gitattributes` explicitly says
@@ -82,6 +83,10 @@ pub enum NoiseReason {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoiseRules {
     patterns: Vec<String>,
+    /// Patterns that force a matching path *not* to be noise, whatever the defaults,
+    /// `.gitattributes` or `patterns` say (the user's "never noise" list).
+    #[serde(default)]
+    opt_outs: Vec<String>,
 }
 
 impl Default for NoiseRules {
@@ -103,7 +108,43 @@ impl NoiseRules {
                 .map(Into::into)
                 .filter(|p: &String| !p.trim().is_empty())
                 .collect(),
+            opt_outs: Vec::new(),
         }
+    }
+
+    /// Patterns whose matches are never noise (the user's opt-out list). Migrations are
+    /// already never noise.
+    pub fn with_opt_outs<I, S>(mut self, opt_outs: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.opt_outs.extend(
+            opt_outs
+                .into_iter()
+                .map(Into::into)
+                .filter(|p: &String| !p.trim().is_empty()),
+        );
+        self
+    }
+
+    pub fn opt_outs(&self) -> &[String] {
+        &self.opt_outs
+    }
+
+    /// A stable fingerprint of these rules (SHA-256, hex). Anything derived from a diff's noise
+    /// classification (cached diffs, block identities, review state) must be keyed on it.
+    pub fn fingerprint(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for (tag, list) in [(b'p', &self.patterns), (b'o', &self.opt_outs)] {
+            hasher.update([tag]);
+            for pattern in list {
+                hasher.update(pattern.trim().as_bytes());
+                hasher.update([0]);
+            }
+        }
+        hex::encode(hasher.finalize())
     }
 
     /// The defaults plus per-repository extras.
@@ -136,7 +177,7 @@ impl NoiseRules {
     /// Classify one path given its attributes (see the module docs for the
     /// precedence). `None` means the path is reviewed normally.
     pub fn classify(&self, path: &str, attributes: NoiseAttributes) -> Option<NoiseReason> {
-        if is_migration(path) {
+        if is_migration(path) || self.opt_outs.iter().any(|p| glob_match(p.trim(), path)) {
             return None;
         }
         if attributes.generated == Some(true) {
@@ -414,6 +455,28 @@ mod tests {
         }
         assert!(!is_migration("src/migrate.py"));
         assert!(!is_migration("package-lock.json"));
+    }
+
+    #[test]
+    fn opt_outs_beat_everything_and_change_the_fingerprint() {
+        let plain = NoiseRules::default();
+        let rules = NoiseRules::default().with_opt_outs(["Cargo.lock", "gen/"]);
+        let generated = NoiseAttributes {
+            generated: Some(true),
+            diff_disabled: false,
+        };
+        assert!(
+            plain
+                .classify("Cargo.lock", NoiseAttributes::default())
+                .is_some()
+        );
+        assert_eq!(
+            rules.classify("Cargo.lock", NoiseAttributes::default()),
+            None
+        );
+        assert_eq!(rules.classify("gen/api.ts", generated), None);
+        assert_ne!(plain.fingerprint(), rules.fingerprint());
+        assert_eq!(plain.fingerprint(), NoiseRules::default().fingerprint());
     }
 
     #[test]

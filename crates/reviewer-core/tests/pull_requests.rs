@@ -1,5 +1,5 @@
-//! The PR list (R3, R4, R11): filters, stack trees and the offline cache, driven through the core
-//! service API against real fixture repositories and the fake GitHub.
+//! The PR list (R1, R3, R4, R11): filters, "Mine", assignees, stack trees and the offline cache,
+//! driven through the core service API against real fixture repositories and the fake GitHub.
 
 mod support;
 
@@ -8,7 +8,7 @@ use reviewer_core::{
     RepositoryId,
 };
 use reviewer_github::{
-    CiCounts, CiRollup, CiState as GitHubCiState, Error, OperationId, RequestedReviewer,
+    CiCounts, CiRollup, CiState as GitHubCiState, Error, OperationId, RequestedReviewer, fake,
 };
 use reviewer_testkit::write;
 use support::VIEWER;
@@ -65,6 +65,15 @@ fn rollup(state: GitHubCiState, succeeded: u64, failed: u64, pending: u64) -> Op
 /// A four-deep stack `main ← a ← b ← c ← d` (#1–#4), a lone PR (#5) and a fork PR (#6), all
 /// published on GitHub.
 fn repository_with_prs(s: &Scenario) {
+    repository_with_prs_by(s, |number| match number {
+        1..=4 => "alice",
+        5 => "bob",
+        _ => "visitor",
+    });
+}
+
+/// [`repository_with_prs`], with each PR's author chosen by `author_of`.
+fn repository_with_prs_by(s: &Scenario, author_of: impl Fn(u64) -> &'static str) {
     let stack = s.fx.stack(
         "main",
         vec![
@@ -83,12 +92,12 @@ fn repository_with_prs(s: &Scenario) {
         6
     );
 
-    s.publish_with(1, |pr| pr.title("Domain model").author("alice"));
-    s.publish_with(2, |pr| pr.title("Use cases").author("alice").draft());
-    s.publish_with(3, |pr| pr.title("Repository").author("alice"));
-    s.publish_with(4, |pr| pr.title("API endpoint").author("alice"));
-    s.publish_with(5, |pr| pr.title("Lone fix").author("bob"));
-    s.publish_with(6, |pr| pr.title("Typo").author("visitor"));
+    s.publish_with(1, |pr| pr.title("Domain model").author(author_of(1)));
+    s.publish_with(2, |pr| pr.title("Use cases").author(author_of(2)).draft());
+    s.publish_with(3, |pr| pr.title("Repository").author(author_of(3)));
+    s.publish_with(4, |pr| pr.title("API endpoint").author(author_of(4)));
+    s.publish_with(5, |pr| pr.title("Lone fix").author(author_of(5)));
+    s.publish_with(6, |pr| pr.title("Typo").author(author_of(6)));
 }
 
 #[test]
@@ -144,11 +153,186 @@ fn lists_every_open_pr_with_its_details_ci_and_stacks() {
     assert_eq!(fork.head_repository_owner.as_deref(), Some(FORK_OWNER));
     assert!(!row(&list, 5).is_draft);
 
-    // One R3 for the list, one R11 for all CI states.
+    // One R3 for the list, one R11 for all CI states, and R1 once, since your login wasn't known
+    // yet (the app usually learns it on launch, through `github_status`).
     assert_eq!(
         s.github.read_operations(),
-        [OperationId::R2, OperationId::R3, OperationId::R11]
+        [
+            OperationId::R2,
+            OperationId::R3,
+            OperationId::R1,
+            OperationId::R11
+        ]
     );
+    s.github.clear_log();
+    core.refresh_pull_request_list(id, PrFilter::AllOpen)
+        .unwrap();
+    assert_eq!(
+        s.github.read_operations(),
+        [OperationId::R3, OperationId::R11]
+    );
+}
+
+#[test]
+fn mine_is_split_off_the_open_list_with_the_stack_below_your_prs() {
+    let s = Scenario::new();
+    // #3 (in the middle of `main ← #1 ← #2 ← #3 ← #4`) and #5 are yours: GitHub logins are
+    // case-insensitive. Alice stacked #4 on top of #3.
+    repository_with_prs_by(&s, |number| match number {
+        3 | 5 => "Reviewer-Tester",
+        6 => "visitor",
+        _ => "alice",
+    });
+    assert!(VIEWER.eq_ignore_ascii_case("Reviewer-Tester"));
+    let (core, id) = s.core_with_repository();
+
+    let list = core
+        .refresh_pull_request_list(id, PrFilter::AllOpen)
+        .unwrap();
+
+    assert_eq!(list.viewer_login.as_deref(), Some(VIEWER));
+    // Every open PR, as before.
+    assert_eq!(
+        stacks(&list),
+        ["main ← #6", "main ← #5", "main ← #1 ← #2 ← #3 ← #4"]
+    );
+    // Yours, with the PRs yours are stacked on, but not the ones stacked on top of yours.
+    let mine = PullRequestList {
+        stacks: list.mine.clone(),
+        ..list.clone()
+    };
+    assert_eq!(stacks(&mine), ["main ← #5", "main ← #1 ← #2 ← #3"]);
+    let by_viewer: Vec<u64> = list
+        .pull_requests
+        .iter()
+        .filter(|pr| pr.by_viewer)
+        .map(|pr| pr.number)
+        .collect();
+    assert_eq!(by_viewer, [5, 3]);
+    // The split needs no GitHub search (R4): the open list (R3) serves both sections.
+    assert!(!s.github.read_operations().contains(&OperationId::R4));
+
+    // Offline, and after a restart, your login and PRs are still known.
+    s.set_offline(true);
+    drop(core);
+    let core = s.open_core();
+    let cached = core.pull_request_list(id, PrFilter::AllOpen).unwrap();
+    assert_eq!(cached.viewer_login.as_deref(), Some(VIEWER));
+    assert_eq!(cached.mine, list.mine);
+}
+
+#[test]
+fn mine_is_empty_until_your_login_is_known() {
+    let s = Scenario::new();
+    repository_with_prs_by(&s, |_| VIEWER);
+    let (core, id) = s.core_with_repository();
+    // R1 fails, R3 doesn't: the list loads, without your PRs split off.
+    s.github.fail_next(
+        OperationId::R1,
+        Error::Forbidden {
+            message: "Resource not accessible".into(),
+            accepted_permissions: None,
+        },
+    );
+
+    let list = core
+        .refresh_pull_request_list(id, PrFilter::AllOpen)
+        .unwrap();
+
+    assert_eq!(numbers(&list), [6, 5, 4, 3, 2, 1]);
+    assert_eq!(list.viewer_login, None);
+    assert!(list.mine.is_empty());
+    assert!(list.pull_requests.iter().all(|pr| !pr.by_viewer));
+
+    // Checking your login (the app does on launch) is enough: no reload from GitHub needed.
+    core.github_status();
+    let list = core.pull_request_list(id, PrFilter::AllOpen).unwrap();
+    assert_eq!(list.mine.len(), 3);
+}
+
+#[test]
+fn assignees_and_avatar_urls_are_listed_and_kept_offline() {
+    let s = Scenario::new();
+    repository_with_prs(&s);
+    s.github.set_assignees(&s.repo.pr(1), &["carol", "dave"]);
+    s.github.set_assignees(&s.repo.pr(5), &["bob"]);
+    let (core, id) = s.core_with_repository();
+
+    let list = core
+        .refresh_pull_request_list(id, PrFilter::AllOpen)
+        .unwrap();
+
+    let assignees = |list: &PullRequestList, number| -> Vec<(String, Option<String>)> {
+        row(list, number)
+            .assignees
+            .iter()
+            .map(|a| (a.login.clone(), a.avatar_url.clone()))
+            .collect()
+    };
+    assert_eq!(
+        assignees(&list, 1),
+        [
+            ("carol".to_owned(), Some(fake::avatar_url("carol"))),
+            ("dave".to_owned(), Some(fake::avatar_url("dave"))),
+        ]
+    );
+    assert_eq!(
+        assignees(&list, 5),
+        [("bob".to_owned(), Some(fake::avatar_url("bob")))]
+    );
+    assert!(assignees(&list, 2).is_empty());
+    assert_eq!(
+        row(&list, 1).author_avatar_url,
+        Some(fake::avatar_url("alice"))
+    );
+
+    s.set_offline(true);
+    drop(core);
+    let core = s.open_core();
+    let cached = core.pull_request_list(id, PrFilter::AllOpen).unwrap();
+    assert_eq!(assignees(&cached, 1), assignees(&list, 1));
+    assert_eq!(cached, list);
+}
+
+#[test]
+fn rows_mark_your_direct_review_requests() {
+    let s = Scenario::new();
+    repository_with_prs(&s);
+    s.github.request_review(
+        &s.repo.pr(5),
+        RequestedReviewer::User {
+            login: VIEWER.to_uppercase(),
+        },
+    );
+    s.github.request_review(
+        &s.repo.pr(1),
+        RequestedReviewer::User {
+            login: "someone-else".into(),
+        },
+    );
+    // Team membership isn't known without R4, so team requests aren't marked.
+    s.github.set_viewer_teams(&[("acme", "backend")]);
+    s.github.request_review(
+        &s.repo.pr(3),
+        RequestedReviewer::Team {
+            organization: "acme".into(),
+            slug: "backend".into(),
+        },
+    );
+    let (core, id) = s.core_with_repository();
+
+    let list = core
+        .refresh_pull_request_list(id, PrFilter::AllOpen)
+        .unwrap();
+
+    let requested: Vec<u64> = list
+        .pull_requests
+        .iter()
+        .filter(|pr| pr.review_requested)
+        .map(|pr| pr.number)
+        .collect();
+    assert_eq!(requested, [5]);
+    assert_eq!(row(&list, 3).requested_reviewers, ["acme/backend"]);
 }
 
 #[test]

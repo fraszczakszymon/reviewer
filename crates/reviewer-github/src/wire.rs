@@ -16,10 +16,20 @@ pub(crate) struct Actor {
     #[serde(rename = "__typename")]
     typename: Option<String>,
     login: String,
+    /// Only where the query asks for it (the PR list).
+    #[serde(rename = "avatarUrl")]
+    avatar_url: Option<String>,
 }
 
 fn author(actor: Option<Actor>) -> Option<Author> {
     actor.map(|a| Author::from_actor(a.typename.as_deref(), &a.login))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AssigneeWire {
+    login: String,
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -128,6 +138,7 @@ pub(crate) struct PrSummary {
     created_at: String,
     updated_at: String,
     review_requests: Option<Nodes<ReviewRequest>>,
+    assignees: Option<Nodes<AssigneeWire>>,
 }
 
 #[derive(Deserialize)]
@@ -166,12 +177,14 @@ impl RequestedReviewerWire {
 
 impl From<PrSummary> for PullRequestSummary {
     fn from(p: PrSummary) -> Self {
+        let author_avatar_url = p.author.as_ref().and_then(|a| a.avatar_url.clone());
         PullRequestSummary {
             id: p.id,
             number: p.number,
             title: p.title,
             url: p.url,
             author: author(p.author),
+            author_avatar_url,
             is_draft: p.is_draft,
             state: p.state,
             base_ref_name: p.base_ref_name,
@@ -190,6 +203,16 @@ impl From<PrSummary> for PullRequestSummary {
                 .filter_map(|r| {
                     r.requested_reviewer
                         .and_then(RequestedReviewerWire::into_reviewer)
+                })
+                .collect(),
+            assignees: p
+                .assignees
+                .map(Nodes::into_vec)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|a| Assignee {
+                    login: a.login,
+                    avatar_url: a.avatar_url,
                 })
                 .collect(),
         }
