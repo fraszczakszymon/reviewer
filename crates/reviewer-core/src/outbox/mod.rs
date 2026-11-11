@@ -383,6 +383,7 @@ impl Core {
         number: u64,
         item: &NewOutboxItem,
     ) -> Result<SentNow> {
+        self.ensure_writable()?;
         let item = self.checked_item(repository_id, number, item)?;
         // One write to GitHub at a time per app: never alongside a publish.
         let _sending = self
@@ -395,6 +396,7 @@ impl Core {
     /// Sends a queued item right away; it leaves the outbox once it's on GitHub. Refused while
     /// offline, and the item stays.
     pub fn send_outbox_item_now(&self, id: OutboxItemId) -> Result<SentNow> {
+        self.ensure_writable()?;
         let _sending = self
             .publish_lock
             .lock()

@@ -9,6 +9,7 @@ use reviewer_github::{Error as GitHubError, RepoRef};
 use serde::Serialize;
 
 use crate::Core;
+use crate::access::AccessMode;
 use crate::error::{CoreError, Result};
 use crate::registry::Repository;
 
@@ -40,7 +41,7 @@ impl Core {
                     login: viewer.login,
                 }
             }
-            Err(error) => status_from_error(&error),
+            Err(error) => status_from_error(&error, self.github_access().mode),
         }
     }
 
@@ -94,8 +95,13 @@ pub(crate) struct GitHubDetails {
     pub default_branch: Option<String>,
 }
 
-fn status_from_error(error: &GitHubError) -> GitHubStatus {
+fn status_from_error(error: &GitHubError, mode: AccessMode) -> GitHubStatus {
     match error {
+        GitHubError::NotAuthenticated { .. } if mode == AccessMode::Pat => {
+            GitHubStatus::NotAuthenticated {
+                message: "GitHub rejected the personal access token (it's missing, expired or revoked). Paste a new one in Settings › GitHub access.".into(),
+            }
+        }
         GitHubError::GhMissing => GitHubStatus::GhMissing {
             message: "Reviewer talks to GitHub through the GitHub CLI. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer.".into(),
         },
@@ -144,7 +150,7 @@ pub(crate) fn github_failure(action: &str, error: &GitHubError) -> CoreError {
             "Reviewer couldn't {action}: the GitHub CLI isn't installed. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer."
         ),
         GitHubError::NotAuthenticated { .. } => format!(
-            "Reviewer couldn't {action}: the GitHub CLI isn't logged in. Run `gh auth login` in a terminal, then try again."
+            "Reviewer couldn't {action}: GitHub rejected the login. With the GitHub CLI, run `gh auth login` in a terminal; with a token, paste a new one in Settings › GitHub access. Then try again."
         ),
         GitHubError::RateLimited { .. } => format!(
             "Reviewer couldn't {action}: GitHub's rate limit was reached. Try again in a few minutes."

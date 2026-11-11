@@ -13,6 +13,7 @@ import {
   type ToolStatus,
 } from "../lib/core";
 import { displayPath } from "../lib/format";
+import { GitHubAccessControls } from "./github/GitHubAccessSettings";
 import { ViewerSettings } from "./diff/ViewerSettings";
 import { LlmSettingsSection } from "./llm/LlmSettings";
 import { PricingSection } from "./llm/PricingSettings";
@@ -66,9 +67,9 @@ export function SettingsView({
               GitHub access
             </h2>
             <p className="mt-1 max-w-3xl text-muted">
-              <RichText text="Reviewer reaches GitHub only through your `gh` CLI login, and only with the operations below. Reads keep your local copy current; writes happen only when you publish or send. The last column is the permission a fine-grained personal access token would need." />
+              <RichText text="Reviewer reaches GitHub only through your `gh` CLI login or a restricted personal access token, and only with the operations below. Reads keep your local copy current; writes happen only when you publish or send. The last column is the permission a fine-grained personal access token needs." />
             </p>
-            <GitHubStatusLine status={githubStatus} />
+            <GitHubAccessControls initialStatus={githubStatus} />
             <CatalogTable catalog={catalog} />
             <AuditLogSection />
           </section>
@@ -216,24 +217,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-muted">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
-  );
-}
-
-function GitHubStatusLine({ status }: { status: GitHubStatus | null }) {
-  const [dot, text] = !status
-    ? ["bg-subtle", "Checking your GitHub login…"]
-    : status.state === "signedIn"
-      ? ["bg-success", `Signed in as @${status.login} through the GitHub CLI.`]
-      : status.state === "offline"
-        ? ["bg-subtle", status.message]
-        : ["bg-warning", status.message];
-  return (
-    <p className="mt-3 flex items-start gap-2 text-sm">
-      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden />
-      <span className="selectable">
-        <RichText text={text} />
-      </span>
-    </p>
   );
 }
 

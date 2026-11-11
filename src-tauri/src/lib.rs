@@ -5,6 +5,7 @@
 mod apps;
 mod commands;
 mod editors;
+mod github_token;
 mod llm_key;
 mod shell_path;
 mod state;
@@ -39,6 +40,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::environment,
             commands::github_status,
+            commands::github_access_status,
+            commands::set_github_access_mode,
+            commands::save_github_token,
+            commands::delete_github_token,
+            commands::set_github_read_only,
+            commands::test_github_connection,
             commands::refresh_repository_details,
             commands::operation_catalog,
             commands::list_repositories,

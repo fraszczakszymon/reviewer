@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use reviewer_core::{Core, CoreConfig, ErrorMessage, ToolEnv};
 
+use crate::github_token;
 use crate::llm_key;
 use crate::shell_path;
 
@@ -41,6 +42,11 @@ impl AppState {
         // The LLM provider comes from the Keychain key. No key, or an unreadable Keychain, just
         // means no provider; Settings › LLM shows the state.
         let _ = llm_key::apply_to_core(&core);
+        // Token mode (chosen in Settings › GitHub access) swaps the `gh` client for the Keychain
+        // token's. In `gh` mode, the default client is already in place.
+        if core.github_access().mode == reviewer_core::AccessMode::Pat {
+            let _ = github_token::apply_stored_mode(&core);
+        }
         Ok(core)
     }
 }

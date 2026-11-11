@@ -17,6 +17,7 @@ import {
   type RepositoryId,
   type SentNow,
 } from "../../lib/core";
+import { refreshAccessStatus } from "../../lib/githubAccess";
 import { notifyConversationChanged } from "../conversation/ConversationPanel";
 import { notifyThreadsChanged } from "../threads/store";
 
@@ -60,11 +61,21 @@ export const outboxActions = {
   },
   /** Posts what's in a box right away (not queued). Rejects offline; nothing is sent then. */
   async sendNow(repositoryId: RepositoryId, number: number, item: NewOutboxItem): Promise<SentNow> {
-    return sent(item.kind, await core.sendNow(repositoryId, number, item));
+    try {
+      return sent(item.kind, await core.sendNow(repositoryId, number, item));
+    } catch (error) {
+      refreshAccessStatus(); // a refused write turns read-only mode on
+      throw error;
+    }
   },
   /** Sends a queued item right away. */
   async sendItemNow(item: OutboxItem): Promise<SentNow> {
-    return sent(item.kind, await core.sendOutboxItemNow(item.id));
+    try {
+      return sent(item.kind, await core.sendOutboxItemNow(item.id));
+    } catch (error) {
+      refreshAccessStatus();
+      throw error;
+    }
   },
 };
 

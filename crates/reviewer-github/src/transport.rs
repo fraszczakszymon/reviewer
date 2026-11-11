@@ -1,5 +1,5 @@
-//! The transport seam: how a request reaches GitHub. The `gh` CLI transport ships first; a PAT
-//! transport (HTTPS with a Keychain token) will implement the same trait and reuse
+//! The transport seam: how a request reaches GitHub. The `gh` CLI transport and the PAT
+//! transport (HTTPS with a Keychain token) implement the same trait and reuse
 //! [`interpret_response`] so both map failures identically.
 
 use serde_json::Value;
