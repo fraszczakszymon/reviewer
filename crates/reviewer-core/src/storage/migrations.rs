@@ -78,11 +78,7 @@ const MIGRATIONS: &[Migration] = &[
     // that agent's entry here and delete 0016_placeholder.sql.
     Migration {
         version: 16,
-        sql: include_str!("migrations/0016_placeholder.sql"),
-    },
-    Migration {
-        version: 17,
-        sql: include_str!("migrations/0017_layer_rules.sql"),
+        sql: include_str!("migrations/0016_layer_rules.sql"),
     },
 ];
 
