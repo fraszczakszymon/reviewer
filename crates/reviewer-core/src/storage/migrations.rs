@@ -88,8 +88,8 @@ const MIGRATIONS: &[Migration] = &[
     },
     // 19 is reserved for the ordering run (another branch); this branch skips it.
     Migration {
-        version: 20,
-        sql: include_str!("migrations/0020_github_access.sql"),
+        version: 19,
+        sql: include_str!("migrations/0019_github_access.sql"),
     },
 ];
 
@@ -119,13 +119,8 @@ mod tests {
     fn versions_are_contiguous_from_one() {
         // A database at version N never runs a lower-numbered migration added later, so numbers
         // must be contiguous: no gaps reserved for parallel work.
-        // (This branch lacks 19, reserved for the ordering run; restore the strict check once
-        // that migration is merged.)
-        let mut previous = 0;
-        for migration in MIGRATIONS {
-            let skipped_reserved = migration.version == 20 && previous == 18;
-            assert!(migration.version == previous + 1 || skipped_reserved);
-            previous = migration.version;
+        for (index, migration) in MIGRATIONS.iter().enumerate() {
+            assert_eq!(migration.version as usize, index + 1);
         }
     }
 
