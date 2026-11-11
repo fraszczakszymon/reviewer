@@ -10,7 +10,8 @@
 //!   and `gh` on an injected PATH), [`error`].
 //! - One module per feature, each adding its own `impl Core` block and owning its tables' SQL:
 //!   [`registry`] (repository registry), [`catalog`] (GitHub operation catalog),
-//!   [`environment`] (tool and storage status for Settings).
+//!   [`environment`] (tool and storage status for Settings), [`diff`] (the diff viewer's view
+//!   model, context and full-file reads).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -19,6 +20,7 @@
 //!   same [`ToolEnv`] so it resolves `git` on the user's shell PATH.
 
 pub mod catalog;
+pub mod diff;
 pub mod environment;
 pub mod error;
 pub mod github;
@@ -32,6 +34,10 @@ use std::sync::Arc;
 use reviewer_github::{Client, GitHub};
 
 pub use catalog::CatalogOperation;
+pub use diff::{
+    ContextRequest, DiffCommits, DiffFile, DiffFileStatus, DiffGap, DiffHunk, DiffLine,
+    DiffLineKind, DiffView, FullFileRequest,
+};
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use github::GitHubStatus;

@@ -34,6 +34,11 @@ pub fn run() {
             commands::list_repositories,
             commands::register_repository,
             commands::remove_repository,
+            commands::diff_between,
+            commands::diff_revision,
+            commands::diff_file,
+            commands::diff_context,
+            commands::diff_full_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");
