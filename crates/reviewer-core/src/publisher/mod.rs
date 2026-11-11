@@ -409,8 +409,14 @@ impl Core {
         let target = self.publish_target(repository_id, number)?;
         let plan = target.plan(request);
         let own_pull_request = target.is_own(self.viewer_login()?.as_deref());
-        let blocked = local_refusal(&target, &plan, request, own_pull_request)
-            .map(|error| PublishFailure::from(&error));
+        let blocked = self
+            .ensure_writable()
+            .err()
+            .map(|error| PublishFailure::from(&PublishError::Core(error)))
+            .or_else(|| {
+                local_refusal(&target, &plan, request, own_pull_request)
+                    .map(|error| PublishFailure::from(&error))
+            });
         Ok(PublishPreview {
             repository_id,
             number,
@@ -447,6 +453,8 @@ impl Core {
         request: &PublishRequest,
         progress: &mut dyn FnMut(PublishProgress),
     ) -> Result<PublishedReview> {
+        // Read-only credentials can't write: refuse before anything is sent (ticket 31).
+        self.ensure_writable()?;
         // One publish at a time: a second "Publish" waits, then finds the drafts gone.
         let _publishing = self
             .publish_lock

@@ -128,6 +128,13 @@ pub enum CoreError {
     #[error("{message}")]
     InvalidLlmSettings { message: String },
 
+    /// The GitHub credentials can't write (a token without Pull requests: write), so publishing
+    /// and "Send now" are refused. Drafts and queued items still save.
+    #[error(
+        "Reviewer is read-only with this GitHub token: it has no write permission. Your drafts and queued items stay saved; to publish or send, give the token Pull requests: write (or switch to the GitHub CLI) in Settings › GitHub access."
+    )]
+    ReadOnly,
+
     /// No Anthropic API key is set, so LLM features are off.
     #[error("Add an Anthropic API key in Settings › LLM to use LLM features.")]
     LlmNotConfigured,
@@ -186,6 +193,7 @@ impl CoreError {
             Self::OutboxItemNotFound { .. } => "outbox_item_not_found",
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
             Self::InvalidLlmSettings { .. } => "invalid_llm_settings",
+            Self::ReadOnly => "read_only",
             Self::LlmNotConfigured => "llm_not_configured",
             Self::Llm { .. } => "llm",
             Self::Ordering { .. } => "ordering",

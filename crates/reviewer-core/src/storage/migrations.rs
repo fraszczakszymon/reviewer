@@ -88,7 +88,11 @@ const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 19,
-        sql: include_str!("migrations/0019_orderings.sql"),
+        sql: include_str!("migrations/0019_github_access.sql"),
+    },
+    Migration {
+        version: 20,
+        sql: include_str!("migrations/0020_orderings.sql"),
     },
 ];
 

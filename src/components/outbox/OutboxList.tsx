@@ -6,6 +6,7 @@
  */
 import { PaperAirplaneIcon } from "@primer/octicons-react";
 import type { FollowedPr, PullRequestOutbox, RepositoryId } from "../../lib/core";
+import { useReadOnly } from "../../lib/githubAccess";
 import { useOffline } from "../publish/online";
 import { OutboxItemCard } from "./OutboxItemCard";
 import { useAllOutbox } from "./store";
@@ -24,7 +25,7 @@ export function OutboxSection({
   onOpenPr: (pr: PrKey) => void;
 }) {
   const { groups, count, error } = useAllOutbox(followed);
-  const offline = useOffline();
+  const offline = useOffline() || useReadOnly();
   if (!error && (groups === null || groups.length === 0)) return null;
 
   return (

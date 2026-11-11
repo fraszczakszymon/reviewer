@@ -10,6 +10,7 @@ import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage, type Thread, type ThreadAction } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
+import { READ_ONLY_TITLE, useReadOnly } from "../../lib/githubAccess";
 import { OFFLINE_SEND_TITLE, actionFor, actionLabel, submitKey } from "../outbox/format";
 import { Button, Kbd } from "../ui";
 
@@ -36,6 +37,7 @@ export function ReplyBox({
   /** Closes the box (the text is kept unless Cancel dropped it). */
   onClose: () => void;
 }) {
+  const readOnly = useReadOnly();
   const [draft, setDraft] = useState<Draft>(
     () => written.get(thread.id) ?? { body: "", follow: false },
   );
@@ -72,6 +74,10 @@ export function ReplyBox({
 
   const submit = async (how: "queue" | "send") => {
     if (busy || !draft.body.trim()) return;
+    if (how === "send" && readOnly) {
+      setError(READ_ONLY_TITLE);
+      return;
+    }
     if (how === "send" && offline) {
       setError(OFFLINE_SEND_TITLE);
       return;
@@ -162,8 +168,14 @@ export function ReplyBox({
             Cancel
           </Button>
           <Button
-            disabled={busy !== null || !draft.body.trim() || offline}
-            title={offline ? OFFLINE_SEND_TITLE : "Post the reply on GitHub right away (⌘⇧↵)"}
+            disabled={busy !== null || !draft.body.trim() || offline || readOnly}
+            title={
+              readOnly
+                ? READ_ONLY_TITLE
+                : offline
+                  ? OFFLINE_SEND_TITLE
+                  : "Post the reply on GitHub right away (⌘⇧↵)"
+            }
             onClick={() => void submit("send")}
           >
             {busy === "send" ? "Sending…" : "Send now"}

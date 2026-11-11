@@ -32,6 +32,7 @@
 //!   [`ToolEnv::git`], so it resolves `git` on the user's shell PATH. A followed PR's clone and
 //!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
+pub mod access;
 pub mod adopt;
 pub mod audit;
 pub mod avatars;
@@ -65,6 +66,7 @@ use std::sync::{Arc, Mutex};
 
 use reviewer_github::{Client, GitHub};
 
+pub use access::{AccessMode, ConnectionCheck, ConnectionTest, GitHubAccess};
 pub use adopt::{AdoptedReview, PendingReviewCheck};
 pub use audit::AuditEntry;
 pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};
@@ -198,7 +200,10 @@ pub struct Core {
     /// Shared with the audit log's write observer, which records writes as they happen.
     store: Arc<Store>,
     tools: ToolEnv,
+    /// The GitHub client: a slot that delegates to the current client (see [`access`]).
     github: SharedGitHub,
+    /// The same slot, for swapping the client and the read-only flag.
+    slot: Arc<access::GitHubSlot>,
     /// Serialises following and unfollowing, which write refs in clones as well as rows.
     follow_lock: Mutex<()>,
     /// Keeps syncs from overlapping (see [`sync`]).
@@ -232,10 +237,12 @@ impl Core {
         let avatar_fetcher = config
             .avatar_fetcher
             .unwrap_or_else(|| Arc::new(HttpAvatarFetcher::new()));
+        let slot = access::GitHubSlot::new(Arc::clone(&store), github)?;
         Ok(Self {
             store,
             tools: config.tools,
-            github,
+            github: slot.clone(),
+            slot,
             follow_lock: Mutex::new(()),
             sync_lock: Mutex::new(()),
             diffs: diff::DiffCache::default(),

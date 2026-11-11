@@ -21,6 +21,7 @@ import {
   type ThreadAction,
 } from "../../lib/core";
 import { outboxActions } from "../outbox/store";
+import { useReadOnly } from "../../lib/githubAccess";
 import { useOffline } from "../publish/online";
 
 export interface ThreadOutbox {
@@ -57,7 +58,8 @@ export function useThreadOutbox({
   active: boolean;
 }): ThreadOutbox {
   const { repositoryId, number } = pr;
-  const offline = useOffline();
+  // Read-only credentials can't send now either: like offline, everything queues.
+  const offline = useOffline() || useReadOnly();
   const [replying, setReplying] = useState<ReadonlySet<string>>(() => new Set());
   const [notices, setNotices] = useState<ReadonlyMap<string, string>>(() => new Map());
 

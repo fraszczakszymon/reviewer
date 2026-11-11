@@ -12,6 +12,7 @@ mod client;
 mod error;
 pub mod fake;
 mod gh;
+mod pat;
 pub mod queries;
 pub mod stack;
 mod transport;
@@ -23,6 +24,7 @@ pub use catalog::{Access, OPERATIONS, Operation, OperationId};
 pub use client::Client;
 pub use error::{Error, GraphQlError, Result};
 pub use gh::GhTransport;
+pub use pat::{DEFAULT_API_URL, PatTransport};
 pub use stack::{StackMember, StackNode, StackTree, build_stack_trees, stack_path};
 pub use transport::{
     HttpResponse, Method, Transport, classify_graphql_errors, interpret_graphql_body,
