@@ -137,15 +137,12 @@ export async function pickRepositoryFolder(): Promise<string | null> {
 }
 
 export async function confirmRemoveRepository(repository: Repository): Promise<boolean> {
-  const folders = repository.folders.length;
   return ask(
-    `Reviewer will forget ${repository.fullName} and its ${folders} local ${
-      folders === 1 ? "folder" : "folders"
-    }. The folders themselves aren't touched.`,
+    `${repository.fullName} disappears from Reviewer's list. Nothing on disk is deleted: your clone, worktrees and branches stay exactly as they are, and you can add it again any time.`,
     {
-      title: `Remove ${repository.fullName}?`,
+      title: `Remove ${repository.fullName} from Reviewer?`,
       kind: "warning",
-      okLabel: "Remove",
+      okLabel: "Remove from list",
       cancelLabel: "Cancel",
     },
   );

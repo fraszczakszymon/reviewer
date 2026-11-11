@@ -176,7 +176,7 @@ function RepositoryList({
               </span>
             </button>
             <IconButton
-              label={`Remove ${repository.fullName}…`}
+              label={`Remove ${repository.fullName} from list…`}
               onClick={() => onRemove(repository)}
               className="absolute right-1 top-1 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
             >
