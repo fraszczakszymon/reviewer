@@ -133,6 +133,8 @@ export const RowView = memo(function RowView({
     case "diffOfDiffs":
       return <DiffOfDiffsLineRow row={row} />;
     case "end":
+      // A collapsed file is just its (fully rounded) header: no card bottom under it.
+      if (context.states[row.file]?.collapsed) return <div className="h-1" />;
       return (
         <div className="h-4 px-4">
           <div className="h-1 rounded-b-md border-x border-b border-separator" />
@@ -204,7 +206,8 @@ function FileHeaderRow({
     <div className="bg-window px-4 pt-2">
       <div
         className={clsx(
-          "flex h-9 items-center gap-2 rounded-t-md border bg-surface pl-1 pr-2",
+          "flex h-9 items-center gap-2 border bg-surface pl-1 pr-2",
+          collapsed ? "rounded-md" : "rounded-t-md",
           focused ? "border-accent" : "border-separator",
           pinned && "shadow-[0_2px_4px_rgb(0_0_0/0.06)]",
         )}
