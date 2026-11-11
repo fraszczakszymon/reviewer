@@ -1,0 +1,21 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Media-Type: github.v3; format=json
+
+{
+  "resources": {
+    "core": {
+      "limit": 5000,
+      "used": 3,
+      "remaining": 4997,
+      "reset": 1893456000
+    }
+  },
+  "rate": {
+    "limit": 5000,
+    "used": 3,
+    "remaining": 4997,
+    "reset": 1893456000
+  }
+}

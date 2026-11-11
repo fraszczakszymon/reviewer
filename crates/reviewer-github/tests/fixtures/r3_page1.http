@@ -1,0 +1,127 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4940
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 60
+
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "Y3Vyc29yOnN5bnRoLX01"
+        },
+        "nodes": [
+          {
+            "id": "PR_kwDOsynth0002",
+            "number": 101,
+            "title": "Synthetic change 1",
+            "url": "https://github.com/acme/widgets/pull/101",
+            "isDraft": false,
+            "state": "OPEN",
+            "author": {
+              "__typename": "Bot",
+              "login": "review-bot"
+            },
+            "baseRefName": "main",
+            "baseRefOid": "c0ffee0200000000000000000000000000000002",
+            "headRefName": "feature/topic-1",
+            "headRefOid": "c0ffee0300000000000000000000000000000003",
+            "isCrossRepository": false,
+            "headRepositoryOwner": {
+              "login": "dev-1"
+            },
+            "createdAt": "2030-01-01T15:59:00Z",
+            "updatedAt": "2030-01-01T16:06:00Z",
+            "reviewRequests": {
+              "nodes": [
+                {
+                  "requestedReviewer": null
+                },
+                {
+                  "requestedReviewer": {
+                    "__typename": "User",
+                    "login": "dev-2"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "PR_kwDOsynth0003",
+            "number": 102,
+            "title": "Synthetic change 2",
+            "url": "https://github.com/acme/widgets/pull/102",
+            "isDraft": false,
+            "state": "OPEN",
+            "author": {
+              "__typename": "User",
+              "login": "dev-3"
+            },
+            "baseRefName": "feature/topic-1",
+            "baseRefOid": "c0ffee0200000000000000000000000000000002",
+            "headRefName": "feature/topic-2",
+            "headRefOid": "c0ffee0400000000000000000000000000000004",
+            "isCrossRepository": true,
+            "headRepositoryOwner": {
+              "login": "dev-3"
+            },
+            "createdAt": "2030-01-01T15:45:00Z",
+            "updatedAt": "2030-01-01T15:52:00Z",
+            "reviewRequests": {
+              "nodes": [
+                {
+                  "requestedReviewer": null
+                },
+                {
+                  "requestedReviewer": {
+                    "__typename": "User",
+                    "login": "dev-4"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "PR_kwDOsynth0004",
+            "number": 103,
+            "title": "Synthetic change 3",
+            "url": "https://github.com/acme/widgets/pull/103",
+            "isDraft": false,
+            "state": "OPEN",
+            "author": {
+              "__typename": "Bot",
+              "login": "review-bot"
+            },
+            "baseRefName": "main",
+            "baseRefOid": "c0ffee0200000000000000000000000000000002",
+            "headRefName": "feature/topic-3",
+            "headRefOid": "c0ffee0500000000000000000000000000000005",
+            "isCrossRepository": false,
+            "headRepositoryOwner": {
+              "login": "dev-1"
+            },
+            "createdAt": "2030-01-01T15:31:00Z",
+            "updatedAt": "2030-01-01T16:13:00Z",
+            "reviewRequests": {
+              "nodes": [
+                {
+                  "requestedReviewer": null
+                },
+                {
+                  "requestedReviewer": {
+                    "__typename": "User",
+                    "login": "dev-5"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

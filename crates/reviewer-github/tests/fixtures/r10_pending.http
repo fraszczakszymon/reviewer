@@ -1,0 +1,29 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4900
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 100
+
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviews": {
+          "nodes": [
+            {
+              "id": "PRR_kwDOsynthP001",
+              "viewerDidAuthor": true,
+              "body": "",
+              "createdAt": "2030-01-03T08:00:00Z",
+              "commit": {
+                "oid": "c0ffee99000000000000000000000000000000009"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4939
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 61
+
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "Y3Vyc29yOnN5bnRoLX02"
+        },
+        "nodes": [
+          {
+            "id": "PR_kwDOsynth0052",
+            "number": 151,
+            "title": "Synthetic change 51",
+            "url": "https://github.com/acme/widgets/pull/151",
+            "isDraft": true,
+            "state": "OPEN",
+            "author": {
+              "__typename": "User",
+              "login": "dev-35"
+            },
+            "baseRefName": "main",
+            "baseRefOid": "c0ffee5700000000000000000000000000000007",
+            "headRefName": "feature/topic-50",
+            "headRefOid": "c0ffee5800000000000000000000000000000008",
+            "isCrossRepository": true,
+            "headRepositoryOwner": {
+              "login": "dev-35"
+            },
+            "createdAt": "2030-01-01T01:38:00Z",
+            "updatedAt": "2030-01-01T07:07:00Z",
+            "reviewRequests": {
+              "nodes": []
+            }
+          },
+          {
+            "id": "PR_kwDOsynth0053",
+            "number": 152,
+            "title": "Synthetic change 52",
+            "url": "https://github.com/acme/widgets/pull/152",
+            "isDraft": true,
+            "state": "OPEN",
+            "author": {
+              "__typename": "User",
+              "login": "dev-5"
+            },
+            "baseRefName": "main",
+            "baseRefOid": "c0ffee5900000000000000000000000000000009",
+            "headRefName": "feature/topic-51",
+            "headRefOid": "c0ffee5a00000000000000000000000000000000",
+            "isCrossRepository": false,
+            "headRepositoryOwner": {
+              "login": "dev-1"
+            },
+            "createdAt": "2030-01-01T01:24:00Z",
+            "updatedAt": "2030-01-01T01:31:00Z",
+            "reviewRequests": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4937
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 63
+
+{
+  "data": {
+    "node": {
+      "comments": {
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "Y3Vyc29yOmNvbW1lbnRzLTI="
+        },
+        "nodes": [
+          {
+            "id": "PRRC_kwDOsynth0066",
+            "author": {
+              "__typename": "User",
+              "login": "dev-5"
+            },
+            "body": "Synthetic comment 3.\n\nSecond paragraph with `code`.",
+            "createdAt": "2030-01-01T10:37:00Z",
+            "updatedAt": "2030-01-01T10:37:00Z",
+            "url": "https://github.com/acme/widgets/pull/101#discussion_r0066",
+            "state": "SUBMITTED",
+            "outdated": true,
+            "isMinimized": false,
+            "path": "src/module_1.rs",
+            "line": null,
+            "startLine": null,
+            "originalLine": 85,
+            "originalStartLine": 84,
+            "diffHunk": "@@ -10,3 +10,4 @@ fn example_1() {\n     let a = 1;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+            "commit": {
+              "oid": "c0ffee6b00000000000000000000000000000007"
+            },
+            "originalCommit": {
+              "oid": "c0ffee6b00000000000000000000000000000007"
+            },
+            "replyTo": {
+              "id": "PRRC_kwDOsynth0064"
+            },
+            "pullRequestReview": {
+              "id": "PRR_kwDOsynth0067"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

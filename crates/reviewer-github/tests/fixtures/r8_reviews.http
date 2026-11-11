@@ -1,0 +1,92 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4936
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 64
+
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviews": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnN5bnRoLX11"
+          },
+          "nodes": [
+            {
+              "id": "PRR_kwDOsynth0065",
+              "author": {
+                "__typename": "Bot",
+                "login": "review-bot-3"
+              },
+              "state": "COMMENTED",
+              "body": "Synthetic comment 18.\n\nSecond paragraph with `code`.",
+              "createdAt": "2030-01-01T09:48:00Z",
+              "submittedAt": "2030-01-01T10:02:00Z",
+              "updatedAt": "2030-01-01T10:02:00Z",
+              "url": "https://github.com/acme/widgets/pull/101#pullrequestreview-0065",
+              "isMinimized": false,
+              "commit": {
+                "oid": "c0ffee6b00000000000000000000000000000007"
+              }
+            },
+            {
+              "id": "PRR_kwDOsynth0086",
+              "author": {
+                "__typename": "User",
+                "login": "dev-6"
+              },
+              "state": "COMMENTED",
+              "body": "Synthetic comment 19.\n\nSecond paragraph with `code`.",
+              "createdAt": "2030-01-01T10:09:00Z",
+              "submittedAt": "2030-01-01T10:16:00Z",
+              "updatedAt": "2030-01-01T10:16:00Z",
+              "url": "https://github.com/acme/widgets/pull/101#pullrequestreview-0086",
+              "isMinimized": false,
+              "commit": {
+                "oid": "c0ffee6b00000000000000000000000000000007"
+              }
+            },
+            {
+              "id": "PRR_kwDOsynth0088",
+              "author": {
+                "__typename": "User",
+                "login": "dev-5"
+              },
+              "state": "COMMENTED",
+              "body": "Synthetic comment 19.\n\nSecond paragraph with `code`.",
+              "createdAt": "2030-01-01T10:23:00Z",
+              "submittedAt": "2030-01-01T10:23:00Z",
+              "updatedAt": "2030-01-01T10:23:00Z",
+              "url": "https://github.com/acme/widgets/pull/101#pullrequestreview-0088",
+              "isMinimized": false,
+              "commit": {
+                "oid": "c0ffee6c00000000000000000000000000000008"
+              }
+            },
+            {
+              "id": "PRR_kwDOsynth0094",
+              "author": {
+                "__typename": "User",
+                "login": "dev-5"
+              },
+              "state": "COMMENTED",
+              "body": "Synthetic comment 19.\n\nSecond paragraph with `code`.",
+              "createdAt": "2030-01-01T10:30:00Z",
+              "submittedAt": "2030-01-01T10:30:00Z",
+              "updatedAt": "2030-01-01T10:30:00Z",
+              "url": "https://github.com/acme/widgets/pull/101#pullrequestreview-0094",
+              "isMinimized": false,
+              "commit": {
+                "oid": "c0ffee6c00000000000000000000000000000008"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
