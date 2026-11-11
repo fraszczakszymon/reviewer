@@ -45,6 +45,7 @@ pub mod error;
 pub mod follow;
 pub mod github;
 pub mod layer_settings;
+pub mod llm;
 pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
@@ -83,6 +84,7 @@ pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
 pub use layer_settings::{LayerEntry, LayerFile, LayerRulesView};
+pub use llm::{LlmSettings, PrLlmCost, SharedLlm, UsageGroup, UsageReport, UsageRun, UsageTotals};
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
     PullRequestOutbox, SentNow, ThreadAction,
@@ -123,6 +125,7 @@ pub struct CoreConfig {
     tools: ToolEnv,
     github: Option<SharedGitHub>,
     avatar_fetcher: Option<Arc<dyn AvatarFetcher>>,
+    llm: Option<SharedLlm>,
 }
 
 /// The GitHub client the core uses: the `gh` CLI client in the app, `FakeGitHub` in tests.
@@ -138,6 +141,7 @@ impl std::fmt::Debug for CoreConfig {
                 "avatar_fetcher",
                 &self.avatar_fetcher.as_ref().map(|_| "custom"),
             )
+            .field("llm", &self.llm.as_ref().map(|_| "custom"))
             .finish()
     }
 }
@@ -150,7 +154,16 @@ impl CoreConfig {
             tools: ToolEnv::inherited(),
             github: None,
             avatar_fetcher: None,
+            llm: None,
         }
+    }
+
+    /// The LLM provider. `None` (the default) means no Anthropic key is set. The app builds an
+    /// `AnthropicProvider` from the Keychain key and swaps it with [`Core::set_llm_provider`]
+    /// when the key changes; tests pass a `FakeProvider`.
+    pub fn llm(mut self, llm: SharedLlm) -> Self {
+        self.llm = Some(llm);
+        self
     }
 
     /// What downloads avatar images. Defaults to [`HttpAvatarFetcher`]; tests pass a stub.
@@ -192,6 +205,8 @@ pub struct Core {
     structures: structure::StructureCache,
     /// Keeps publishes and "Send now" from overlapping (see [`publisher`], [`outbox`]).
     publish_lock: Mutex<()>,
+    /// The LLM provider, if a key is set (see [`llm`]).
+    llm: std::sync::RwLock<Option<SharedLlm>>,
 }
 
 impl Core {
@@ -219,6 +234,7 @@ impl Core {
             avatars: avatars::AvatarCache::new(&config.data_dir, avatar_fetcher),
             structures: structure::StructureCache::default(),
             publish_lock: Mutex::new(()),
+            llm: std::sync::RwLock::new(config.llm),
         })
     }
 
