@@ -8,17 +8,25 @@
  * hunk). Changes are optimistic: the set changes at once, the core calls run one after another in
  * the order they were made, and once the last one settles the set is replaced by what the core
  * reports, or reloaded from it after a failure.
+ *
+ * Alongside the applied set it keeps where each applied block came from (another PR or revision:
+ * the "applied in #4 · a1b2c3d" badge) and the blocks that reopened after a revision move (shown
+ * with a diff of the diffs until applied again). Applying a block clears its reopened state at
+ * once; the core's answer settles both.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   core,
   errorMessage,
+  type AppliedSource,
   type AppliedState,
   type BlockId,
   type DiffFile,
+  type ReopenedBlock,
   type RepositoryId,
   type ReviewState,
 } from "../../lib/core";
+import type { LineCounts } from "./linesLeft";
 
 /** The followed PR whose applied state the viewer shows and changes. */
 export interface ReviewTarget {
@@ -39,6 +47,21 @@ export function blockKey(id: BlockId): string {
 
 function keysOf(state: ReviewState): Set<string> {
   return new Set(state.applied.map((block) => blockKey(block.id)));
+}
+
+function sourcesOf(state: ReviewState): Map<string, AppliedSource> {
+  return new Map(state.applied.map((block) => [blockKey(block.id), block.source]));
+}
+
+function reopenedOf(state: ReviewState): Map<string, ReopenedBlock> {
+  return new Map(state.reopened.map((block) => [blockKey(block.id), block]));
+}
+
+/** Per file, per block: a value for blocks that have one, null for the others. */
+export type PerBlock<T> = (T | null)[][];
+
+function perBlock<T>(files: DiffFile[], values: ReadonlyMap<string, T>): PerBlock<T> {
+  return files.map((file) => file.blocks.map((block) => values.get(blockKey(block.id)) ?? null));
 }
 
 export function appliedFlags(files: DiffFile[], applied: ReadonlySet<string>): AppliedFlags {
@@ -86,6 +109,10 @@ export function fileProgress(file: DiffFile, flags: boolean[]): Progress {
 export interface ReviewProgressSummary {
   hunks: Progress;
   files: Progress;
+  /** Lines of the blocks not applied yet ("+A −B left"), and whether every block is applied. */
+  left?: LineCounts & { done: boolean };
+  /** Blocks that reopened after a revision move and aren't applied again yet. */
+  reopened?: number;
 }
 
 export function reviewProgress(files: DiffFile[], flags: AppliedFlags): ReviewProgressSummary {
@@ -103,6 +130,13 @@ export function reviewProgress(files: DiffFile[], flags: AppliedFlags): ReviewPr
 export interface Review {
   /** Per file, per block, as the view lists them. */
   flags: AppliedFlags;
+  /**
+   * Per file, per block: where an applied block's state came from when that is another PR or
+   * another revision (the source badge); null for blocks applied right here, or not applied.
+   */
+  inherited: PerBlock<AppliedSource>;
+  /** Per file, per block: the block reopened after a revision move, until applied again. */
+  reopened: PerBlock<ReopenedBlock>;
   /** Applies (or un-applies) blocks of a file: indexes into the file's blocks. */
   setApplied: (file: number, blocks: readonly number[], applied: boolean) => void;
   /** The last failure, until dismissed. */
@@ -112,16 +146,24 @@ export interface Review {
 
 /**
  * Applied state of a followed PR, for the files of `files` (the view's, in order), starting from
- * `initial` (loaded with the diff). Null without a target: the diff isn't a review.
+ * `initial` (loaded with the diff). `head` is the head commit of the revision shown: blocks
+ * applied at another one are inherited. Null without a target: the diff isn't a review.
  */
 export function useReview(
   repositoryId: RepositoryId,
   target: ReviewTarget | null,
   files: DiffFile[],
   initial: ReviewState | null,
+  head: string,
 ): Review | null {
   const [applied, setAppliedKeys] = useState<ReadonlySet<string>>(() =>
     initial ? keysOf(initial) : new Set(),
+  );
+  const [sources, setSources] = useState<ReadonlyMap<string, AppliedSource>>(() =>
+    initial ? sourcesOf(initial) : new Map(),
+  );
+  const [reopened, setReopened] = useState<ReadonlyMap<string, ReopenedBlock>>(() =>
+    initial ? reopenedOf(initial) : new Map(),
   );
   const [error, setError] = useState<string | null>(null);
 
@@ -155,6 +197,16 @@ export function useReview(
         }
         return next;
       });
+      if (value) {
+        // Applied here: no longer inherited, no longer reopened.
+        const without = <T>(current: ReadonlyMap<string, T>) => {
+          const next = new Map(current);
+          for (const id of ids) next.delete(blockKey(id));
+          return next;
+        };
+        setSources(without);
+        setReopened(without);
+      }
 
       pending.current++;
       queue.current = queue.current
@@ -182,17 +234,49 @@ export function useReview(
             state = await core.reviewState(repositoryId, number).catch(() => null);
           }
           settled.current = null;
-          if (state && mounted.current && pending.current === 0) setAppliedKeys(keysOf(state));
+          if (state && mounted.current && pending.current === 0) {
+            setAppliedKeys(keysOf(state));
+            setSources(sourcesOf(state));
+            setReopened(reopenedOf(state));
+          }
         });
     },
     [],
   );
 
   const flags = useMemo(() => appliedFlags(files, applied), [files, applied]);
+  const number = target?.number ?? null;
+  const inherited = useMemo(
+    () =>
+      perBlock(
+        files,
+        new Map(
+          [...sources].filter(
+            ([key, source]) =>
+              applied.has(key) && (source.number !== number || source.headOid !== head),
+          ),
+        ),
+      ),
+    [files, sources, applied, number, head],
+  );
+  const reopenedBlocks = useMemo(
+    () => perBlock(files, new Map([...reopened].filter(([key]) => !applied.has(key)))),
+    [files, reopened, applied],
+  );
   const dismissError = useCallback(() => setError(null), []);
   const enabled = target !== null;
   return useMemo(
-    () => (enabled ? { flags, setApplied, error, dismissError } : null),
-    [enabled, flags, setApplied, error, dismissError],
+    () =>
+      enabled
+        ? {
+            flags,
+            inherited,
+            reopened: reopenedBlocks,
+            setApplied,
+            error,
+            dismissError,
+          }
+        : null,
+    [enabled, flags, inherited, reopenedBlocks, setApplied, error, dismissError],
   );
 }

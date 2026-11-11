@@ -4,17 +4,21 @@
  * Only the rows in view (plus overscan) are in the DOM. Rows have known heights except code
  * lines, which wrap and are measured; estimates are exact for unwrapped lines, so jumps stay
  * accurate on long diffs. The header of the file at the top is kept in the DOM and pinned with
- * `position: sticky`, and the next file's header pushes it out. When rows are inserted or removed
+ * `position: sticky`, and the next file's header pushes it out. The header of the display hunk the
+ * top row belongs to is pinned right below it the same way (so its eye stays in reach through a
+ * long hunk), and whatever follows the hunk pushes it out. When rows are inserted or removed
  * above the viewport (a full-file toggle, a collapsed file, context arriving, a hunk applied or
  * peeked at), the row at the top stays where it was.
  */
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
+import clsx from "clsx";
 import {
   forwardRef,
   useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
 import type { Row, StreamModel } from "./model";
@@ -50,6 +54,45 @@ function isRemovedLine(row: Row | undefined): boolean {
   return row?.type === "line" && row.line.kind === "removed";
 }
 
+/** Rows that end a display hunk: nothing after them belongs to the hunk above. */
+const OUTSIDE_HUNKS = new Set<Row["type"]>([
+  "file",
+  "end",
+  "expander",
+  "loading",
+  "notice",
+  "error",
+]);
+
+/**
+ * Per row, the index of the display hunk header it sits under (-1 outside hunks), and per hunk
+ * header, the index of the first row after its hunk. Rows of other kinds inside a hunk (a reopened
+ * block's rows, comments…) stay in it unless they say they belong to no hunk.
+ */
+function hunkSpans(rows: Row[]): { headerOf: Int32Array; endOf: Map<number, number> } {
+  const headerOf = new Int32Array(rows.length).fill(-1);
+  const endOf = new Map<number, number>();
+  let current = -1;
+  rows.forEach((row, index) => {
+    if (row.type === "hunk") {
+      if (current >= 0) endOf.set(current, index);
+      current = index;
+    } else if (
+      current >= 0 &&
+      (OUTSIDE_HUNKS.has(row.type) || ("hunk" in row && row.hunk === null))
+    ) {
+      endOf.set(current, index);
+      current = -1;
+    }
+    headerOf[index] = current;
+  });
+  if (current >= 0) endOf.set(current, rows.length);
+  return { headerOf, endOf };
+}
+
+/** Rows looked at below the first one in view when picking the hunk header to pin. */
+const PIN_LOOKAHEAD = 6;
+
 /** The last file header at or before `index`. */
 function fileRowAt(fileRows: number[], index: number): number {
   let low = 0;
@@ -78,6 +121,7 @@ export const DiffStream = forwardRef<
   const { rows, fileRows } = model;
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickyRef = useRef(-1);
+  const hunks = useMemo(() => hunkSpans(rows), [rows]);
 
   const rangeExtractor = useCallback(
     (range: Range) => {
@@ -86,9 +130,15 @@ export const DiffStream = forwardRef<
       stickyRef.current = sticky;
       const indexes = defaultRangeExtractor(range);
       if (sticky >= 0 && !indexes.includes(sticky)) indexes.unshift(sticky);
-      return indexes;
+      // The hunk headers that may get pinned (which one is decided once rows are measured).
+      const last = Math.min(range.endIndex, range.startIndex + PIN_LOOKAHEAD);
+      for (let index = range.startIndex; index <= last; index++) {
+        const header = hunks.headerOf[index] ?? -1;
+        if (header >= 0 && !indexes.includes(header)) indexes.push(header);
+      }
+      return indexes.sort((a, b) => a - b);
     },
-    [fileRows],
+    [fileRows, hunks],
   );
 
   const virtualizer = useVirtualizer({
@@ -195,27 +245,58 @@ export const DiffStream = forwardRef<
   const push =
     nextStart !== undefined ? Math.min(0, nextStart - (scrollOffset + ROW_HEIGHT.file)) : 0;
 
+  // The hunk the top row belongs to keeps its header pinned below the file header once that
+  // header scrolled under it; whatever follows the hunk pushes it up.
+  const pinLine = scrollOffset + ROW_HEIGHT.file;
+  const topHeader = top && stickyFile !== undefined ? (hunks.headerOf[top.index] ?? -1) : -1;
+  const topHeaderStart =
+    topHeader >= 0 ? virtualizer.measurementsCache[topHeader]?.start : undefined;
+  const stickyHunk =
+    topHeaderStart !== undefined && topHeaderStart < pinLine && rows[topHeader]?.file === stickyFile
+      ? topHeader
+      : -1;
+  const hunkEnd = stickyHunk >= 0 ? hunks.endOf.get(stickyHunk) : undefined;
+  const hunkEndStart =
+    hunkEnd !== undefined ? virtualizer.measurementsCache[hunkEnd]?.start : undefined;
+  const hunkPush =
+    hunkEndStart !== undefined ? Math.min(0, hunkEndStart - (pinLine + ROW_HEIGHT.hunk)) : 0;
+  // Pinned rows come first, in order: each sits in the flow right below the previous one.
+  const ordered = [...items].sort(
+    (a, b) =>
+      Number(b.index === sticky) - Number(a.index === sticky) ||
+      Number(b.index === stickyHunk) - Number(a.index === stickyHunk) ||
+      a.index - b.index,
+  );
+
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden" data-diff-stream>
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-        {items.map((item) => {
+        {ordered.map((item) => {
           const row = rows[item.index];
           if (!row) return null;
           const pinned = item.index === sticky && row.type === "file";
+          const pinnedHunk = item.index === stickyHunk && row.type === "hunk";
           return (
             <div
               key={item.key}
               data-index={item.index}
               ref={virtualizer.measureElement}
-              className="left-0 top-0 w-full"
+              className={clsx("left-0 top-0 w-full", pinnedHunk && "bg-window")}
               style={
                 pinned
                   ? { position: "sticky", top: push, zIndex: 3 }
-                  : {
-                      position: "absolute",
-                      transform: `translateY(${item.start}px)`,
-                      zIndex: row.type === "file" ? 2 : undefined,
-                    }
+                  : pinnedHunk
+                    ? {
+                        position: "sticky",
+                        top: ROW_HEIGHT.file + Math.min(push, hunkPush),
+                        zIndex: 2,
+                        boxShadow: "0 2px 3px rgb(0 0 0 / 0.05)",
+                      }
+                    : {
+                        position: "absolute",
+                        transform: `translateY(${item.start}px)`,
+                        zIndex: row.type === "file" ? 2 : undefined,
+                      }
               }
             >
               <RowView row={row} context={context} pinned={pinned && item.start < scrollOffset} />
