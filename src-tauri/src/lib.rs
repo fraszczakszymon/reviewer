@@ -124,6 +124,13 @@ pub fn run() {
             commands::pr_llm_cost,
             commands::usage_report,
             commands::usage_runs,
+            commands::ordering,
+            commands::estimate_ordering,
+            commands::run_ordering,
+            commands::set_explanation_dismissed,
+            commands::estimate_followup,
+            commands::ask_followup,
+            commands::delete_followup,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

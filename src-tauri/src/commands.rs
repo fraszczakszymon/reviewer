@@ -17,6 +17,9 @@ use reviewer_core::{
 };
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use reviewer_core::{DraftTriage, TriageAction};
+use reviewer_core::{
+    FollowUp, FollowUpCostEstimate, FollowUpTarget, OrderingCostEstimate, PrOrdering,
+};
 use reviewer_core::{LayerEntry, LayerFile, LayerRulesView, NoiseFile, NoiseSettings};
 use reviewer_core::{LlmSettings, PrLlmCost, UsageReport, UsageRun, llm::PricingView};
 use reviewer_core::{
@@ -1134,6 +1137,101 @@ pub async fn test_github_connection(
 ) -> Result<ConnectionTest, ErrorMessage> {
     with_core(app, move |core| {
         core.test_github_connection(repository_id, number)
+    })
+    .await
+}
+
+// ─── Ordering runs and follow-up questions (tickets 26–29) ──────────────────────
+// Only `run_ordering` and `ask_followup` spend money, and only when the reviewer clicks.
+
+/// The stored ordering for the pinned revision (or the latest one, marked stale). No LLM call.
+#[tauri::command]
+pub async fn ordering(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Option<PrOrdering>, ErrorMessage> {
+    with_core(app, move |core| core.ordering(repository_id, number)).await
+}
+
+/// Token count and estimated cost of an ordering run (token-counting endpoint, free).
+#[tauri::command]
+pub async fn estimate_ordering(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<OrderingCostEstimate, ErrorMessage> {
+    with_core(app, move |core| {
+        core.estimate_ordering(repository_id, number)
+    })
+    .await
+}
+
+/// One ordering run of the pinned revision: the reviewer confirmed the estimate.
+#[tauri::command]
+pub async fn run_ordering(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<PrOrdering, ErrorMessage> {
+    with_core(app, move |core| core.run_ordering(repository_id, number)).await
+}
+
+#[tauri::command]
+pub async fn set_explanation_dismissed(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    ordering_id: i64,
+    node_id: String,
+    dismissed: bool,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_explanation_dismissed(repository_id, number, ordering_id, &node_id, dismissed)
+    })
+    .await
+}
+
+/// What a follow-up would cost (higher when the cached conversation has expired).
+#[tauri::command]
+pub async fn estimate_followup(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    target: FollowUpTarget,
+    question: String,
+) -> Result<FollowUpCostEstimate, ErrorMessage> {
+    with_core(app, move |core| {
+        core.estimate_followup(repository_id, number, &target, &question)
+    })
+    .await
+}
+
+/// A follow-up question, continuing the ordering run's cached conversation.
+#[tauri::command]
+pub async fn ask_followup(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    target: FollowUpTarget,
+    question: String,
+) -> Result<FollowUp, ErrorMessage> {
+    with_core(app, move |core| {
+        core.ask_followup(repository_id, number, &target, &question)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_followup(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    ordering_id: i64,
+    followup_id: i64,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.delete_followup(repository_id, number, ordering_id, followup_id)
     })
     .await
 }

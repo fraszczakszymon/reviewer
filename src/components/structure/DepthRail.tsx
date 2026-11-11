@@ -9,9 +9,11 @@
  *   gutter, and its band is tinted. The rail scrolls on its own and keeps that node in view
  *   (unless the pointer is over the rail).
  * - **Hover** (or focus) a chip: a popover with the node's symbol, file, kind, its depends-on and
- *   used-by links (through unchanged code: "via X") and room for the ordering run's explanation
- *   (ticket 27); lines are drawn from the chip to its related chips, which light up while the
- *   rest dim.
+ *   used-by links (through unchanged code: "via X") and an excerpt of the ordering run's
+ *   explanation (ticket 27); lines are drawn from the chip to its related chips, which light up
+ *   while the rest dim.
+ * - **Ordering run**: look-closely flags (a red ⚠) on chips, and in LLM order each band's
+ *   narrative and transition note, clamped and expanded by a click.
  * - **Click** a chip or a popover link: the stream scrolls to that node.
  *
  * Chips are plain flowed buttons: a rail of a few hundred stays cheap to render, and only the
@@ -31,8 +33,9 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import type { AppliedState, NodeLink, StructureLayer } from "../../lib/core";
+import type { AppliedState, NodeLink, OrderingLayer, StructureLayer } from "../../lib/core";
 import type { Progress } from "../diff/review";
+import { Expandable, LookClosely } from "../ordering/notes";
 import type { StreamLayout, StreamNode } from "./model";
 import {
   CycleBadge,
@@ -76,6 +79,13 @@ export function layerTitle(layer: StructureLayer): string | undefined {
     : undefined;
 }
 
+/** What the ordering run says about a node, for its chip and popover (tickets 27–28). */
+export interface RailNote {
+  /** "Look closely", with its reason. */
+  flag: string | null;
+  explanation: string | null;
+}
+
 export const DepthRail = memo(function DepthRail({
   layout,
   layers,
@@ -84,6 +94,8 @@ export const DepthRail = memo(function DepthRail({
   activeNode,
   onSelectNode,
   onSelectLayer,
+  notes,
+  layerNotes,
 }: {
   layout: StreamLayout;
   layers: StructureLayer[];
@@ -95,6 +107,10 @@ export const DepthRail = memo(function DepthRail({
   activeNode: number;
   onSelectNode: (node: number) => void;
   onSelectLayer: (layer: number) => void;
+  /** Per stream node: the ordering run's flag and explanation; null without an ordering. */
+  notes?: (RailNote | null)[] | null;
+  /** Per layer: the ordering layer it shows (LLM order), for its narrative and transition. */
+  layerNotes?: (OrderingLayer | null)[] | null;
 }) {
   const bands = useMemo(() => {
     const result: Band[] = [];
@@ -363,6 +379,13 @@ export const DepthRail = memo(function DepthRail({
                     }}
                   />
                 </span>
+                {layerNotes?.[band.layer]?.narrative && (
+                  <Expandable
+                    text={layerNotes[band.layer]!.narrative}
+                    lines={2}
+                    className="ml-8 mr-2 mt-1 text-xs text-muted"
+                  />
+                )}
                 {band.modules.map((group) => (
                   <div key={group.module} className="ml-8 mr-1 mt-1.5">
                     <div className="mb-1 truncate font-mono text-2xs text-subtle">
@@ -392,12 +415,21 @@ export const DepthRail = memo(function DepthRail({
                             onEnter={enter}
                             onLeave={leave}
                             onSelect={select}
+                            flag={notes?.[index]?.flag ?? null}
                           />
                         );
                       })}
                     </div>
                   </div>
                 ))}
+                {layerNotes?.[band.layer]?.transition && (
+                  <div className="ml-8 mr-2 mt-1.5 flex gap-1 text-xs italic text-subtle">
+                    <span aria-hidden="true" className="not-italic text-accent">
+                      ↳
+                    </span>
+                    <Expandable text={layerNotes[band.layer]!.transition!} lines={1} />
+                  </div>
+                )}
               </section>
             );
           })}
@@ -416,6 +448,7 @@ export const DepthRail = memo(function DepthRail({
           onEnter={clearTimers}
           onLeave={leave}
           onSelect={select}
+          note={notes ? (notes[hovered] ?? { flag: null, explanation: null }) : null}
         />
       )}
     </>
@@ -438,6 +471,7 @@ const Chip = memo(function Chip({
   onEnter,
   onLeave,
   onSelect,
+  flag,
 }: {
   index: number;
   entry: StreamNode;
@@ -447,6 +481,8 @@ const Chip = memo(function Chip({
   onEnter: (node: number, now?: boolean) => void;
   onLeave: () => void;
   onSelect: (node: number) => void;
+  /** The ordering run's "look closely" reason. */
+  flag: string | null;
 }) {
   const { node } = entry;
   const applied = state === "applied";
@@ -454,7 +490,7 @@ const Chip = memo(function Chip({
     <button
       type="button"
       data-rail-node={index}
-      aria-label={`${nodeName(node)}, ${kindLabel(node.kind)}${applied ? ", applied" : ""}${node.wrong_direction ? ", depends the wrong way" : ""}`}
+      aria-label={`${nodeName(node)}, ${kindLabel(node.kind)}${applied ? ", applied" : ""}${node.wrong_direction ? ", depends the wrong way" : ""}${flag ? `, look closely: ${flag}` : ""}`}
       aria-current={active ? "location" : undefined}
       className={clsx(
         "relative inline-flex h-5 max-w-full items-center gap-1 rounded px-1 font-mono text-xs",
@@ -483,6 +519,11 @@ const Chip = memo(function Chip({
           ⚠
         </span>
       )}
+      {flag && (
+        <span aria-hidden="true" className="shrink-0 font-sans font-semibold text-danger">
+          ⚠
+        </span>
+      )}
       {applied && <CheckIcon size={12} className="shrink-0 text-success" />}
     </button>
   );
@@ -499,6 +540,7 @@ function ChipPopover({
   onEnter,
   onLeave,
   onSelect,
+  note,
 }: {
   index: number;
   layout: StreamLayout;
@@ -509,6 +551,8 @@ function ChipPopover({
   onEnter: () => void;
   onLeave: () => void;
   onSelect: (node: number) => void;
+  /** What the ordering run says about it; null without an ordering. */
+  note: RailNote | null;
 }) {
   const entry = layout.nodes[index];
   const { node } = entry;
@@ -568,8 +612,9 @@ function ChipPopover({
             {moduleName ? ` · ${moduleName}` : ""}
           </div>
         )}
-        {(node.wrong_direction || mates.length > 0) && (
+        {(node.wrong_direction || mates.length > 0 || note?.flag) && (
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            {note?.flag && <LookClosely reason={note.flag} className="whitespace-normal" />}
             {node.wrong_direction && <WrongDirectionFlag layers={wrongLayers} />}
             {mates.length > 0 && (
               <CycleBadge names={mates.map((mate) => nodeName(layout.nodes[mate].node))} />
@@ -578,10 +623,21 @@ function ChipPopover({
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-        {/* Filled by the ordering run's explanation (ticket 27). */}
-        <p className="text-xs italic text-subtle">
-          No explanation yet: an ordering run explains changes that aren't obvious.
-        </p>
+        {/* The ordering run's explanation (ticket 27), as an excerpt. */}
+        {note?.explanation ? (
+          <p className="flex gap-1.5 text-xs">
+            <span aria-hidden="true" className="shrink-0 text-accent">
+              ✦
+            </span>
+            <span className="selectable line-clamp-4">{note.explanation}</span>
+          </p>
+        ) : (
+          <p className="text-xs italic text-subtle">
+            {note
+              ? "No explanation: the ordering run found this change self-explanatory."
+              : "No explanation yet: an ordering run explains changes that aren't obvious."}
+          </p>
+        )}
         <LinkList
           title="Depends on"
           tone="bg-accent/70"

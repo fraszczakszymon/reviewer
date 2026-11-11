@@ -859,7 +859,7 @@ fn a_follow_up_continues_the_cached_conversation_and_records_usage() {
 
     let after = pr.ordering().unwrap();
     assert_eq!(after.id, ordering.id);
-    assert_eq!(after.followups, [answer.clone()]);
+    assert_eq!(after.followups, std::slice::from_ref(&answer));
 
     // A layer and the whole PR can be asked about too; answers can be removed.
     pr.core

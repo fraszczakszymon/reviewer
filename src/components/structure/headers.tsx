@@ -4,9 +4,11 @@
  */
 import { CheckIcon } from "@primer/octicons-react";
 import clsx from "clsx";
-import { memo } from "react";
-import type { AppliedState, StructureLayer } from "../../lib/core";
+import { memo, useEffect, useState } from "react";
+import type { AppliedState, OrderingLayer, StructureLayer } from "../../lib/core";
 import type { Progress } from "../diff/review";
+import { LookClosely } from "../ordering/notes";
+import { focusRing } from "../ui";
 import { layerTitle } from "./DepthRail";
 import { LAYER_ROW_HEIGHT, MODULE_ROW_HEIGHT, NODE_ROW_HEIGHT, type StreamNode } from "./model";
 import { CycleBadge, KindIcon, WrongDirectionFlag, kindLabel, nodeName } from "./nodes";
@@ -20,6 +22,9 @@ export interface Crumb {
 /**
  * "Layer 2/4 · application", its files and hunks applied. Pinned while its files scroll by, it
  * reads as the breadcrumb of the node in view: `Layer 2/4 · application · payroll › compute`.
+ *
+ * In LLM order (tickets 26–28) the layer is one the ordering run formed: a ✦ button opens its
+ * narrative and transition note under the bar, so they stay at hand while the layer scrolls by.
  */
 export function LayerHeader({
   layer,
@@ -28,6 +33,8 @@ export function LayerHeader({
   hunks,
   pinned,
   crumb,
+  notes,
+  ask,
 }: {
   layer: StructureLayer | undefined;
   total: number;
@@ -35,14 +42,30 @@ export function LayerHeader({
   hunks: Progress | undefined;
   pinned: boolean;
   crumb: Crumb | null;
+  /** The ordering layer it shows, in LLM order. */
+  notes?: OrderingLayer | null;
+  /** Ask about the layer (LLM order); `disabled` says why it can't be used now. */
+  ask?: { disabled: string | null; onClick: () => void } | null;
 }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
   if (!layer) return null;
   const done = !!hunks && hunks.total > 0 && hunks.applied === hunks.total;
+  const hasNotes = !!notes && (!!notes.narrative || !!notes.transition);
+  const aside = notes?.kind === "unplaced" || notes?.kind === "noise";
   return (
-    <div className="bg-window px-4 pt-2" style={{ height: LAYER_ROW_HEIGHT }}>
+    <div className="relative bg-window px-4 pt-2" style={{ height: LAYER_ROW_HEIGHT }}>
       <div
         className={clsx(
-          "flex h-8 items-center gap-2 rounded-md border border-accent/25 bg-accent/[0.08] px-3",
+          "flex h-8 items-center gap-2 rounded-md border px-3",
+          aside ? "border-separator bg-fg/[0.04]" : "border-accent/25 bg-accent/[0.08]",
           pinned && "shadow-[0_2px_4px_rgb(0_0_0/0.06)]",
         )}
         title={layerTitle(layer)}
@@ -78,8 +101,55 @@ export function LayerHeader({
               {hunks.applied}/{hunks.total} hunks
             </span>
           )}
+          {hasNotes && (
+            <button
+              type="button"
+              aria-expanded={open}
+              title={open ? "Hide the narrative" : "The layer's narrative and where it leads"}
+              className={clsx(
+                "inline-flex h-5 items-center gap-1 rounded px-1.5 font-medium text-accent hover:bg-accent/15",
+                open && "bg-accent/15",
+                focusRing,
+              )}
+              onClick={() => setOpen(!open)}
+            >
+              <span aria-hidden="true">✦</span>
+              Narrative
+            </button>
+          )}
+          {ask && (
+            <button
+              type="button"
+              disabled={ask.disabled !== null}
+              title={ask.disabled ?? "Ask about this layer (continues the ordering run's conversation)"}
+              className={clsx(
+                "inline-flex h-5 items-center gap-1 rounded px-1.5 font-medium text-accent hover:bg-accent/15 disabled:text-subtle disabled:hover:bg-transparent",
+                focusRing,
+              )}
+              onClick={() => {
+                setOpen(false);
+                ask.onClick();
+              }}
+            >
+              <span aria-hidden="true">✦</span>
+              Ask
+            </button>
+          )}
         </span>
       </div>
+      {open && notes && (
+        <div className="absolute left-4 right-4 top-[42px] z-20 rounded-md border border-accent/20 bg-raised px-3 py-2 text-sm shadow-[0_8px_24px_rgb(0_0_0/0.14)]">
+          {notes.narrative && <p className="selectable whitespace-pre-line">{notes.narrative}</p>}
+          {notes.transition && (
+            <p className="selectable mt-1.5 text-muted">
+              <span aria-hidden="true" className="mr-1 text-accent">
+                ↳
+              </span>
+              {notes.transition}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -102,9 +172,21 @@ export interface NodeFacts {
   sharedWith: string | null;
 }
 
+/** What an ordering run adds to a node's label (tickets 27, 29). */
+export interface NodeLlm {
+  /** "Look closely", with its reason. */
+  flag: string | null;
+  /** It has an explanation the reviewer dismissed (a ✦ brings it back). */
+  hiddenExplanation: boolean;
+  /** Why Ask can't be used now; null when it can; undefined for no Ask at all. */
+  askDisabled?: string | null;
+}
+
+export type NodeLlmAction = "ask" | "showExplanation";
+
 /**
  * A node's label inside its file's card, before its hunks: kind, symbol, the cycle it's in, the
- * wrong-direction flag, and its lines.
+ * wrong-direction flag, the ordering run's look-closely flag and Ask, and its lines.
  */
 export const NodeLabel = memo(function NodeLabel({
   index,
@@ -114,6 +196,8 @@ export const NodeLabel = memo(function NodeLabel({
   facts,
   onFocus,
   onJump,
+  llm,
+  onLlm,
 }: {
   index: number;
   entry: StreamNode;
@@ -122,6 +206,8 @@ export const NodeLabel = memo(function NodeLabel({
   facts: NodeFacts;
   onFocus: (node: number) => void;
   onJump: (node: number) => void;
+  llm?: NodeLlm | null;
+  onLlm?: (node: number, action: NodeLlmAction) => void;
 }) {
   const { node } = entry;
   const { wrongLayers, cycleNames, sharedWith } = facts;
@@ -131,7 +217,7 @@ export const NodeLabel = memo(function NodeLabel({
       <div className="h-full border-x border-separator">
         <div
           className={clsx(
-            "flex h-full items-center gap-2 border-t border-separator/70 pl-3 pr-2",
+            "group flex h-full items-center gap-2 border-t border-separator/70 pl-3 pr-2",
             focused
               ? "bg-accent/10 shadow-[inset_2px_0_0_rgb(var(--accent))]"
               : "bg-surface",
@@ -151,6 +237,7 @@ export const NodeLabel = memo(function NodeLabel({
           <span className="shrink-0 text-2xs text-subtle">{kindLabel(node.kind)}</span>
           {cycleNames.length > 0 && <CycleBadge names={cycleNames} />}
           {node.wrong_direction && <WrongDirectionFlag layers={wrongLayers} />}
+          {llm?.flag && <LookClosely reason={llm.flag} className="max-w-[45%] shrink" />}
           {entry.stacked ? (
             <span
               className="min-w-0 truncate text-xs text-subtle"
@@ -176,6 +263,42 @@ export const NodeLabel = memo(function NodeLabel({
             )
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+            {llm?.hiddenExplanation && (
+              <button
+                type="button"
+                title="Show the explanation you dismissed"
+                aria-label="Show the explanation"
+                className={clsx("rounded px-1 text-xs text-accent hover:bg-accent/10", focusRing)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onLlm?.(index, "showExplanation");
+                }}
+              >
+                ✦
+              </button>
+            )}
+            {llm && llm.askDisabled !== undefined && (
+              <button
+                type="button"
+                disabled={llm.askDisabled !== null}
+                title={
+                  llm.askDisabled ??
+                  "Ask about this change (continues the ordering run's conversation)"
+                }
+                className={clsx(
+                  "inline-flex h-5 items-center gap-1 rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10 disabled:text-subtle",
+                  "opacity-0 focus-visible:opacity-100 group-hover:opacity-100",
+                  focusRing,
+                )}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onLlm?.(index, "ask");
+                }}
+              >
+                <span aria-hidden="true">✦</span>
+                Ask
+              </button>
+            )}
             {span && (
               <span
                 className="font-mono text-2xs tabular-nums text-subtle"

@@ -15,6 +15,15 @@
  * to the next unapplied one, `⌥` (held) peeks.
  *
  * The depth rail (`DepthRail.tsx`) takes the file tree's place on the left.
+ *
+ * **Ordering runs** (tickets 26–29, `../ordering/`): nothing runs on its own. Generate in the
+ * toolbar shows the estimate, then runs on Run. With an ordering, the summary card opens the
+ * stream; "LLM order" (a global preference) reads the model's layers and node order, with
+ * narratives under the layer headers (and behind their ✦ Narrative button) and transition notes
+ * after each layer; "Graph order" is the engine's. In both, explanations sit under their node's
+ * label (dismissible), look-closely flags show on labels and chips, and Ask (labels, layer
+ * headers, the summary) opens a question box whose answers stay where they were asked. An
+ * ordering made for another revision shows with a stale banner and Regenerate.
  */
 import clsx from "clsx";
 import {
@@ -34,12 +43,37 @@ import {
   type DiffFile,
   type DiffLine,
   type DiffView,
+  type FollowUp,
+  type FollowUpTarget,
   type FollowedPr,
+  type OrderingNode,
   type PrStructure,
   type ReadingDirection,
   type RepositoryId,
   type ReviewState,
 } from "../../lib/core";
+import { CostBadge } from "../llm/CostBadge";
+import { arrangeByOrdering, orderingShape } from "../ordering/arrange";
+import { revisionLabel } from "../ordering/format";
+import { GenerateButton, useGenerate } from "../ordering/Generate";
+import { AskButton, Spinner, callBadgeData, clearQuestionDraft } from "../ordering/notes";
+import {
+  bumpLlmCost,
+  dismissRunError,
+  useLlmKeySet,
+  useOrdering,
+  useOrderingRun,
+} from "../ordering/store";
+import {
+  LayerIntro,
+  NodeNotes,
+  SummaryCard,
+  TransitionNote,
+  layerHasIntro,
+  nodeHasNotes,
+  type OrderingOverlay,
+} from "../ordering/StreamNotes";
+import { useOffline } from "../publish/online";
 import { useNoiseVersion } from "../../lib/noiseVersion";
 import { HIDE_WHITESPACE, ReviewMeter, isEditable, usePeek } from "../diff/DiffViewer";
 import { useAppliedCollapse } from "../diff/appliedCollapse";
@@ -67,13 +101,33 @@ import {
 } from "../diff/review";
 import { Counts, type ExpandDirection, type RowContext, type RowReview } from "../diff/rows";
 import { Button, IconButton, Kbd } from "../ui";
-import { DepthRail } from "./DepthRail";
-import { LayerHeader, ModuleHeader, NodeLabel, type NodeFacts } from "./headers";
-import { buildStream, layoutStream } from "./model";
+import { DepthRail, type RailNote } from "./DepthRail";
+import {
+  LayerHeader,
+  ModuleHeader,
+  NodeLabel,
+  type NodeFacts,
+  type NodeLlm,
+  type NodeLlmAction,
+} from "./headers";
+import { buildStream, layoutStream, type OverlayRow, type StreamOverlayRows } from "./model";
 import { cycleMates, nodeName, wrongDirectionLayers } from "./nodes";
-import { useReadingDirection } from "./preferences";
+import { useOrderingMode, useReadingDirection, type OrderingMode } from "./preferences";
 import { Segmented } from "./Segmented";
 import { StructureStream, type StructureStreamHandle } from "./StructureStream";
+
+const ORDERING_MODES = [
+  {
+    value: "llm",
+    label: "LLM order",
+    title: "The ordering run's layers and reading order, with its narratives",
+  },
+  {
+    value: "graph",
+    label: "Graph order",
+    title: "The structure engine's layers and dependency order",
+  },
+] as const satisfies readonly { value: OrderingMode; label: string; title: string }[];
 
 const DIRECTIONS = [
   {
@@ -168,18 +222,176 @@ export function TopToBottomView({
     onViewChangeRef.current?.(view);
   }, [view]);
 
+  // ── The ordering run (tickets 26–29): nothing here runs on its own ─────────────────────────
+  const offline = useOffline();
+  const keySet = useLlmKeySet(active);
+  const { load: orderingLoad, update: updateOrdering, reload: reloadOrdering } = useOrdering(
+    repositoryId,
+    number,
+    commitsKey,
+    noiseVersion,
+  );
+  const ordering = orderingLoad.state === "ready" ? orderingLoad.ordering : null;
+  const [orderingMode, setOrderingMode] = useOrderingMode();
+  const llmOrder = !!ordering && orderingMode === "llm";
+  const runState = useOrderingRun(repositoryId, number);
+  const generate = useGenerate({
+    repositoryId,
+    number,
+    ready: load.state === "ready" && load.view.files.length > 0,
+    keySet,
+    offline,
+  });
+
+  // LLM order: the structure rearranged into the ordering's layers (only when those change).
+  const shape = orderingShape(llmOrder ? ordering : null);
+  const orderingRef = useRef(ordering);
+  orderingRef.current = ordering;
+  const arranged = useMemo(() => {
+    const current = orderingRef.current;
+    if (load.state !== "ready" || !shape || !current) return null;
+    const result = arrangeByOrdering(load.built.structure, current);
+    return {
+      built: { ...load.built, structure: result.structure } satisfies PrStructure,
+      layers: result.layers,
+    };
+  }, [load, shape]);
+
+  // Questions: one Ask box at a time.
+  const [asking, setAsking] = useState<FollowUpTarget | null>(null);
+  const [askPending, setAskPending] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+  useEffect(() => {
+    setAsking(null);
+    setAskError(null);
+  }, [ordering?.id]);
+
+  const askDisabled = !ordering
+    ? "Generate an ordering first."
+    : ordering.stale
+      ? `This ordering was generated for revision ${revisionLabel(ordering, pinned.headOid)}. Regenerate it to ask about this revision.`
+      : keySet === false
+        ? "Add an Anthropic API key in Settings › LLM to ask questions."
+        : offline
+          ? "Offline: questions need the Anthropic API."
+          : null;
+
+  const overlay = useMemo((): OrderingOverlay | null => {
+    if (!ordering) return null;
+    const nodes = new Map<string, OrderingNode>();
+    for (const layer of ordering.layers) for (const node of layer.nodes) nodes.set(node.nodeId, node);
+    const nodeAnswers = new Map<string, FollowUp[]>();
+    const layerAnswers = new Map<string, FollowUp[]>();
+    for (const followup of ordering.followups) {
+      const { target } = followup;
+      if (target.kind === "node") {
+        nodeAnswers.set(target.id, [...(nodeAnswers.get(target.id) ?? []), followup]);
+      } else if (target.kind === "layer" && llmOrder) {
+        layerAnswers.set(target.title, [...(layerAnswers.get(target.title) ?? []), followup]);
+      }
+    }
+    return {
+      repositoryId,
+      number,
+      ordering,
+      layers: llmOrder ? (arranged?.layers ?? null) : null,
+      nodes,
+      nodeAnswers,
+      layerAnswers,
+      asking,
+      askPending,
+      askError,
+      askDisabled,
+      onAsk: (target) => {
+        setAsking(target);
+        setAskError(null);
+      },
+      onCancelAsk: () => {
+        setAsking(null);
+        setAskError(null);
+      },
+      onSend: (target, question) => {
+        setAskPending(true);
+        setAskError(null);
+        core.askFollowup(repositoryId, number, target, question).then(
+          (followup) => {
+            updateOrdering((current) => ({
+              ...current,
+              followups: [...current.followups, followup],
+            }));
+            clearQuestionDraft(repositoryId, number, target);
+            setAsking(null);
+            setAskPending(false);
+            bumpLlmCost();
+          },
+          (error) => {
+            setAskError(errorMessage(error));
+            setAskPending(false);
+            // A failure the API billed is in the ledger too.
+            bumpLlmCost();
+          },
+        );
+      },
+      onDismiss: (nodeId, dismissed) => {
+        updateOrdering((current) => ({
+          ...current,
+          layers: current.layers.map((layer) => ({
+            ...layer,
+            nodes: layer.nodes.map((node) =>
+              node.nodeId === nodeId ? { ...node, explanationDismissed: dismissed } : node,
+            ),
+          })),
+        }));
+        core
+          .setExplanationDismissed(repositoryId, number, ordering.id, nodeId, dismissed)
+          .catch(reloadOrdering);
+      },
+      onDeleteAnswer: (followup) => {
+        updateOrdering((current) => ({
+          ...current,
+          followups: current.followups.filter((other) => other.id !== followup.id),
+        }));
+        core.deleteFollowup(repositoryId, number, ordering.id, followup.id).catch(reloadOrdering);
+      },
+    };
+  }, [
+    ordering,
+    llmOrder,
+    arranged,
+    asking,
+    askPending,
+    askError,
+    askDisabled,
+    repositoryId,
+    number,
+    updateOrdering,
+    reloadOrdering,
+  ]);
+
   return (
     <div className="flex h-full flex-col">
       <div className="no-scrollbar flex h-9 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
         {view && progress && <ReviewMeter progress={progress} />}
         {toggle}
-        <Segmented
-          label="Reading direction"
-          value={direction}
-          options={DIRECTIONS}
-          onChange={setDirection}
-        />
+        {ordering && (
+          <Segmented
+            label="Order"
+            value={orderingMode}
+            options={ORDERING_MODES}
+            onChange={setOrderingMode}
+          />
+        )}
+        {!llmOrder && (
+          <Segmented
+            label="Reading direction"
+            value={direction}
+            options={DIRECTIONS}
+            onChange={setDirection}
+          />
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-3">
+          {ordering && <CostBadge data={callBadgeData(ordering.run)} />}
+          <GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />
           {view && (
             <>
               <span className="text-xs text-muted">
@@ -212,6 +424,47 @@ export function TopToBottomView({
           </IconButton>
         </div>
       </div>
+      {generate.popover}
+      {runState.running && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-accent/[0.06] px-4 py-1.5 text-sm text-muted">
+          <Spinner className="text-accent" />
+          <span className="min-w-0 flex-1">
+            Generating the ordering: one request, which can take a minute or two. Keep reading;
+            it shows here when it arrives.
+          </span>
+        </div>
+      )}
+      {runState.error && !runState.running && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-danger/10 px-4 py-1.5 text-sm text-danger">
+          <span className="selectable min-w-0 flex-1">
+            The ordering run failed: {runState.error}
+          </span>
+          <Button onClick={() => dismissRunError(repositoryId, number)}>Dismiss</Button>
+        </div>
+      )}
+      {ordering?.stale && !runState.running && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-warning/10 px-4 py-1.5 text-sm">
+          <span aria-hidden="true" className="text-accent">
+            ✦
+          </span>
+          <span className="min-w-0 flex-1 text-muted">
+            Generated for{" "}
+            <span className="font-mono text-fg">{revisionLabel(ordering, pinned.headOid)}</span>.
+            {ordering.changedNodes > 0
+              ? ` Unchanged nodes keep their place and notes; ${ordering.changedNodes} changed or new ${ordering.changedNodes === 1 ? "node is" : "nodes are"} in Unplaced.`
+              : " Every node is unchanged, so each keeps its place and notes."}
+          </span>
+          <button
+            type="button"
+            disabled={generate.disabledReason !== null}
+            title={generate.disabledReason ?? "Shows the cost first"}
+            className="shrink-0 rounded px-1.5 text-sm font-medium text-accent hover:bg-accent/10 disabled:text-subtle"
+            onClick={(event) => generate.request(event.currentTarget)}
+          >
+            Regenerate
+          </button>
+        </div>
+      )}
 
       {load.state === "loading" ? (
         <Centered>Laying out the changes by layer…</Centered>
@@ -226,15 +479,18 @@ export function TopToBottomView({
         <Centered>No changes: the branches point at the same content.</Centered>
       ) : (
         <LoadedStructure
-          key={`${commitsKey}:${load.view.options.ignoreWhitespace}:${direction}`}
+          key={`${commitsKey}:${load.view.options.ignoreWhitespace}:${
+            arranged ? `llm${ordering?.id}` : direction
+          }`}
           repositoryId={repositoryId}
           number={number}
           view={load.view}
-          built={load.built}
+          built={arranged?.built ?? load.built}
           initialReview={load.review}
           active={active}
           sidebarOpen={sidebarOpen}
           onProgress={setProgress}
+          overlay={overlay}
         />
       )}
     </div>
@@ -271,6 +527,7 @@ function LoadedStructure({
   active,
   sidebarOpen,
   onProgress,
+  overlay,
 }: {
   repositoryId: RepositoryId;
   number: number;
@@ -280,10 +537,61 @@ function LoadedStructure({
   active: boolean;
   sidebarOpen: boolean;
   onProgress: (progress: ReviewProgressSummary | null) => void;
+  /** The ordering run's notes and questions; null without an ordering. */
+  overlay: OrderingOverlay | null;
 }) {
   const layers = built.structure.layers;
   const layout = useMemo(() => buildStream(view, built), [view, built]);
   const { sections, nodes } = layout;
+
+  // What the ordering run adds to the stream: which rows, and what labels and chips show.
+  const overlayRows = useMemo((): StreamOverlayRows | null => {
+    if (!overlay) return null;
+    const metas = overlay.layers;
+    return {
+      summary: true,
+      layerIntro: (layer) => !!metas?.[layer] && layerHasIntro(overlay, metas[layer]),
+      transition: (layer) => !!metas?.[layer]?.transition,
+      nodeNotes: (node) =>
+        !!nodes[node] && nodeHasNotes(overlay, nodes[node].node.id, nodes[node].labelled),
+    };
+  }, [overlay, nodes]);
+  const nodeLlm = useMemo(
+    (): (NodeLlm | null)[] | null =>
+      overlay
+        ? nodes.map((entry) => {
+            const note = overlay.nodes.get(entry.node.id);
+            return {
+              flag: note?.lookClosely ?? null,
+              hiddenExplanation: !!note?.explanation && note.explanationDismissed,
+              askDisabled: overlay.askDisabled,
+            };
+          })
+        : null,
+    [overlay, nodes],
+  );
+  const railNotes = useMemo(
+    (): (RailNote | null)[] | null =>
+      overlay
+        ? nodes.map((entry) => {
+            const note = overlay.nodes.get(entry.node.id);
+            return { flag: note?.lookClosely ?? null, explanation: note?.explanation ?? null };
+          })
+        : null,
+    [overlay, nodes],
+  );
+  const overlayRef = useRef(overlay);
+  overlayRef.current = overlay;
+  const onNodeLlm = useCallback(
+    (index: number, action: NodeLlmAction) => {
+      const current = overlayRef.current;
+      const id = nodes[index]?.node.id;
+      if (!current || !id) return;
+      if (action === "ask") current.onAsk({ kind: "node", id });
+      else current.onDismiss(id, false);
+    },
+    [nodes],
+  );
   const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
   /** Per section. */
   const [states, setStates] = useState<Record<number, FileState>>({});
@@ -351,8 +659,18 @@ function LoadedStructure({
       fullByDefault,
       sectionFlags ? { flags: sectionFlags, peek: peek && anyApplied } : null,
     );
-    return layoutStream(layout, layers, stream);
-  }, [layout, sections, layers, shownStates, fullByDefault, sectionFlags, peek, anyApplied]);
+    return layoutStream(layout, layers, stream, overlayRows);
+  }, [
+    layout,
+    sections,
+    layers,
+    shownStates,
+    fullByDefault,
+    sectionFlags,
+    peek,
+    anyApplied,
+    overlayRows,
+  ]);
   const languages = useMemo(() => sections.map((section) => languageOf(section.path)), [sections]);
   const fullFile = useMemo(
     () => files.map((file, index) => isFullFile(file, shownStates[index], fullByDefault)),
@@ -664,8 +982,21 @@ function LoadedStructure({
   const fileActions = useCallback(
     (_file: DiffFile, index: number): ReactNode => {
       const section = sections[index];
-      if (!section || section.alsoIn.length === 0) return null;
-      return section.alsoIn.map((ref) => {
+      if (!section) return null;
+      // A whole-file node has no label: Ask sits in its file header.
+      const wholeFile =
+        overlay && section.nodes.length === 1 && section.nodes[0].kind === "file"
+          ? section.nodes[0]
+          : null;
+      const ask = wholeFile && overlay && (
+        <AskButton
+          key="ask"
+          disabledReason={overlay.askDisabled}
+          onClick={() => overlay.onAsk({ kind: "node", id: wholeFile.id })}
+        />
+      );
+      if (section.alsoIn.length === 0) return ask || null;
+      const links = section.alsoIn.map((ref) => {
         const target = sections.findIndex(
           (other) => other.file === section.file && layers[other.layer]?.number === ref.number,
         );
@@ -685,8 +1016,14 @@ function LoadedStructure({
           </button>
         );
       });
+      return (
+        <>
+          {ask}
+          {links}
+        </>
+      );
     },
-    [sections, layers, jumpToFile],
+    [sections, layers, jumpToFile, overlay],
   );
 
   const context: RowContext = useMemo(
@@ -872,6 +1209,7 @@ function LoadedStructure({
               node: nodeName(entry.node),
             }
           : null;
+      const meta = overlay?.layers?.[layer] ?? null;
       return (
         <LayerHeader
           layer={layers[layer]}
@@ -880,10 +1218,52 @@ function LoadedStructure({
           hunks={progress ? layerProgress[layer]?.hunks : undefined}
           pinned={pinned}
           crumb={crumb}
+          notes={meta}
+          ask={
+            overlay && meta?.kind === "placed"
+              ? {
+                  disabled: overlay.askDisabled,
+                  onClick: () => {
+                    overlay.onAsk({ kind: "layer", title: meta.title });
+                    // The box opens under the layer's header.
+                    streamRef.current?.scrollToLayer(layer);
+                  },
+                }
+              : null
+          }
         />
       );
     },
-    [nodes, layers, layerProgress, progress],
+    [nodes, layers, layerProgress, progress, overlay],
+  );
+  const renderOverlay = useCallback(
+    (row: OverlayRow): ReactNode => {
+      if (!overlay) return null;
+      switch (row.type) {
+        case "summary":
+          return <SummaryCard overlay={overlay} />;
+        case "layerIntro": {
+          const meta = overlay.layers?.[row.layer];
+          return meta ? <LayerIntro overlay={overlay} layer={meta} /> : null;
+        }
+        case "transition": {
+          const meta = overlay.layers?.[row.layer];
+          return meta ? <TransitionNote layer={meta} /> : null;
+        }
+        case "nodeNotes": {
+          const entry = nodes[row.node];
+          return entry ? (
+            <NodeNotes
+              overlay={overlay}
+              nodeId={entry.node.id}
+              name={nodeName(entry.node)}
+              labelled={entry.labelled}
+            />
+          ) : null;
+        }
+      }
+    },
+    [overlay, nodes],
   );
   const renderModule = useCallback(
     (layer: number, module: number) => (
@@ -905,10 +1285,12 @@ function LoadedStructure({
           facts={nodeFacts[index]}
           onFocus={focusOnNode}
           onJump={jumpFromLabel}
+          llm={nodeLlm?.[index] ?? null}
+          onLlm={onNodeLlm}
         />
       );
     },
-    [nodes, nodeStates, focusNode, nodeFacts, focusOnNode, jumpFromLabel],
+    [nodes, nodeStates, focusNode, nodeFacts, focusOnNode, jumpFromLabel, nodeLlm, onNodeLlm],
   );
 
   return (
@@ -924,6 +1306,8 @@ function LoadedStructure({
             activeNode={activeNode}
             onSelectNode={selectNode}
             onSelectLayer={jumpToLayer}
+            notes={railNotes}
+            layerNotes={overlay?.layers ?? null}
           />
           <p className="flex flex-wrap items-center gap-1 border-t border-separator px-3 py-2 text-xs text-subtle">
             <Kbd>j</Kbd>
@@ -956,6 +1340,7 @@ function LoadedStructure({
             renderLayer={renderLayer}
             renderModule={renderModule}
             renderNode={renderNode}
+            renderOverlay={renderOverlay}
             onActiveNodeChange={setActiveNode}
           />
         </div>
