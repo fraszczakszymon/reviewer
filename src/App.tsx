@@ -448,6 +448,7 @@ export default function App() {
                   onBack={() => setSelectedPr(null)}
                   onUnfollow={() => void unfollowPr(pr)}
                   onRevisionMoved={reloadFollowedQuietly}
+                  onSeen={reloadFollowedQuietly}
                   stackLinks={{
                     followedNumbers: followedNumbersOf(pr.repositoryId),
                     onOpen: (number) => selectPr({ repositoryId: pr.repositoryId, number }),

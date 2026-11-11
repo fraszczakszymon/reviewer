@@ -16,6 +16,8 @@
  * - Drafts (ticket 12, `../drafts/`): with `comments`, line rows get the comment gutter (select
  *   lines, "+"), file headers a comment button, and `draft` rows show drafts and the comment box.
  * - Open in editor (ticket 13, `openInEditor.tsx`): with `editor`, file headers get its button.
+ * - Review threads (ticket 14, `../threads/`): with `threads`, `thread` rows show published
+ *   threads (and the marker for threads an applied hunk hides), and file headers count them.
  */
 import clsx from "clsx";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -30,6 +32,8 @@ import type {
 } from "../../lib/core";
 import { CommentGutter, DraftRowView, FileCommentButton } from "../drafts/DraftRow";
 import type { RowComments } from "../drafts/useComments";
+import { FileThreadsMark, ThreadRowView } from "../threads/ThreadRow";
+import type { RowThreads } from "../threads/useThreads";
 import { Badge } from "../ui";
 import { AppliedSourceBadge } from "./AppliedSourceBadge";
 import type { Highlighter } from "./highlight";
@@ -52,6 +56,8 @@ export const ROW_HEIGHT = {
   end: 16,
   /** An estimate: drafts and the comment box are measured. */
   draft: 80,
+  /** An estimate: threads are measured. */
+  thread: 72,
   reopened: 28,
   diffOfDiffs: 20,
 } as const satisfies Record<Row["type"], number>;
@@ -103,6 +109,8 @@ export interface RowContext {
   reopened?: ReopenedRowContext;
   /** "Open in <editor>" in file headers (ticket 13); null when the diff isn't a followed PR's. */
   editor?: RowEditor | null;
+  /** Existing review threads (ticket 14); null when the diff isn't a followed PR's review. */
+  threads?: RowThreads | null;
 }
 
 export const RowView = memo(function RowView({
@@ -155,6 +163,8 @@ export const RowView = memo(function RowView({
       );
     case "draft":
       return <DraftRowView row={row} context={context} />;
+    case "thread":
+      return <ThreadRowView row={row} context={context} />;
   }
 });
 
@@ -254,6 +264,9 @@ function FileHeaderRow({
         {file.noise && <Badge>generated</Badge>}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {context.fileActions?.(file, fileIndex)}
+          {context.threads && (
+            <FileThreadsMark file={fileIndex} threads={context.threads} collapsed={collapsed} />
+          )}
           {context.comments && (
             <FileCommentButton
               file={fileIndex}

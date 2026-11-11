@@ -74,6 +74,9 @@ pub struct FollowedPr {
     /// When Reviewer deleted the PR's refs from the clone, 14 days after it was merged or closed.
     /// Everything stored about it stays, but its commits may be gone from the clone.
     pub refs_deleted_at: Option<String>,
+    /// Review thread comments that arrived since the PR was last opened, not counting your own:
+    /// the "new replies" badge (see [`crate::threads`]).
+    pub new_replies: u32,
 }
 
 /// One observed state of a followed PR. Its diff is GitHub's three-dot diff:
@@ -135,8 +138,10 @@ impl Core {
             .pull_request_details(&pr)
             .map_err(|error| github_failure(&format!("follow PR #{number}"), &error))?;
 
-        // The conversation (R8, R9) is cached with the PR, so the panel works offline.
+        // The conversation (R8, R9) and the review threads (R7) are cached with the PR, so they
+        // read offline.
         let conversation = self.fetch_conversation(&pr)?;
+        let threads = self.fetch_threads(&pr)?;
 
         let repo = self.open_git_repo_of(&repository)?;
         // Refs of a PR that isn't followed belong to nothing (an interrupted follow, or a
@@ -157,12 +162,10 @@ impl Core {
                 self.store.with(|conn| {
                     store::insert_followed(conn, repository_id, &details, &revision)
                 })?;
-                let saved = self.save_conversation(
-                    repository_id,
-                    number,
-                    &conversation,
-                    &crate::sync::rfc3339(std::time::SystemTime::now()),
-                );
+                let now = crate::sync::rfc3339(std::time::SystemTime::now());
+                let saved = self
+                    .save_conversation(repository_id, number, &conversation, &now)
+                    .and_then(|()| self.save_threads(repository_id, number, &threads, &now));
                 if saved.is_err() {
                     let _ = self
                         .store

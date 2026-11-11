@@ -192,7 +192,7 @@ pub(super) fn load(
         Some((repository_id, number)) => (Some(repository_id.0), Some(number as i64)),
         None => (None, None),
     };
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT f.repository_id, f.number, f.followed_at, f.last_synced_at,
                 d.title, d.body, d.url, d.author_login, d.author_is_bot, d.state, d.is_draft,
                 d.base_ref_name, d.head_ref_name, d.is_cross_repository, d.head_repository,
@@ -201,7 +201,8 @@ pub(super) fn load(
                 r.number, r.head_oid, r.base_oid, r.merge_base_oid, r.base_ref_name, r.fetched_at,
                 lr.number, lr.head_oid, lr.base_oid, lr.merge_base_oid, lr.base_ref_name,
                 lr.fetched_at,
-                f.refs_deleted_at
+                f.refs_deleted_at,
+                {new_replies}
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
@@ -213,7 +214,8 @@ pub(super) fn load(
                               WHERE followed_pr_id = f.id)
           WHERE ?1 IS NULL OR (f.repository_id = ?1 AND f.number = ?2)
           ORDER BY rp.owner, rp.name, f.number",
-    )?;
+        new_replies = crate::threads::NEW_REPLIES_SQL,
+    ))?;
     let rows = stmt.query_map(params![repository_id, number], followed_pr)?;
     rows.map(|row| Ok(row?)).collect()
 }
@@ -275,5 +277,6 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
         },
         has_new_revision: latest_revision > pinned_number,
         refs_deleted_at: row.get(33)?,
+        new_replies: row.get(34)?,
     })
 }

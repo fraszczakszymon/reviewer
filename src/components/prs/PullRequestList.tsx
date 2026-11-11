@@ -15,6 +15,7 @@ import {
 } from "../../lib/core";
 import { Avatar, AvatarStack, prefetchAvatars } from "../avatar/Avatar";
 import { ChevronDownIcon, PullRequestIcon, WarningIcon } from "../icons";
+import { NewRepliesBadge } from "../threads/NewReplies";
 import { Badge, Button, Kbd, RichText, focusRing } from "../ui";
 import {
   absoluteTime,
@@ -629,6 +630,7 @@ function PrRow({
               <Badge tone="warning">New revision</Badge>
             </span>
           )}
+          {followed && followedPr && <NewRepliesBadge pr={followedPr} />}
           {followed && followedPr && followedPr.state !== "open" && (
             <Badge>{followedPr.state === "merged" ? "Merged" : "Closed"}</Badge>
           )}

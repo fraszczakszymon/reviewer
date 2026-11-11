@@ -4,6 +4,7 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::EditorLocation;
+use reviewer_core::PullRequestThreads;
 use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
@@ -599,6 +600,20 @@ pub async fn editor_location(
     .await
 }
 
+// ─── Review threads (existing GitHub threads, placed on the pinned revision) ─
+
+#[tauri::command]
+pub async fn pull_request_threads(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<PullRequestThreads, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pull_request_threads(repository_id, number)
+    })
+    .await
+}
+
 /// What "Open in <editor>" did: which editor, and where.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -637,4 +652,16 @@ pub async fn open_in_editor(
     .map_err(|error| ErrorMessage::new("internal", error.to_string()))?
     .map_err(|message| ErrorMessage::new("open_failed", message))?;
     Ok(OpenedInEditor { editor, location })
+}
+
+#[tauri::command]
+pub async fn mark_pull_request_opened(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.mark_pull_request_opened(repository_id, number)
+    })
+    .await
 }

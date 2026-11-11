@@ -9,6 +9,7 @@ import {
   type RepositoryId,
 } from "../../lib/core";
 import { PullRequestIcon } from "../icons";
+import { NewRepliesBadge, newRepliesText } from "../threads/NewReplies";
 import { focusRing } from "../ui";
 import { FollowEye } from "./followStack";
 import { absoluteTime, revisionName } from "./format";
@@ -377,11 +378,13 @@ function prIconTone(pr: FollowedPr): string {
   return pr.isDraft ? "text-subtle" : "text-success";
 }
 
-/** Compact marks at the end of a followed PR's row: a newer revision, merged or closed. */
+/** Compact marks at the end of a followed PR's row: new replies, a newer revision, merged or
+ * closed. */
 function PrMarks({ pr }: { pr: FollowedPr }) {
-  if (!pr.hasNewRevision && pr.state === "open") return null;
+  if (!pr.hasNewRevision && pr.state === "open" && pr.newReplies <= 0) return null;
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1 pl-1">
+      <NewRepliesBadge pr={pr} compact />
       {pr.hasNewRevision && !pr.refsDeletedAt && (
         <span className="rounded bg-warning/15 px-1 font-mono text-2xs font-medium text-warning">
           {revisionName(pr.latest, pr.pinnedRevision)}
@@ -398,6 +401,7 @@ function PrMarks({ pr }: { pr: FollowedPr }) {
 
 function describe(pr: FollowedPr): string {
   const lines = [`#${pr.number} ${pr.title}`];
+  if (pr.newReplies > 0) lines.push(`${newRepliesText(pr.newReplies)} since you last opened it`);
   if (pr.hasNewRevision && !pr.refsDeletedAt) {
     lines.push(
       `Revision ${revisionName(pr.latest, pr.pinnedRevision)} is available (reviewing revision ${revisionName(pr.pinnedRevision, pr.latest)})`,

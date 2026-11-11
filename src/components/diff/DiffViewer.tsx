@@ -25,6 +25,9 @@
  *
  * With `review`, each file header's code button and `o` open the file at the line in the editor,
  * at the pinned head (ticket 13, `openInEditor.tsx`).
+ * With `threads` (ticket 14), the PR's review threads show inline under their lines, before the
+ * drafts there, and the ones that can't be placed are listed in an Outdated section above the
+ * stream (see `../threads/`).
  */
 import clsx from "clsx";
 import {
@@ -50,6 +53,8 @@ import {
 } from "../../lib/core";
 import { useNoiseVersion } from "../../lib/noiseVersion";
 import { useComments, type DraftsSource } from "../drafts/useComments";
+import { OutdatedThreads } from "../threads/OutdatedThreads";
+import { useThreads, type ThreadsSource } from "../threads/useThreads";
 import { Button, IconButton, Kbd } from "../ui";
 import "./diff.css";
 import { DiffStream, type StreamHandle } from "./DiffStream";
@@ -121,6 +126,7 @@ export function DiffViewer({
   hunkActions,
   fileActions,
   drafts,
+  threads,
 }: {
   repositoryId: RepositoryId;
   source: DiffSource;
@@ -136,6 +142,8 @@ export function DiffViewer({
   fileActions?: RowContext["fileActions"];
   /** The review's drafts (ticket 12): commenting, and drafts shown inline. Needs `review`. */
   drafts?: DraftsSource;
+  /** The PR's review threads (ticket 14), placed on the revision shown. Needs `review`. */
+  threads?: ThreadsSource;
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -248,6 +256,7 @@ export function DiffViewer({
           hunkActions={hunkActions}
           fileActions={fileActions}
           drafts={drafts}
+          threads={threads}
         />
       )}
     </div>
@@ -316,6 +325,7 @@ function LoadedDiff({
   hunkActions,
   fileActions,
   drafts,
+  threads: threadsSource,
 }: {
   repositoryId: RepositoryId;
   view: DiffView;
@@ -326,6 +336,7 @@ function LoadedDiff({
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
   drafts?: DraftsSource;
+  threads?: ThreadsSource;
 }) {
   const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
   const [states, setStates] = useState<Record<number, FileState>>({});
@@ -394,14 +405,26 @@ function LoadedDiff({
       ),
     [view, shownStates, fullByDefault, flags, peek, anyApplied, reopened, showsDiffOfDiffs],
   );
-  // Drafts and the comment box (ticket 12) go in as rows of their own, after reopened blocks.
+  // Review threads (ticket 14) go in as rows of their own, after reopened blocks; drafts and the
+  // comment box (ticket 12) after them, below the threads of their line.
+  const {
+    model: threadModel,
+    threads,
+    outdated: outdatedThreads,
+  } = useThreads({
+    source: reviewSource ? threadsSource : undefined,
+    view,
+    files,
+    states: shownStates,
+    baseModel,
+  });
   const { model, comments } = useComments({
     repositoryId,
     number: reviewSource?.target.number ?? null,
     view,
     files,
     states: shownStates,
-    baseModel,
+    baseModel: threadModel,
     active,
     source: drafts,
     focus,
@@ -661,6 +684,7 @@ function LoadedDiff({
       comments,
       reopened: reopenedContext,
       editor,
+      threads,
     }),
     [
       files,
@@ -681,6 +705,7 @@ function LoadedDiff({
       comments,
       reopenedContext,
       editor,
+      threads,
     ],
   );
 
@@ -846,6 +871,11 @@ function LoadedDiff({
             <Button onClick={review.dismissError}>Dismiss</Button>
           </div>
         )}
+        <OutdatedThreads
+          threads={outdatedThreads}
+          head={view.commits.head}
+          onReply={threadsSource?.onReply}
+        />
         <div className="min-h-0 flex-1">
           <DiffStream
             ref={streamRef}

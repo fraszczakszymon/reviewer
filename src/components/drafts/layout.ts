@@ -15,7 +15,9 @@
  * - a draft whose line isn't shown otherwise (collapsed context after a restart, a hunk the
  *   "Hide whitespace" diff left out) goes below the closest line above it that is shown, and its
  *   card names its line;
- * - the comment box goes where a draft on its target would, after any drafts already there.
+ * - the comment box goes where a draft on its target would, after any drafts already there;
+ * - existing review threads (ticket 14, inserted before) come first: drafts and the box go
+ *   after the threads of their line.
  *
  * Collapsed files (by hand, or fully applied) show no comments, like the rest of their content;
  * their header counts the drafts instead, and opening a box on one expands it first.
@@ -94,9 +96,12 @@ export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftL
   }
   if (perFile.size === 0) return model;
 
-  /** Items to insert after an (original) row index. */
+  /** Items to insert after an (original) row index. Existing review threads (ticket 14) stay
+   * right below the row they belong to: drafts and the box go after them. */
   const after = new Map<number, CommentItem[]>();
-  const insertAfter = (row: number, item: CommentItem) => {
+  const insertAfter = (at: number, item: CommentItem) => {
+    let row = at;
+    while (rows[row + 1]?.type === "thread") row++;
     const list = after.get(row);
     if (list) list.push(item);
     else after.set(row, [item]);

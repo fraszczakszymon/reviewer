@@ -17,7 +17,9 @@
 //!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
 //!   offline use), [`structure`] (the top-to-bottom view's layers and nodes, from
 //!   `reviewer-structure`), [`drafts`] (local review comments and their anchors), [`editor`]
-//!   (where to open a file in an editor: your worktree at the pinned head, or a managed one).
+//!   (where to open a file in an editor: your worktree at the pinned head, or a managed one),
+//!   [`threads`] (existing review threads placed on the pinned revision, and the new-replies
+//!   badge).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -44,6 +46,7 @@ pub mod review_state;
 mod storage;
 pub mod structure;
 pub mod sync;
+pub mod threads;
 pub mod tools;
 
 use std::path::{Path, PathBuf};
@@ -82,6 +85,10 @@ pub use sync::{
 pub use tools::ToolEnv;
 
 pub use structure::{PrStructure, ReadingDirection, Structure, StructureBlock};
+pub use threads::{
+    MovedReason, OutdatedReason, PullRequestThreads, Thread, ThreadComment, ThreadFit,
+    ThreadOrigin, ThreadPosition,
+};
 
 use storage::Store;
 
