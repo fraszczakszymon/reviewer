@@ -4,6 +4,7 @@ import { DiffViewer } from "../diff/DiffViewer";
 import { Badge, Button } from "../ui";
 import { absoluteTime, branches, relativeTime, shortOid, useNow } from "./format";
 import { PinIcon } from "./icons";
+import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
 
 /**
  * A followed PR: the diff of its pinned revision (GitHub's three-dot diff, merge base → head),
@@ -16,6 +17,7 @@ export function FollowedPrView({
   active = true,
   onBack,
   onUnfollow,
+  stackLinks,
 }: {
   pr: FollowedPr;
   repository: Repository | null;
@@ -25,6 +27,8 @@ export function FollowedPrView({
   /** Back to the repository's PR list. */
   onBack: () => void;
   onUnfollow: () => void;
+  /** Makes the stack breadcrumb clickable (open in a tab / follow). */
+  stackLinks?: StackLinks;
 }) {
   const now = useNow();
   const { base, head } = branches(pr);
@@ -35,7 +39,11 @@ export function FollowedPrView({
       repositoryId={pr.repositoryId}
       source={{
         kind: "revision",
-        commits: { head: pinned.headOid, base: pinned.baseOid, mergeBase: pinned.mergeBaseOid },
+        commits: {
+          head: pinned.headOid,
+          base: pinned.baseOid,
+          mergeBase: pinned.mergeBaseOid,
+        },
       }}
       header={{
         title: `${pr.title} #${pr.number}`,
@@ -49,6 +57,9 @@ export function FollowedPrView({
       banner={
         <>
           {banner}
+          <div className="flex border-b border-separator px-4 py-1">
+            <StackBreadcrumb pr={pr} links={stackLinks} />
+          </div>
           <div className="flex flex-wrap items-center gap-2 border-b border-separator px-4 py-1.5 text-sm">
             <StateBadge pr={pr} />
             <Badge tone="accent" className="font-mono">
