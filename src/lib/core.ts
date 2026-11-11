@@ -1373,6 +1373,19 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 export const core = {
   environment: () => call<Environment>("environment"),
   githubStatus: () => call<GitHubStatus>("github_status"),
+  /** The access mode (`gh` or token), read-only state and the token's last four characters. */
+  githubAccessStatus: () => call<GitHubAccessStatus>("github_access_status"),
+  /** Switches the core's GitHub client; token mode needs a saved token. */
+  setGithubAccessMode: (mode: GitHubAccessMode) =>
+    call<GitHubAccessStatus>("set_github_access_mode", { mode }),
+  /** Saves the token in the Keychain (never anywhere else) and clears read-only mode. */
+  saveGithubToken: (token: string) => call<GitHubAccessStatus>("save_github_token", { token }),
+  deleteGithubToken: () => call<GitHubAccessStatus>("delete_github_token"),
+  setGithubReadOnly: (readOnly: boolean) =>
+    call<GitHubAccessStatus>("set_github_read_only", { readOnly }),
+  /** Runs every read operation (R1-R11) against one PR. Never writes. */
+  testGithubConnection: (repositoryId: RepositoryId, number: number) =>
+    call<ConnectionTest>("test_github_connection", { repositoryId, number }),
   refreshRepositoryDetails: () => call<Repository[]>("refresh_repository_details"),
   operationCatalog: () => call<CatalogOperation[]>("operation_catalog"),
   listRepositories: () => call<Repository[]>("list_repositories"),
@@ -1917,4 +1930,33 @@ export interface UsageRun {
   outputTokens: number;
   cost: number;
   pricingDate: string;
+}
+
+// ─── GitHub access (ticket 31) ──────────────────────────────────────────────
+
+export type GitHubAccessMode = "gh" | "pat";
+
+export interface GitHubAccessStatus {
+  mode: GitHubAccessMode;
+  /** The credentials can't write: publish, Send now and top-level comments are refused. */
+  readOnly: boolean;
+  /** Whether a token is in the Keychain. The token itself never reaches the UI. */
+  token: { set: boolean; last4: string | null };
+}
+
+export interface ConnectionCheck {
+  /** `R1`…`R11`. */
+  operation: string;
+  name: string;
+  passed: boolean;
+  message: string | null;
+  /** The token permission a refused operation needs. */
+  missingPermission: string | null;
+}
+
+export interface ConnectionTest {
+  repository: string;
+  number: number;
+  checks: ConnectionCheck[];
+  allPassed: boolean;
 }

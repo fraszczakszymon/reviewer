@@ -8,6 +8,7 @@
 import { CommentIcon } from "@primer/octicons-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, type FollowedPr, type OutboxItem } from "../../lib/core";
+import { READ_ONLY_TITLE, useReadOnly } from "../../lib/githubAccess";
 import { useOffline } from "../publish/online";
 import { Button, Kbd } from "../ui";
 import { OFFLINE_SEND_TITLE, submitKey } from "./format";
@@ -20,6 +21,7 @@ const written = new Map<string, string>();
 export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxItem[] | null }) {
   const key = `${pr.repositoryId}#${pr.number}`;
   const offline = useOffline();
+  const readOnly = useReadOnly();
   const [body, setBodyState] = useState(() => written.get(key) ?? "");
   const [busy, setBusy] = useState<"queue" | "send" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +43,10 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
 
   const submit = async (how: "queue" | "send") => {
     if (busy || !body.trim()) return;
+    if (how === "send" && readOnly) {
+      setError(READ_ONLY_TITLE);
+      return;
+    }
     if (how === "send" && offline) {
       setError(OFFLINE_SEND_TITLE);
       return;
@@ -101,8 +107,14 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
               <Kbd>⌘↵</Kbd> queue <Kbd>⌘⇧↵</Kbd> send now
             </span>
             <Button
-              disabled={busy !== null || !body.trim() || offline}
-              title={offline ? OFFLINE_SEND_TITLE : "Post it on GitHub right away (⌘⇧↵)"}
+              disabled={busy !== null || !body.trim() || offline || readOnly}
+              title={
+                readOnly
+                  ? READ_ONLY_TITLE
+                  : offline
+                    ? OFFLINE_SEND_TITLE
+                    : "Post it on GitHub right away (⌘⇧↵)"
+              }
               onClick={() => void submit("send")}
             >
               {busy === "send" ? "Sending…" : "Send now"}

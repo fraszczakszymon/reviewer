@@ -127,6 +127,13 @@ pub enum CoreError {
     /// LLM settings or a pricing table that can't be saved, phrased for the user.
     #[error("{message}")]
     InvalidLlmSettings { message: String },
+
+    /// The GitHub credentials can't write (a token without Pull requests: write), so publishing
+    /// and "Send now" are refused. Drafts and queued items still save.
+    #[error(
+        "Reviewer is read-only with this GitHub token: it has no write permission. Your drafts and queued items stay saved; to publish or send, give the token Pull requests: write (or switch to the GitHub CLI) in Settings › GitHub access."
+    )]
+    ReadOnly,
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -172,6 +179,7 @@ impl CoreError {
             Self::OutboxItemNotFound { .. } => "outbox_item_not_found",
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
             Self::InvalidLlmSettings { .. } => "invalid_llm_settings",
+            Self::ReadOnly => "read_only",
         }
     }
 

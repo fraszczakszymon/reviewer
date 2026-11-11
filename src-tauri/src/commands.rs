@@ -5,6 +5,7 @@
 
 use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
+use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
 use reviewer_core::{Avatar, AvatarSource};
@@ -28,6 +29,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::editors::{self, Editors};
+use crate::github_token::{self, AccessStatus};
 use crate::llm_key::{self, KeyStatus, KeyTest};
 use crate::shell_path;
 use crate::state::AppState;
@@ -1044,6 +1046,94 @@ pub async fn usage_runs(
     with_core(app, move |core| {
         let pr = repository.as_deref().zip(number);
         core.usage_runs(limit, pr)
+    })
+    .await
+}
+
+/// Settings › GitHub access: the mode (`gh` or token), read-only state and the token's last
+/// four characters. Never the token.
+#[tauri::command]
+pub async fn github_access_status(app: AppHandle) -> Result<AccessStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        github_token::status(&core)
+    })
+    .await
+}
+
+/// Switches between the `gh` login and the Keychain token, rebuilding the core's GitHub client.
+#[tauri::command]
+pub async fn set_github_access_mode(
+    app: AppHandle,
+    mode: AccessMode,
+) -> Result<AccessStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        if mode == AccessMode::Pat && !github_token::token_status()?.set {
+            return Err(ErrorMessage::new(
+                "invalid_github_token",
+                "Paste a GitHub token first, then switch to it.",
+            ));
+        }
+        github_token::apply_to_core(&core, mode)?;
+        github_token::status(&core)
+    })
+    .await
+}
+
+/// Saves the token in the Keychain. In token mode the client is rebuilt with it, and read-only
+/// mode is cleared (a new token is presumed able to write until "Test connection" or a write
+/// says otherwise).
+#[tauri::command]
+pub async fn save_github_token(
+    app: AppHandle,
+    token: String,
+) -> Result<AccessStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        github_token::save(&token)?;
+        core.set_github_read_only(false);
+        github_token::apply_stored_mode(&core)?;
+        github_token::status(&core)
+    })
+    .await
+}
+
+/// Removes the token from the Keychain; token mode falls back to the `gh` login.
+#[tauri::command]
+pub async fn delete_github_token(app: AppHandle) -> Result<AccessStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        github_token::delete()?;
+        github_token::apply_to_core(&core, AccessMode::Gh)?;
+        github_token::status(&core)
+    })
+    .await
+}
+
+/// Marks the credentials read-only (or writable again).
+#[tauri::command]
+pub async fn set_github_read_only(
+    app: AppHandle,
+    read_only: bool,
+) -> Result<AccessStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        core.set_github_read_only(read_only);
+        github_token::status(&core)
+    })
+    .await
+}
+
+/// "Test connection": every read operation (R1-R11) against one PR. Never writes.
+#[tauri::command]
+pub async fn test_github_connection(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<ConnectionTest, ErrorMessage> {
+    with_core(app, move |core| {
+        core.test_github_connection(repository_id, number)
     })
     .await
 }

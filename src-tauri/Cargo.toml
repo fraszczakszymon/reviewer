@@ -18,5 +18,6 @@ serde.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 reviewer-llm.workspace = true
+reviewer-github.workspace = true
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 serde_json.workspace = true

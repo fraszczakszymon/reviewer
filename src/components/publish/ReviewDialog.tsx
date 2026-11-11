@@ -27,6 +27,7 @@ import {
   type PublishProgress,
   type ReviewEvent,
 } from "../../lib/core";
+import { refreshAccessStatus } from "../../lib/githubAccess";
 import { Markdown } from "../conversation/Markdown";
 import { notifyDraftsChanged, usePrDrafts } from "../drafts/store";
 import { OutboxPreview, outboxSummary } from "../outbox/OutboxPreview";
@@ -221,6 +222,7 @@ export function ReviewDialog({
       setFailure(failed);
       setProgress(null);
       setPublishing(false);
+      refreshAccessStatus(); // a refused write turns read-only mode on
       // Your pending review on github.com changed (ticket 19): what was imported shows now.
       if (failed.code === "pending_review_changed") {
         notifyDraftsChanged();

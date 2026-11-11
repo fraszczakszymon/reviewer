@@ -302,7 +302,7 @@ function ResolveControl({
         className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-muted hover:bg-fg/10 hover:text-fg disabled:opacity-50"
         title={
           outbox.offline
-            ? `${label} when you publish your review (offline: ⌥-click queues it too)`
+            ? `${label} when you publish your review (offline or read-only: ⌥-click queues it too)`
             : `${label} when you publish your review · ⌥-click to ${action} on GitHub now`
         }
         onClick={(event) => {

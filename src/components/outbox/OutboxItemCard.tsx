@@ -6,6 +6,7 @@
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage, type OutboxItem, type ThreadAction } from "../../lib/core";
+import { READ_ONLY_TITLE, useReadOnly } from "../../lib/githubAccess";
 import { Markdown } from "../conversation/Markdown";
 import { excerpt } from "../threads/format";
 import { Button, Kbd } from "../ui";
@@ -55,8 +56,9 @@ export function OutboxItemCard({
     outboxActions.remove(item.id).catch((failure) => setError(errorMessage(failure)));
   };
 
+  const readOnly = useReadOnly();
   const sendNow = async () => {
-    if (sending || offline) return;
+    if (sending || offline || readOnly) return;
     setSending(true);
     setError(null);
     try {
@@ -95,8 +97,14 @@ export function OutboxItemCard({
             {confirming ? "Delete?" : "Delete"}
           </CardButton>
           <CardButton
-            disabled={offline || sending}
-            title={offline ? OFFLINE_SEND_TITLE : "Post it on GitHub right away"}
+            disabled={offline || readOnly || sending}
+            title={
+              readOnly
+                ? READ_ONLY_TITLE
+                : offline
+                  ? OFFLINE_SEND_TITLE
+                  : "Post it on GitHub right away"
+            }
             onClick={() => void sendNow()}
           >
             {sending ? "Sending…" : "Send now"}
