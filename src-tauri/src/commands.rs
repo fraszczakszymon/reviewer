@@ -15,10 +15,10 @@ use reviewer_core::{
 };
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use reviewer_core::{DraftTriage, TriageAction};
+use reviewer_core::{LayerEntry, LayerFile, LayerRulesView, NoiseFile, NoiseSettings};
 use reviewer_core::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
 };
-use reviewer_core::{NoiseFile, NoiseSettings};
 use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
 use serde::Serialize;
@@ -488,6 +488,44 @@ pub async fn noise_preview(
 ) -> Result<Vec<NoiseFile>, ErrorMessage> {
     with_core(app, move |core| {
         core.noise_preview(repository_id, number, settings)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn layer_rules(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<LayerRulesView, ErrorMessage> {
+    with_core(app, move |core| core.layer_rules_view(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn set_layer_rules(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    layers: Vec<LayerEntry>,
+) -> Result<LayerRulesView, ErrorMessage> {
+    with_core(app, move |core| core.set_layer_rules(repository_id, layers)).await
+}
+
+#[tauri::command]
+pub async fn reset_layer_rules(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<LayerRulesView, ErrorMessage> {
+    with_core(app, move |core| core.reset_layer_rules(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn layer_preview(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    layers: Option<Vec<LayerEntry>>,
+) -> Result<Vec<LayerFile>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.layer_preview(repository_id, number, layers)
     })
     .await
 }

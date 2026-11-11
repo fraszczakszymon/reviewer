@@ -156,6 +156,21 @@ impl LayerRules {
         Self::from_presets(&detect_presets(paths))
     }
 
+    /// For each path, the index (in list order) of the first layer with a matching glob, or
+    /// `None` when no rule matches (such files are placed by dependency depth). Fails on an
+    /// invalid glob.
+    pub fn assign<I, P>(&self, paths: I) -> Result<Vec<Option<usize>>, StructureError>
+    where
+        I: IntoIterator<Item = P>,
+        P: AsRef<str>,
+    {
+        let matcher = self.compile()?;
+        Ok(paths
+            .into_iter()
+            .map(|path| matcher.rule_for(path.as_ref()))
+            .collect())
+    }
+
     pub(crate) fn compile(&self) -> Result<LayerMatcher, StructureError> {
         let sets = self
             .layers

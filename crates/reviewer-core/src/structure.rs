@@ -128,12 +128,6 @@ impl Core {
         self.structures.insert(key, Arc::clone(&built));
         Ok((*built).clone())
     }
-
-    /// The repository's layer rules; `None` detects the built-in presets from its paths.
-    /// Ticket 22 stores edited rules per repository and returns them here.
-    fn layer_rules(&self, _repository_id: RepositoryId) -> Result<Option<engine::LayerRules>> {
-        Ok(None)
-    }
 }
 
 /// The engine's input for a revision's diff, and where each block id is in that diff.
