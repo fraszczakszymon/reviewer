@@ -32,6 +32,14 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 - **Secrets** (PAT, Anthropic key) only in the macOS Keychain, never in SQLite or logs.
 - **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags. Only catalog operations reach GitHub.
 
+## Core wiring (how the crates come together)
+
+- `reviewer-core` receives its GitHub client through `CoreConfig::github(Arc<dyn GitHub + Send + Sync>)`. The app uses the `gh` CLI client; tests use `reviewer_github::fake::FakeGitHub`. Never let a test reach the real GitHub.
+- Git work goes through `reviewer-git` (`Git::new().with_path(..)` with the same PATH as `ToolEnv`, then `Repo::open`). Don't spawn `git` ad hoc in core for anything `reviewer-git` already does.
+- New tables come from **append-only** migrations in `reviewer-core` (`storage/migrations/NNNN_*.sql` plus an entry in `migrations.rs`). Never edit a shipped migration. When agents work in parallel, each is told which migration numbers it may use.
+- Each feature is a module in `reviewer-core` with its own `impl Core` block, a Tauri command per method in `src-tauri/src/commands.rs`, and a typed wrapper in `src/lib/core.ts`.
+- Core behaviour tests use `reviewer-testkit` fixtures (real git) and `FakeGitHub`; seed the fake with the fixture's real OIDs.
+
 ## Testing
 
 - Test external behaviour through public APIs (for `reviewer-core`, the core service API) and assert on what a user would see or what was sent to GitHub, not on internals.
