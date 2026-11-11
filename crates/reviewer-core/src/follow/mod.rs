@@ -179,11 +179,13 @@ impl Core {
         self.followed_pull_request(repository_id, number)
     }
 
-    /// Stops following a PR: deletes its refs under `refs/reviewer/pr/<N>/` and everything
-    /// stored about it. Unfollowing a PR that isn't followed only cleans up leftover refs.
+    /// Stops following a PR: removes its managed worktree (see [`crate::editor`]), deletes its
+    /// refs under `refs/reviewer/pr/<N>/` and everything stored about it. Unfollowing a PR that
+    /// isn't followed only cleans up leftovers.
     pub fn unfollow_pull_request(&self, repository_id: RepositoryId, number: u64) -> Result<()> {
         let _guard = self.follow_guard();
         let repository = self.repository(repository_id)?;
+        self.remove_managed_worktree(&repository, number);
         self.delete_pr_refs(&repository, number)?;
         self.store
             .with(|conn| store::delete_followed(conn, repository_id, number))
