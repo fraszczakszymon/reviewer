@@ -93,6 +93,11 @@ pub enum CoreError {
 
     #[error("PR #{number} has no revision {revision}.")]
     RevisionNotFound { number: u64, revision: u32 },
+
+    /// The top-to-bottom view's structure couldn't be built (a layer rule's glob is invalid, or
+    /// the revision's files couldn't be read).
+    #[error("Couldn't lay out this PR top to bottom: {message}")]
+    Structure { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -130,6 +135,7 @@ impl CoreError {
             Self::FetchFailed { .. } => "fetch_failed",
             Self::GitStore { .. } => "git_store",
             Self::RevisionNotFound { .. } => "revision_not_found",
+            Self::Structure { .. } => "structure",
         }
     }
 

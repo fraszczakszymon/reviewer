@@ -3665,6 +3665,7 @@ dependencies = [
  "reqwest 0.12.28",
  "reviewer-git",
  "reviewer-github",
+ "reviewer-structure",
  "reviewer-testkit",
  "rusqlite",
  "serde",
