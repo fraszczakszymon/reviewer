@@ -1,7 +1,18 @@
 import clsx from "clsx";
 import { useEffect, useState } from "react";
-import { core, type FollowedPr, type PrFilter, type PrStackNode } from "../../lib/core";
+import {
+  core,
+  type FollowedPr,
+  type PrFilter,
+  type PrStackNode,
+} from "../../lib/core";
 import { Button, focusRing } from "../ui";
+import {
+  followTooltip,
+  stackNumbers,
+  useCommandHeld,
+  type FollowMany,
+} from "./followStack";
 
 /** Wiring for the breadcrumb's followed / unfollowed PRs. */
 export interface StackLinks {
@@ -10,6 +21,8 @@ export interface StackLinks {
   /** Opens a followed PR in a tab (or focuses its tab). */
   onOpen: (number: number) => void;
   onFollow: (number: number) => Promise<void>;
+  /** Follows several PRs in sequence (⌘-click on Follow: the whole stack). */
+  onFollowMany?: FollowMany;
 }
 
 interface Stack {
@@ -17,7 +30,12 @@ interface Stack {
   root: PrStackNode;
 }
 
-const FILTERS: PrFilter[] = ["reviewRequested", "mine", "involvesMe", "allOpen"];
+const FILTERS: PrFilter[] = [
+  "reviewRequested",
+  "mine",
+  "involvesMe",
+  "allOpen",
+];
 
 /**
  * Finds the stack containing the PR in the *cached* PR lists (no network: `pullRequestList` reads
@@ -30,7 +48,9 @@ function useCachedStack(pr: FollowedPr): Stack | null {
     let cancelled = false;
     (async () => {
       const stored = readStoredFilter();
-      const order = stored ? [stored, ...FILTERS.filter((f) => f !== stored)] : FILTERS;
+      const order = stored
+        ? [stored, ...FILTERS.filter((f) => f !== stored)]
+        : FILTERS;
       for (const filter of order) {
         try {
           const list = await core.pullRequestList(pr.repositoryId, filter);
@@ -64,7 +84,10 @@ function readStoredFilter(): PrFilter | null {
 }
 
 function contains(node: PrStackNode, number: number): boolean {
-  return node.number === number || node.children.some((child) => contains(child, number));
+  return (
+    node.number === number ||
+    node.children.some((child) => contains(child, number))
+  );
 }
 
 /** Root → current, as the chain of ancestors. */
@@ -91,7 +114,13 @@ function findNode(node: PrStackNode, number: number): PrStackNode | null {
  * the PRs stacked on it. Where the stack branches, the children are listed as alternatives.
  * With no cached stack data it falls back to `base ← #N`.
  */
-export function StackBreadcrumb({ pr, links }: { pr: FollowedPr; links?: StackLinks }) {
+export function StackBreadcrumb({
+  pr,
+  links,
+}: {
+  pr: FollowedPr;
+  links?: StackLinks;
+}) {
   const stack = useCachedStack(pr);
   const path = stack ? pathTo(stack.root, pr.number) : null;
   const current = stack ? findNode(stack.root, pr.number) : null;
@@ -106,10 +135,28 @@ export function StackBreadcrumb({ pr, links }: { pr: FollowedPr; links?: StackLi
     >
       <span className="text-subtle">{base}</span>
       {ancestors.map((number) => (
-        <Entry key={number} number={number} current={pr.number} links={links} />
+        <Entry
+          key={number}
+          number={number}
+          current={pr.number}
+          links={links}
+          stack={stack}
+        />
       ))}
-      <Entry number={pr.number} current={pr.number} links={links} />
-      {current && <Descendants children={current.children} current={pr.number} links={links} />}
+      <Entry
+        number={pr.number}
+        current={pr.number}
+        links={links}
+        stack={stack}
+      />
+      {current && (
+        <Descendants
+          children={current.children}
+          current={pr.number}
+          links={links}
+          stack={stack}
+        />
+      )}
     </nav>
   );
 }
@@ -118,18 +165,30 @@ function Descendants({
   children,
   current,
   links,
+  stack,
 }: {
   children: PrStackNode[];
   current: number;
   links?: StackLinks;
+  stack: Stack | null;
 }) {
   if (children.length === 0) return null;
   if (children.length === 1) {
     const [child] = children;
     return (
       <>
-        <Entry number={child.number} current={current} links={links} />
-        <Descendants children={child.children} current={current} links={links} />
+        <Entry
+          number={child.number}
+          current={current}
+          links={links}
+          stack={stack}
+        />
+        <Descendants
+          children={child.children}
+          current={current}
+          links={links}
+          stack={stack}
+        />
       </>
     );
   }
@@ -140,8 +199,19 @@ function Descendants({
         {children.map((child, index) => (
           <span key={child.number} className="inline-flex items-center gap-1.5">
             {index > 0 && <span className="text-subtle">|</span>}
-            <Entry number={child.number} current={current} links={links} bare />
-            <Descendants children={child.children} current={current} links={links} />
+            <Entry
+              number={child.number}
+              current={current}
+              links={links}
+              stack={stack}
+              bare
+            />
+            <Descendants
+              children={child.children}
+              current={current}
+              links={links}
+              stack={stack}
+            />
           </span>
         ))}
       </span>
@@ -161,25 +231,43 @@ function Entry({
   number,
   current,
   links,
+  stack,
   bare = false,
 }: {
   number: number;
   current: number;
   links?: StackLinks;
+  stack: Stack | null;
   /** No leading arrow (inside a branching group). */
   bare?: boolean;
 }) {
-  const [following, setFollowing] = useState(false);
+  const [following, setFollowing] = useState<string | null>(null);
+  const commandHeld = useCommandHeld();
   const isCurrent = number === current;
   const isFollowed = links?.followedNumbers.has(number) ?? false;
 
-  const follow = async () => {
+  // Every open PR of the stack that isn't followed yet.
+  const pending = stack
+    ? stackNumbers(stack.root).filter(
+        (n) => !(links?.followedNumbers.has(n) ?? false),
+      )
+    : [number];
+  const stackSize = pending.length;
+
+  const follow = async (wholeStack: boolean) => {
     if (!links || following) return;
-    setFollowing(true);
     try {
-      await links.onFollow(number);
+      if (wholeStack && stackSize > 1 && links.onFollowMany) {
+        setFollowing(`Following 1/${stackSize}…`);
+        await links.onFollowMany(pending, (done, total) =>
+          setFollowing(`Following ${Math.min(done + 1, total)}/${total}…`),
+        );
+      } else {
+        setFollowing("Following…");
+        await links.onFollow(number);
+      }
     } finally {
-      setFollowing(false);
+      setFollowing(null);
     }
   };
 
@@ -187,7 +275,10 @@ function Entry({
     <>
       {!bare && <Arrow />}
       {isCurrent ? (
-        <span aria-current="page" className="rounded bg-accent/15 px-1 font-semibold text-accent">
+        <span
+          aria-current="page"
+          className="rounded bg-accent/15 px-1 font-semibold text-accent"
+        >
           #{number}
         </span>
       ) : isFollowed && links ? (
@@ -195,7 +286,10 @@ function Entry({
           type="button"
           onClick={() => links.onOpen(number)}
           title={`Open #${number}`}
-          className={clsx("rounded px-1 text-fg underline-offset-2 hover:underline", focusRing)}
+          className={clsx(
+            "rounded px-1 text-fg underline-offset-2 hover:underline",
+            focusRing,
+          )}
         >
           #{number}
         </button>
@@ -205,11 +299,14 @@ function Entry({
           {links && (
             <Button
               className="h-5 px-1.5 text-2xs"
-              onClick={() => void follow()}
-              disabled={following}
-              title={`Follow #${number}`}
+              onClick={(event) => void follow(event.metaKey)}
+              disabled={following !== null}
+              title={followTooltip(number, links.onFollowMany ? stackSize : 1)}
             >
-              Follow
+              {following ??
+                (commandHeld && stackSize > 1 && links.onFollowMany
+                  ? `Follow stack (${stackSize})`
+                  : "Follow")}
             </Button>
           )}
         </span>
