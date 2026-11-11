@@ -419,7 +419,7 @@ export default function App() {
         githubStatus={githubStatus}
         onSyncNow={syncNow}
       />
-      <main className="relative flex min-w-0 flex-1 flex-col">
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <TabStrip
           tabs={tabs}
           active={view === "repositories" ? openPr && selectedPr : null}

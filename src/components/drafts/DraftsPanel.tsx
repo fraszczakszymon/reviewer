@@ -89,7 +89,7 @@ function DraftsPanel({
 
   return (
     <aside
-      className="flex h-full w-[26rem] shrink-0 flex-col border-l border-separator bg-window"
+      className="relative z-20 flex h-full w-[26rem] shrink-0 flex-col border-l border-separator bg-window"
       aria-label="Drafts"
     >
       <header

@@ -175,7 +175,7 @@ export function DiffViewer({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-separator px-4">
+      <div className="no-scrollbar flex h-9 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
         {view && progress && <ReviewMeter progress={progress} />}
         {view && progress?.left && <LinesLeft left={progress.left} />}
         {view && !!progress?.reopened && (
