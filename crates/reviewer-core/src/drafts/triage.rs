@@ -402,7 +402,7 @@ impl Core {
     /// Re-anchors `drafts` onto the PR's pinned revision `target` and stores the outcomes:
     /// carried drafts move, the others wait for triage. `from` is the revision a move left (the
     /// record of a catch-up has none).
-    fn reanchor_drafts(
+    pub(crate) fn reanchor_drafts(
         &self,
         repository_id: RepositoryId,
         number: u64,

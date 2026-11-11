@@ -658,6 +658,27 @@ impl Core {
     }
 }
 
+/// Queues a reply that your pending review on github.com already holds, inside the caller's
+/// transaction, so it's recorded as imported in the same breath (adopting the review, ticket 19:
+/// [`crate::adopt`]). Unchecked: GitHub took it, on a thread R10 just returned.
+pub(crate) fn insert_imported_reply(
+    conn: &rusqlite::Connection,
+    followed_pr_id: i64,
+    thread_id: &str,
+    body: &str,
+) -> Result<OutboxItemId> {
+    store::insert(
+        conn,
+        followed_pr_id,
+        &store::NewRow {
+            kind: OutboxKind::Reply,
+            thread_id: Some(thread_id),
+            body: Some(body),
+            action: None,
+        },
+    )
+}
+
 fn outbox_thread(thread: &ReviewThread) -> OutboxThread {
     let first = thread.comments.first();
     OutboxThread {

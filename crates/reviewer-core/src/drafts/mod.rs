@@ -142,6 +142,9 @@ pub struct Draft {
     /// publishing appends it to the review summary with its original file and line reference
     /// ([`Draft::reference`]). Its anchor stays where it was written and is never re-anchored.
     pub general: bool,
+    /// Imported from your pending review on github.com (ticket 19, [`crate::adopt`]), which is
+    /// replaced by the next published review. Cleared once that review is gone from GitHub.
+    pub imported: bool,
     pub created_at: String,
     pub updated_at: String,
     /// The whole anchor, for re-anchoring and publishing. Not sent to the UI.
@@ -377,6 +380,7 @@ pub(crate) struct StoredDraft {
     /// The PR's pinned revision.
     pub pinned_revision: u32,
     pub general: bool,
+    pub imported: bool,
 }
 
 impl From<StoredDraft> for Draft {
@@ -385,6 +389,7 @@ impl From<StoredDraft> for Draft {
         Draft {
             needs_triage: !stored.general && stored.revision != stored.pinned_revision,
             general: stored.general,
+            imported: stored.imported,
             id: stored.id,
             repository_id: stored.repository_id,
             number: stored.number,

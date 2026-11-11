@@ -26,9 +26,17 @@
 //!   The error names where it is now and the recorded revision to move to, if a sync already
 //!   fetched it. Moving there ([`Core::move_to_revision`]) re-anchors the drafts; those it can't
 //!   carry over need triage before publishing;
-//! - you have a pending review on the PR that Reviewer didn't start (R10). One that this app
-//!   started (the audit log has its W1) is a leftover of a publish that couldn't clean up, and
-//!   is deleted (W5) first. Adopting a pending review started on the website is ticket 19.
+//! - your pending review on github.com (R10) changed since it was last imported: comments added
+//!   there are imported first (drafts and queued replies), or it was submitted there and the
+//!   copies of its comments are removed, so the publish stops for a look at the preview (ticket
+//!   19, [`crate::adopt`]).
+//!
+//! **A pending review already on the PR** (R10; GitHub allows one per user per PR): one this app
+//! started (the audit log has its W1) is a leftover of a publish that couldn't clean up, and is
+//! deleted (W5) first. One you started on github.com is **adopted** ([`crate::adopt`]): its
+//! comments were imported as drafts and queued replies, so it is deleted (W5) right before W1 and
+//! they go out in the new review with the rest. Should the publish fail after that, they are still
+//! here, as ordinary drafts and replies.
 //!
 //! **The staged flow**: W1 starts a pending review at the pinned head (invisible to others),
 //! W2 adds each thread to it, W4 submits it with the summary and event. Every write is recorded
@@ -51,8 +59,6 @@
 //! go out without one (no W1/W4, no revision check). A W7 or W8 failing after W4 can't take the
 //! review back: [`PublishedReview::partial`] says so, and those items stay queued. Drafts that
 //! need triage still refuse the whole publish, outbox included.
-//!
-//! Later tickets slot in here: ticket 19 adopts a pending review instead of refusing it.
 
 mod outbox;
 mod plan;
@@ -67,11 +73,12 @@ use reviewer_github::{
 use serde::{Deserialize, Serialize};
 
 use crate::Core;
+use crate::adopt::{AdoptedReview, ReplacedReview};
 use crate::audit;
 use crate::drafts::{DiffSide, Draft, DraftId, DraftKind};
 use crate::error::{CoreError, ErrorMessage};
 use crate::follow::{FollowedPr, RevisionInfo};
-use crate::outbox::OutboxItem;
+use crate::outbox::{OutboxItem, OutboxItemId};
 use crate::registry::{Repository, RepositoryId};
 
 use plan::Plan;
@@ -166,6 +173,9 @@ pub struct PublishPreview {
     pub resolutions: Vec<PreviewResolution>,
     /// Queued top-level comments, posted once the review is submitted (W8).
     pub top_level_comments: Vec<OutboxItem>,
+    /// Your pending review on github.com, adopted (ticket 19): publishing replaces it with this
+    /// one (W5 before W1), which carries what was imported from it.
+    pub adopted_review: Option<AdoptedReview>,
 }
 
 /// A published review.
@@ -206,6 +216,8 @@ pub enum PublishProgress {
     Checking,
     /// Starting the pending review (W1).
     Starting,
+    /// Deleting your pending review from github.com, which this one replaces (W5, ticket 19).
+    Replacing,
     /// Posting comment `index` of `total` (W2), 1-based.
     Posting { index: usize, total: usize },
     /// Posting queued reply `index` of `total` inside the review (W3), 1-based.
@@ -257,10 +269,10 @@ pub enum PublishError {
     #[error("There's nothing to publish: write a summary or add a comment first.")]
     EmptyReview,
 
-    #[error(
-        "You already have a pending review on #{number} on GitHub, started outside Reviewer. Reviewer can't add to it yet: submit or discard it on GitHub, then publish again. Your drafts are kept."
-    )]
-    PendingReviewExists { number: u64 },
+    /// Your pending review on github.com changed since it was imported (ticket 19): new comments
+    /// were imported, or it was submitted there. Nothing was sent; the preview needs another look.
+    #[error("{message}")]
+    PendingReviewChanged { message: String },
 
     #[error("You're offline. Drafts stay saved; publish once you're back online.")]
     Offline,
@@ -289,7 +301,7 @@ impl PublishError {
             Self::DraftsNeedTriage { .. } => "drafts_need_triage",
             Self::OwnPullRequest => "own_pull_request",
             Self::EmptyReview => "empty_review",
-            Self::PendingReviewExists { .. } => "pending_review_exists",
+            Self::PendingReviewChanged { .. } => "pending_review_changed",
             Self::Offline => "offline",
             Self::Failed { .. } => "publish_failed",
             Self::RollbackFailed { .. } => "rollback_failed",
@@ -412,6 +424,7 @@ impl Core {
             replies: plan.outbox.replies,
             resolutions: plan.outbox.resolutions,
             top_level_comments: plan.outbox.comments,
+            adopted_review: self.adopted_review(repository_id, number)?,
         })
     }
 
@@ -474,7 +487,16 @@ impl Core {
                     return Err(PublishError::OwnPullRequest);
                 }
             }
-            self.clear_leftover_review(&pr, number)?;
+            let planned = (
+                plan.drafts.iter().map(|draft| draft.id).collect::<Vec<_>>(),
+                plan.outbox
+                    .items
+                    .iter()
+                    .map(|item| item.id)
+                    .collect::<Vec<_>>(),
+            );
+            let replaced =
+                self.clear_leftover_review(repository_id, &pr, &planned, &mut *progress)?;
 
             let mut run = Run {
                 github: self.github.as_ref(),
@@ -484,7 +506,12 @@ impl Core {
                 replies_posted: Vec::new(),
                 progress: &mut *progress,
             };
-            submitted = Some(run.publish(&snapshot.id, &plan, request)?);
+            // Once the adopted review was deleted, a failure says its comments are still here.
+            let published = run.publish(&snapshot.id, &plan, request);
+            submitted = Some(published.map_err(|error| match &replaced {
+                Some(replaced) => replaced.note(error),
+                None => error,
+            })?);
         }
 
         let published: Vec<&Draft> = plan.drafts.iter().collect();
@@ -618,28 +645,44 @@ impl Core {
     }
 
     /// R10 before W1: GitHub allows one pending review per PR. A leftover of an earlier publish
-    /// from this app is deleted (W5); one started elsewhere is refused (ticket 19 adopts it).
-    fn clear_leftover_review(&self, pr: &PrRef, number: u64) -> Result<()> {
+    /// from this app is deleted (W5). Otherwise ticket 19 takes over ([`crate::adopt`]): one you
+    /// started on github.com is adopted and deleted (W5) so that this review replaces it, carrying
+    /// what was imported from it. `planned` holds the drafts and outbox items this publish sends.
+    fn clear_leftover_review(
+        &self,
+        repository_id: RepositoryId,
+        pr: &PrRef,
+        planned: &(Vec<DraftId>, Vec<OutboxItemId>),
+        progress: &mut dyn FnMut(PublishProgress),
+    ) -> Result<Option<ReplacedReview>> {
+        let number = pr.number;
         let pending = self
             .github
             .pending_review(pr)
             .map_err(|error| refused("check for a pending review on GitHub", &error))?;
-        let Some(pending) = pending else {
-            return Ok(());
+        let leftover = match &pending {
+            Some(pending) => self
+                .store
+                .with(|conn| audit::started_here(conn, &pending.id))?,
+            None => false,
         };
-        let ours = self
-            .store
-            .with(|conn| audit::started_here(conn, &pending.id))?;
-        if !ours {
-            return Err(PublishError::PendingReviewExists { number });
-        }
+        let Some(pending) = pending.as_ref().filter(|_| leftover) else {
+            return self.replace_adopted_review(
+                repository_id,
+                pr,
+                pending.as_ref(),
+                planned,
+                progress,
+            );
+        };
         delete_pending(self.github.as_ref(), pr, &pending.id).map_err(|error| {
             PublishError::Failed {
                 message: format!(
                     "A pending review left on #{number} by an earlier publish couldn't be removed ({error}). Nothing new was sent, and your drafts are kept: try again in a moment."
                 ),
             }
-        })
+        })?;
+        Ok(None)
     }
 }
 
@@ -966,7 +1009,7 @@ impl Staged {
 
 /// W5 for a pending review, retried once. When GitHub's answer is an error, R10 tells whether
 /// the review is gone anyway (an answer lost after the delete went through).
-fn delete_pending(
+pub(crate) fn delete_pending(
     github: &(dyn GitHub + Send + Sync),
     pr: &PrRef,
     review_id: &str,

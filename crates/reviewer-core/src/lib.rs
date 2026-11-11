@@ -21,7 +21,8 @@
 //!   [`threads`] (existing review threads placed on the pinned revision, and the new-replies
 //!   badge), [`publisher`] (publishing drafts as one GitHub review), [`audit`] (the local log of
 //!   every GitHub write), [`outbox`] (queued replies, resolve actions and top-level comments,
-//!   sent with the review or right away).
+//!   sent with the review or right away), [`adopt`] (your pending review on github.com, imported
+//!   as drafts and queued replies, and replaced when publishing).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -30,6 +31,7 @@
 //!   [`ToolEnv::git`], so it resolves `git` on the user's shell PATH. A followed PR's clone and
 //!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
+pub mod adopt;
 pub mod audit;
 pub mod avatars;
 pub mod catalog;
@@ -60,6 +62,7 @@ use std::sync::{Arc, Mutex};
 
 use reviewer_github::{Client, GitHub};
 
+pub use adopt::{AdoptedReview, PendingReviewCheck};
 pub use audit::AuditEntry;
 pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};
 pub use catalog::CatalogOperation;
