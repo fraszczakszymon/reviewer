@@ -8,7 +8,7 @@ import { FollowEye, batchProgress, stackNumbers, type FollowMany } from "./follo
 export interface StackLinks {
   /** Numbers followed in this PR's repository. */
   followedNumbers: ReadonlySet<number>;
-  /** Opens a followed PR in a tab (or focuses its tab). */
+  /** Opens a followed PR. */
   onOpen: (number: number) => void;
   onFollow: (number: number) => Promise<void>;
   /** Follows several PRs in sequence (⌘-click on Follow: the whole stack). */

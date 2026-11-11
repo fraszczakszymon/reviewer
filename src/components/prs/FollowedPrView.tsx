@@ -54,7 +54,7 @@ export function FollowedPrView({
   /** Back to the repository's PR list. */
   onBack: () => void;
   onUnfollow: () => void;
-  /** Makes the stack breadcrumb clickable (open in a tab / follow). */
+  /** Makes the stack breadcrumb clickable (open / follow). */
   stackLinks?: StackLinks;
   /** The review moved to another revision (ticket 11): reload the followed PRs. */
   onRevisionMoved?: () => void;

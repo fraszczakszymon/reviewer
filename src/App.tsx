@@ -10,15 +10,7 @@ import { useDraftsChanged } from "./components/drafts/store";
 import { TriagePanelHost } from "./components/triage/TriagePanel";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
-import { TabStrip } from "./components/tabs/TabStrip";
-import { installCloseTabMenu } from "./components/tabs/closeTabMenu";
-import {
-  loadTabs,
-  moveTab,
-  neighbourAfterClose,
-  saveTabs,
-  touchRecent,
-} from "./components/tabs/tabState";
+import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
 import {
   confirmRemoveRepository,
@@ -41,10 +33,10 @@ const INFO_NOTICE_MS = 4000;
 
 export default function App() {
   const [repositories, setRepositories] = useState<Repository[] | null>(null);
-  // Open PR tabs are restored from the last run (pruned against the followed list once it loads).
-  const [restored] = useState(loadTabs);
+  // The PR open at the last quit is reopened (dropped once the followed list loads, if unfollowed).
+  const [restored] = useState(loadOpenPr);
   const [selectedId, setSelectedId] = useState<RepositoryId | null>(
-    restored.active?.repositoryId ?? null,
+    restored?.repositoryId ?? null,
   );
   const [view, setView] = useState<View>("repositories");
   const [environment, setEnvironment] = useState<Environment | null>(null);
@@ -56,12 +48,12 @@ export default function App() {
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const [followed, setFollowed] = useState<FollowedPr[] | null>(null);
-  // Tab model: `tabs` (strip order) holds every open PR; `selectedPr` is the active tab, or null
-  // while the repository view shows. `mounted` is the LRU of tabs whose DiffViewer stays mounted.
-  const [tabs, setTabs] = useState<PrKey[]>(restored.tabs);
-  const [selectedPr, setSelectedPr] = useState<PrKey | null>(restored.active);
+  // `selectedPr` is the open followed PR, or null while a repository view shows. `mounted` is the
+  // LRU of recently opened PRs whose views stay mounted while hidden, so switching back between
+  // them keeps scroll and expanded state.
+  const [selectedPr, setSelectedPr] = useState<PrKey | null>(restored);
   const [mounted, setMounted] = useState<PrKey[]>(() =>
-    restored.active ? touchRecent([], restored.active) : [],
+    restored ? touchRecent([], restored) : [],
   );
 
   const showNotice = useCallback((tone: Notice["tone"], message: string) => {
@@ -196,43 +188,12 @@ export default function App() {
     setView("repositories");
   }, []);
 
-  // Followed PRs (ticket 03): opening one opens a tab, or focuses its existing tab (ticket 06).
+  // Followed PRs (ticket 03): opening one shows it in the main area. No tabs (dropped 2026-11-12).
   const selectPr = useCallback((pr: PrKey) => {
     setSelectedId(pr.repositoryId);
     setSelectedPr(pr);
-    setTabs((current) => (current.some((t) => samePr(t, pr)) ? current : [...current, pr]));
     setMounted((current) => touchRecent(current, pr));
     setView("repositories");
-  }, []);
-
-  const closeTab = useCallback(
-    (pr: PrKey) => {
-      const index = tabs.findIndex((t) => samePr(t, pr));
-      if (index < 0) return;
-      if (samePr(selectedPr, pr)) {
-        const next = neighbourAfterClose(tabs, index);
-        if (next) {
-          setSelectedId(next.repositoryId);
-          setMounted((current) => touchRecent(current, next));
-        }
-        setSelectedPr(next);
-      }
-      setTabs(tabs.filter((t) => !samePr(t, pr)));
-      setMounted((current) => current.filter((t) => !samePr(t, pr)));
-    },
-    [tabs, selectedPr],
-  );
-
-  /** ⌘W: closes the active tab; false when there is none (the window closes instead). */
-  const closeActiveTab = useCallback(() => {
-    if (!selectedPr || view !== "repositories") return false;
-    closeTab(selectedPr);
-    return true;
-  }, [selectedPr, view, closeTab]);
-  const closeActiveTabRef = useRef(closeActiveTab);
-  closeActiveTabRef.current = closeActiveTab;
-  useEffect(() => {
-    void installCloseTabMenu(() => closeActiveTabRef.current());
   }, []);
 
   const followPr = useCallback(
@@ -302,14 +263,13 @@ export default function App() {
     if (!followed) return;
     const isFollowed = (pr: PrKey) => followed.some((f) => samePr(f, pr));
     if (selectedPr && !isFollowed(selectedPr)) setSelectedPr(null);
-    if (tabs.some((t) => !isFollowed(t))) setTabs(tabs.filter(isFollowed));
     if (mounted.some((t) => !isFollowed(t))) setMounted(mounted.filter(isFollowed));
-  }, [followed, selectedPr, tabs, mounted]);
+  }, [followed, selectedPr, mounted]);
 
-  // Tabs and their order survive a restart.
+  // The open PR survives a restart.
   useEffect(() => {
-    saveTabs({ tabs, active: selectedPr });
-  }, [tabs, selectedPr]);
+    saveOpenPr(selectedPr);
+  }, [selectedPr]);
 
   // "Set up in Settings › LLM" from a view deep inside a PR: open Settings at that section.
   useEffect(() => {
@@ -332,27 +292,6 @@ export default function App() {
       if (command && event.key.toLowerCase() === "o") {
         event.preventDefault();
         void addRepository();
-      } else if (command && /^[1-9]$/.test(event.key) && tabs.length > 0) {
-        // ⌘1–⌘8 pick that tab; ⌘9 the last one (as in browsers).
-        event.preventDefault();
-        const target = event.key === "9" ? tabs[tabs.length - 1] : tabs[Number(event.key) - 1];
-        if (target) selectPr(target);
-      } else if (command && event.key.toLowerCase() === "w") {
-        // Normally handled by the "Close Tab" menu item; this covers a menu that failed to install.
-        event.preventDefault();
-        closeActiveTab();
-      } else if (
-        event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        event.key === "Tab" &&
-        tabs.length > 0
-      ) {
-        event.preventDefault();
-        const current = tabs.findIndex((t) => samePr(t, selectedPr));
-        const step = event.shiftKey ? -1 : 1;
-        const from = current < 0 ? (step > 0 ? -1 : 0) : current;
-        selectPr(tabs[(from + step + tabs.length) % tabs.length]);
       } else if (command && event.key === ",") {
         event.preventDefault();
         setView((current) => (current === "settings" ? "repositories" : "settings"));
@@ -381,9 +320,6 @@ export default function App() {
     view,
     selected,
     selectedPr,
-    tabs,
-    selectPr,
-    closeActiveTab,
   ]);
 
   const banner = <ToolWarnings environment={environment} githubStatus={githubStatus} />;
@@ -396,14 +332,15 @@ export default function App() {
       ),
     [followed, selectedId],
   );
-  // Followed PRs whose views are mounted (active + recently used tabs), in tab order.
-  const mountedPrs = useMemo(() => {
-    const open = (followed ?? []).filter((pr) => tabs.some((t) => samePr(t, pr)));
-    return tabs
-      .filter((t) => mounted.some((m) => samePr(m, t)) || samePr(t, selectedPr))
-      .map((t) => open.find((pr) => samePr(pr, t)))
-      .filter((pr): pr is FollowedPr => !!pr);
-  }, [followed, tabs, mounted, selectedPr]);
+  // Followed PRs whose views are mounted (the open one + recently opened ones), in the followed
+  // list's order: a stable order, so React never moves a hidden view (and loses its scroll).
+  const mountedPrs = useMemo(
+    () =>
+      (followed ?? []).filter(
+        (pr) => samePr(pr, selectedPr) || mounted.some((m) => samePr(m, pr)),
+      ),
+    [followed, mounted, selectedPr],
+  );
   const followedNumbersOf = useCallback(
     (repositoryId: RepositoryId) =>
       new Set(
@@ -440,14 +377,6 @@ export default function App() {
         onSyncNow={syncNow}
       />
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TabStrip
-          tabs={tabs}
-          active={view === "repositories" ? openPr && selectedPr : null}
-          followed={followed}
-          onSelect={selectPr}
-          onClose={closeTab}
-          onMove={(from, to) => setTabs((current) => moveTab(current, from, to))}
-        />
         <div className="relative min-h-0 flex-1">
           {/* Followed PR views stay mounted while hidden, so scroll and expanded state survive. */}
           {mountedPrs.map((pr) => {

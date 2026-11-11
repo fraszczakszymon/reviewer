@@ -892,7 +892,7 @@ export function KeyHints({
 
 /**
  * "Hide whitespace" (GitHub's `?w=1`): one global preference, remembered on this Mac. Every
- * mounted viewer follows it, so flipping it in one PR tab reloads the others too.
+ * mounted viewer follows it, so flipping it in one PR reloads the others too.
  */
 export const HIDE_WHITESPACE = "viewer.hideWhitespace";
 
