@@ -86,12 +86,15 @@ esac
             })
     }
 
-    /// Opens the core as the app does on launch (again, for a "restart").
+    /// Opens the core as the app does on launch (again, for a "restart"). Writes to the fake
+    /// GitHub are recorded in that core's audit log, as the app's `gh` client's are.
     pub fn open_core(&self) -> Core {
         let config = CoreConfig::new(self.data.path())
             .tools(self.tools())
             .github(Arc::new(self.github.clone()));
-        Core::open(config).expect("open core")
+        let core = Core::open(config).expect("open core");
+        self.github.set_write_observer(core.audit_observer());
+        core
     }
 
     /// A core with the clone registered.

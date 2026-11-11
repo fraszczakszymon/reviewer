@@ -35,6 +35,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 ## Core wiring (how the crates come together)
 
 - `reviewer-core` receives its GitHub client through `CoreConfig::github(Arc<dyn GitHub + Send + Sync>)`. The app uses the `gh` CLI client; tests use `reviewer_github::fake::FakeGitHub`. Never let a test reach the real GitHub.
+- Every GitHub write is recorded in the audit log by the client's write observer: `Core::open` installs it on the `gh` client; an injected client needs `Core::audit_observer()` installed (the tests' `Scenario::open_core` does it). Wrap writes in `audit::scope(repo, number)` so entries name their PR.
 - Git work goes through `reviewer-git` (`Git::new().with_path(..)` with the same PATH as `ToolEnv`, then `Repo::open`). Don't spawn `git` ad hoc in core for anything `reviewer-git` already does.
 - New tables come from **append-only** migrations in `reviewer-core` (`storage/migrations/NNNN_*.sql` plus an entry in `migrations.rs`). Never edit a shipped migration. When agents work in parallel, each is told which migration numbers it may use.
 - Each feature is a module in `reviewer-core` with its own `impl Core` block, a Tauri command per method in `src-tauri/src/commands.rs`, and a typed wrapper in `src/lib/core.ts`.

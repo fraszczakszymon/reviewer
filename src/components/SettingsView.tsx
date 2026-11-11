@@ -14,6 +14,7 @@ import {
 } from "../lib/core";
 import { displayPath } from "../lib/format";
 import { ViewerSettings } from "./diff/ViewerSettings";
+import { AuditLogSection } from "./publish/AuditLog";
 import { Badge, Button, Kbd, RichText } from "./ui";
 import { toggleShortcutsOverlay } from "./shortcuts/ShortcutsOverlay";
 
@@ -64,6 +65,7 @@ export function SettingsView({
             </p>
             <GitHubStatusLine status={githubStatus} />
             <CatalogTable catalog={catalog} />
+            <AuditLogSection />
           </section>
 
           <section aria-labelledby="open-in">

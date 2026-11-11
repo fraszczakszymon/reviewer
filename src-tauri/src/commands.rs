@@ -5,6 +5,7 @@
 
 use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
+use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
 use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
@@ -15,7 +16,9 @@ use reviewer_core::{
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use reviewer_core::{NoiseFile, NoiseSettings};
 use reviewer_core::{PrStructure, ReadingDirection};
-use tauri::{AppHandle, Manager};
+use reviewer_core::{PublishRequest, PublishedReview};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::editors::{self, Editors};
 use crate::shell_path;
@@ -664,4 +667,74 @@ pub async fn mark_pull_request_opened(
         core.mark_pull_request_opened(repository_id, number)
     })
     .await
+}
+
+// ─── Publishing (ticket 17) ─────────────────────────────────────────────────
+
+/// Emitted with a [`PublishProgressEvent`] as each step of a publish starts.
+pub const PUBLISH_EVENT: &str = "publish-progress";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishProgressEvent {
+    pub repository_id: RepositoryId,
+    pub number: u64,
+    pub progress: PublishProgress,
+}
+
+/// Exactly what publishing would send (works offline; nothing reaches GitHub).
+#[tauri::command]
+pub async fn publish_preview(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    request: PublishRequest,
+) -> Result<PublishPreview, ErrorMessage> {
+    with_core(app, move |core| {
+        core.publish_preview(repository_id, number, &request)
+    })
+    .await
+}
+
+/// Publishes a PR's drafts as one review. Progress arrives as `publish-progress` events; a
+/// refusal or failure comes back as a [`PublishFailure`]. On success the background sync is
+/// woken, so the new threads and the review show.
+#[tauri::command]
+pub async fn publish_review(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    request: PublishRequest,
+) -> Result<PublishedReview, PublishFailure> {
+    let handle = app.clone();
+    let published = tauri::async_runtime::spawn_blocking(move || {
+        let core = handle.state::<AppState>().core()?;
+        core.publish_review_with_progress(repository_id, number, &request, &mut |progress| {
+            let event = PublishProgressEvent {
+                repository_id,
+                number,
+                progress,
+            };
+            let _ = handle.emit(PUBLISH_EVENT, event);
+        })
+        .map_err(PublishFailure::from)
+    })
+    .await
+    .map_err(|error| {
+        PublishFailure::from(ErrorMessage::new(
+            "internal",
+            format!("Publishing stopped unexpectedly: {error}. Your drafts are kept."),
+        ))
+    })??;
+    app.state::<SyncWorker>().request();
+    Ok(published)
+}
+
+/// The most recent writes to GitHub, newest first (Settings › GitHub access).
+#[tauri::command]
+pub async fn audit_log(
+    app: AppHandle,
+    limit: Option<usize>,
+) -> Result<Vec<AuditEntry>, ErrorMessage> {
+    with_core(app, move |core| core.audit_log(limit.unwrap_or(200))).await
 }

@@ -29,14 +29,12 @@
 //!   a general PR comment ([`Draft::general`]).
 //!
 //! Integration points:
-//! - Publishing (ticket 17) sends [`Core::publishable_drafts`]: never a draft that
-//!   [`Draft::needs_triage`]. A line or file draft goes at [`reviewer_anchor::Anchor::thread_anchor`]
-//!   (a line or file-level thread), with a quote of [`Draft::quote`] and a commit permalink
-//!   prepended when [`Anchor::publishes_as_file`] says the lines are outside the diff. A
-//!   [`Draft::general`] draft is appended to the review summary with [`Draft::reference`], whatever
-//!   revision it was written on. When the remote head moved, publishing moves the review
-//!   ([`Core::move_to_revision`], which re-anchors) and, if [`crate::MoveReport::drafts`] says
-//!   drafts need triage, sends the reviewer through triage first.
+//! - Publishing ([`crate::publisher`], ticket 17) sends [`Draft::body`] at
+//!   [`reviewer_anchor::Anchor::thread_anchor`] (a line or file-level thread), prepending a quote
+//!   of [`Draft::quote`] and a commit permalink when [`Anchor::publishes_as_file`] says the lines
+//!   are outside the diff, and deletes the drafts it published. It refuses while any draft
+//!   [`Draft::needs_triage`]; a [`Draft::general`] draft goes into the review summary with
+//!   [`Draft::reference`], whatever revision it was written on.
 
 mod store;
 mod triage;
@@ -202,6 +200,16 @@ impl Core {
     /// Deletes a draft. Deleting one that is already gone does nothing.
     pub fn delete_draft(&self, id: DraftId) -> Result<()> {
         self.store.with(|conn| store::delete(conn, id))
+    }
+
+    /// Removes drafts that were just published (ticket 17). A draft edited while it was being
+    /// published stays: what was sent is no longer what it says. Returns how many were removed.
+    pub(crate) fn delete_published_drafts(&self, drafts: &[&Draft]) -> Result<usize> {
+        let keys: Vec<(DraftId, &str)> = drafts
+            .iter()
+            .map(|draft| (draft.id, draft.updated_at.as_str()))
+            .collect();
+        self.store.with(|conn| store::delete_published(conn, &keys))
     }
 
     /// One draft.

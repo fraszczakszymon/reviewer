@@ -19,7 +19,8 @@
 //!   `reviewer-structure`), [`drafts`] (local review comments and their anchors), [`editor`]
 //!   (where to open a file in an editor: your worktree at the pinned head, or a managed one),
 //!   [`threads`] (existing review threads placed on the pinned revision, and the new-replies
-//!   badge).
+//!   badge), [`publisher`] (publishing drafts as one GitHub review), [`audit`] (the local log of
+//!   every GitHub write).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -28,6 +29,7 @@
 //!   [`ToolEnv::git`], so it resolves `git` on the user's shell PATH. A followed PR's clone and
 //!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
+pub mod audit;
 pub mod avatars;
 pub mod catalog;
 pub mod commits;
@@ -39,6 +41,7 @@ pub mod environment;
 pub mod error;
 pub mod follow;
 pub mod github;
+pub mod publisher;
 pub mod pull_requests;
 pub mod registry;
 pub mod repo_settings;
@@ -54,6 +57,7 @@ use std::sync::{Arc, Mutex};
 
 use reviewer_github::{Client, GitHub};
 
+pub use audit::AuditEntry;
 pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};
 pub use catalog::CatalogOperation;
 pub use commits::RevisionCommit;
@@ -72,6 +76,10 @@ pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
+pub use publisher::{
+    MovedTo, PreviewComment, PreviewPlacement, PublishError, PublishFailure, PublishPreview,
+    PublishProgress, PublishRequest, PublishedReview, ReviewEvent,
+};
 pub use pull_requests::{
     CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList,
     PullRequestRow,
@@ -157,7 +165,8 @@ impl CoreConfig {
 /// The core service. Cheap to share behind an `Arc`; every method takes `&self` and is safe to
 /// call from several threads (storage access is serialised internally).
 pub struct Core {
-    store: Store,
+    /// Shared with the audit log's write observer, which records writes as they happen.
+    store: Arc<Store>,
     tools: ToolEnv,
     github: SharedGitHub,
     /// Serialises following and unfollowing, which write refs in clones as well as rows.
@@ -170,15 +179,22 @@ pub struct Core {
     avatars: avatars::AvatarCache,
     /// Recent PR structures for the top-to-bottom view (see [`structure`]).
     structures: structure::StructureCache,
+    /// Keeps publishes from overlapping (see [`publisher`]).
+    publish_lock: Mutex<()>,
 }
 
 impl Core {
     /// Opens (creating if needed) the local database and brings its schema up to date.
     pub fn open(config: CoreConfig) -> Result<Self> {
-        let store = Store::open(&config.data_dir)?;
-        let github = config
-            .github
-            .unwrap_or_else(|| Arc::new(Client::gh(config.tools.search_path())));
+        let store = Arc::new(Store::open(&config.data_dir)?);
+        // Every write the `gh` client makes is recorded in the audit log. An injected client
+        // gets the observer from its owner (see `Core::audit_observer`).
+        let github = config.github.unwrap_or_else(|| {
+            let audit = Arc::new(audit::AuditRecorder {
+                store: Arc::clone(&store),
+            });
+            Arc::new(Client::gh(config.tools.search_path()).with_write_observer(audit))
+        });
         let avatar_fetcher = config
             .avatar_fetcher
             .unwrap_or_else(|| Arc::new(HttpAvatarFetcher::new()));
@@ -191,6 +207,7 @@ impl Core {
             diffs: diff::DiffCache::default(),
             avatars: avatars::AvatarCache::new(&config.data_dir, avatar_fetcher),
             structures: structure::StructureCache::default(),
+            publish_lock: Mutex::new(()),
         })
     }
 

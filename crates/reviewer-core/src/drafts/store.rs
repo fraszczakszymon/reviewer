@@ -67,6 +67,21 @@ pub(super) fn delete(conn: &mut Connection, id: DraftId) -> Result<()> {
     Ok(())
 }
 
+/// Deletes published drafts, each only if it still reads as it was published (`updated_at`
+/// unchanged), in one transaction. Returns how many were deleted.
+pub(super) fn delete_published(conn: &mut Connection, drafts: &[(DraftId, &str)]) -> Result<usize> {
+    let tx = conn.transaction()?;
+    let mut deleted = 0;
+    for (id, updated_at) in drafts {
+        deleted += tx.execute(
+            "DELETE FROM drafts WHERE id = ?1 AND updated_at = ?2",
+            params![id.0, updated_at],
+        )?;
+    }
+    tx.commit()?;
+    Ok(deleted)
+}
+
 /// Drafts matching `filter`, unordered.
 pub(super) fn load(conn: &Connection, filter: Filter) -> Result<Vec<Draft>> {
     let (id, repository_id, number) = match filter {

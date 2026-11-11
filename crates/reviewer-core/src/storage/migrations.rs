@@ -62,11 +62,9 @@ const MIGRATIONS: &[Migration] = &[
         version: 12,
         sql: include_str!("migrations/0012_review_threads.sql"),
     },
-    // Reserved for ticket 17 (publishing: `0013_*.sql`), built in parallel with ticket 16. When
-    // the two branches merge, ticket 17's entry replaces this placeholder.
     Migration {
         version: 13,
-        sql: "",
+        sql: include_str!("migrations/0013_github_audit_log.sql"),
     },
     Migration {
         version: 14,
@@ -112,7 +110,7 @@ mod tests {
         let version: u32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, MIGRATIONS.len() as u32);
+        assert_eq!(version, MIGRATIONS.last().unwrap().version);
         // Re-applying is a no-op.
         apply(&mut conn).unwrap();
     }
