@@ -9,6 +9,7 @@ use reviewer_core::{
     PrFilter, PullRequestList, Registration, Repository, RepositoryId, ReviewProgress, ReviewState,
     RevisionCommit,
 };
+use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use tauri::{AppHandle, Manager};
 
 use crate::editors::{self, Editors};
@@ -408,4 +409,50 @@ pub async fn unapply_blocks(
         core.unapply_blocks(repository_id, number, &blocks)
     })
     .await
+}
+
+// ─── Drafts (local review comments) ─────────────────────────────────────────
+
+#[tauri::command]
+pub async fn create_draft(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    draft: NewDraft,
+) -> Result<Draft, ErrorMessage> {
+    with_core(app, move |core| {
+        core.create_draft(repository_id, number, &draft)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn update_draft(
+    app: AppHandle,
+    id: DraftId,
+    body: String,
+) -> Result<Draft, ErrorMessage> {
+    with_core(app, move |core| core.update_draft(id, &body)).await
+}
+
+#[tauri::command]
+pub async fn delete_draft(app: AppHandle, id: DraftId) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| core.delete_draft(id)).await
+}
+
+#[tauri::command]
+pub async fn pull_request_drafts(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Vec<Draft>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pull_request_drafts(repository_id, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_drafts(app: AppHandle) -> Result<Vec<PullRequestDrafts>, ErrorMessage> {
+    with_core(app, |core| core.list_drafts()).await
 }
