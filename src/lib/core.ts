@@ -7,6 +7,8 @@
  * `message` is written for the user.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { Menu, PredefinedMenuItem } from "@tauri-apps/api/menu";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 
 // ─── Types (mirror reviewer-core) ───────────────────────────────────────────
@@ -127,6 +129,7 @@ export const core = {
   listRepositories: () => call<Repository[]>("list_repositories"),
   registerRepository: (path: string) => call<Registration>("register_repository", { path }),
   removeRepository: (id: RepositoryId) => call<void>("remove_repository", { id }),
+  revealRepositoryInFinder: (id: RepositoryId) => call<void>("reveal_repository_in_finder", { id }),
 };
 
 // ─── Native dialogs ─────────────────────────────────────────────────────────
@@ -155,4 +158,41 @@ export async function confirmRemoveRepository(repository: Repository): Promise<b
       cancelLabel: "Cancel",
     },
   );
+}
+
+// ─── Native menus ───────────────────────────────────────────────────────────
+
+/** Where a native menu pops up, in window coordinates (CSS pixels). */
+export interface MenuAnchor {
+  x: number;
+  y: number;
+}
+
+/**
+ * The "Open" menu of a repository (and, with `onRemove`, its full context menu), as a native
+ * macOS menu. Errors from the chosen action go to `onError`.
+ */
+export async function showRepositoryMenu(
+  repository: Repository,
+  at: MenuAnchor,
+  { onRemove, onError }: { onRemove?: () => void; onError: (error: unknown) => void },
+): Promise<void> {
+  const items = [
+    {
+      id: "open-finder",
+      text: onRemove ? "Open in Finder" : "In Finder",
+      action: () => core.revealRepositoryInFinder(repository.id).catch(onError),
+    },
+    { id: "open-ide", text: onRemove ? "Open in IDE (soon)" : "In IDE (soon)", enabled: false },
+  ];
+  const menu = await Menu.new({
+    items: onRemove
+      ? [
+          ...items,
+          await PredefinedMenuItem.new({ item: "Separator" }),
+          { id: "remove", text: "Remove from List…", action: onRemove },
+        ]
+      : items,
+  });
+  await menu.popup(new LogicalPosition(at.x, at.y));
 }

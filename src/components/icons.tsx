@@ -82,3 +82,15 @@ export const WarningIcon = (props: IconProps) => (
     <path d="M8 6.5v3M8 11.25v.01" />
   </Icon>
 );
+
+export const OpenIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M9 3h4v4M13 3L7.5 8.5M11.5 9.5V13h-8.5V4.5H6.5" />
+  </Icon>
+);
+
+export const ChevronDownIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M4.5 6.5L8 10l3.5-3.5" />
+  </Icon>
+);

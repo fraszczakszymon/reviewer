@@ -185,6 +185,7 @@ export default function App() {
         onAdd={() => void addRepository()}
         onRemove={(repository) => void removeRepository(repository)}
         onOpenSettings={() => setView("settings")}
+        onError={showError}
       />
       <main className="relative min-w-0 flex-1">
         {view === "settings" ? (

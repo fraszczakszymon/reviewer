@@ -62,6 +62,47 @@ pub async fn register_repository(
     with_core(app, move |core| core.register_repository(&path)).await
 }
 
+/// Opens the repository's main clone (or, failing that, its first worktree) in Finder. Takes an
+/// id rather than a path, so the UI can only open folders of registered repositories.
+#[tauri::command]
+pub async fn reveal_repository_in_finder(
+    app: AppHandle,
+    id: RepositoryId,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| core.repository(id))
+        .await
+        .and_then(|repository| {
+            let folder = repository
+                .folders
+                .iter()
+                .find(|folder| folder.is_main)
+                .or_else(|| repository.folders.first())
+                .ok_or_else(|| {
+                    ErrorMessage::new(
+                        "folder_not_found",
+                        format!(
+                            "No local folder of {} was found. Was the clone moved or deleted?",
+                            repository.full_name
+                        ),
+                    )
+                })?;
+            std::process::Command::new("/usr/bin/open")
+                .arg(&folder.path)
+                .status()
+                .map_err(|error| {
+                    ErrorMessage::new("open_failed", format!("Couldn't open Finder: {error}"))
+                })
+                .and_then(|status| {
+                    status.success().then_some(()).ok_or_else(|| {
+                        ErrorMessage::new(
+                            "open_failed",
+                            format!("Finder couldn't open {}.", folder.path),
+                        )
+                    })
+                })
+        })
+}
+
 #[tauri::command]
 pub async fn remove_repository(app: AppHandle, id: RepositoryId) -> Result<(), ErrorMessage> {
     with_core(app, move |core| core.remove_repository(id)).await
