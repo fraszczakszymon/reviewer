@@ -17,8 +17,8 @@
  *   card names its line;
  * - the comment box goes where a draft on its target would, after any drafts already there.
  *
- * Collapsed files show no drafts, like the rest of their content; a box being written there
- * shows below the header.
+ * Collapsed files (by hand, or fully applied) show no comments, like the rest of their content;
+ * their header counts the drafts instead, and opening a box on one expands it first.
  */
 import type { DiffFile, Draft, DraftTarget } from "../../lib/core";
 import type { Row, StreamModel } from "../diff/model";
@@ -105,14 +105,7 @@ export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftL
   for (const [fileIndex, { top, lines }] of perFile) {
     const header = fileRows[fileIndex];
     if (header === undefined) continue;
-    if (layout.collapsed(fileIndex)) {
-      // Only a box being written shows, below the header.
-      const box = [...top, ...lines.map((placed) => placed.item)].find(
-        (item) => item.kind === "composer",
-      );
-      if (box) insertAfter(header, box);
-      continue;
-    }
+    if (layout.collapsed(fileIndex)) continue;
     const end = (fileRows[fileIndex + 1] ?? rows.length) - 1;
     for (const item of top) insertAfter(header, item);
     if (lines.length === 0) continue;

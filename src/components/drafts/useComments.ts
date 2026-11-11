@@ -238,11 +238,14 @@ export function useComments({
     [enabled, baseModel, files, showDrafts, drafts, composer, view, states],
   );
 
-  const latest = useRef({ model, files, selection, composer, focus, number });
-  latest.current = { model, files, selection, composer, focus, number };
+  const latest = useRef({ model, files, states, selection, composer, focus, number, onExpandFile });
+  latest.current = { model, files, states, selection, composer, focus, number, onExpandFile };
 
-  /** Opens the box on lines of a file (or the whole file), which then show as selected. */
+  /** Opens the box on lines of a file (or the whole file), which then show as selected. A
+   * collapsed file expands first: comments show only in expanded files. */
   const open = useCallback((file: number, range: LineRange | null) => {
+    const { states, onExpandFile } = latest.current;
+    if (states[file]?.collapsed) onExpandFile?.(file);
     setEditing(null);
     setComposer(composerOn(latest.current.files, file, range));
     const current = latest.current.selection;
