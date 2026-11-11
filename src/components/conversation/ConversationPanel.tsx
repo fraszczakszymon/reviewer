@@ -1,11 +1,21 @@
 import clsx from "clsx";
-import { useEffect, useState } from "react";
-import { core, type Conversation, type ConversationItem, type FollowedPr } from "../../lib/core";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  core,
+  type Conversation,
+  type ConversationItem,
+  type FollowedPr,
+  type PullRequestThreads,
+  type Thread,
+} from "../../lib/core";
+import { originLocation } from "../threads/format";
+import { ThreadCard } from "../threads/ThreadCard";
 import { absoluteTime, relativeTime, useNow } from "../prs/format";
 import { Badge } from "../ui";
 import { isCodeRabbitWalkthrough, walkthroughId, walkthroughSummary } from "./coderabbit";
 import "./conversation.css";
 import { Markdown } from "./Markdown";
+import { buildTimeline, isBotEntry } from "./timeline";
 
 const HIDE_BOTS_KEY = "reviewer.conversation.hideBots";
 
@@ -64,11 +74,15 @@ export function useConversation(pr: FollowedPr): ConversationState {
   return loaded;
 }
 
-/** Reviews and comments (the description doesn't count), for the Discussions tab's count. */
-export function conversationCount(loaded: ConversationState): number | null {
-  return loaded.state === "ready"
-    ? loaded.conversation.items.filter((item) => item.kind !== "description").length
-    : null;
+/** Reviews, comments and review threads (the description doesn't count), for the
+ * Discussions tab's count. */
+export function conversationCount(
+  loaded: ConversationState,
+  threads: PullRequestThreads | null,
+): number | null {
+  if (loaded.state !== "ready") return null;
+  const items = loaded.conversation.items.filter((item) => item.kind !== "description").length;
+  return items + (threads ? threads.placed.length + threads.outdated.length : 0);
 }
 
 function useOnline(): boolean {
@@ -86,31 +100,63 @@ function useOnline(): boolean {
 }
 
 /**
- * The conversation of a followed PR as a full-height view (the Discussions tab): review
- * summaries and top-level comments in time order, as GitHub-flavoured markdown, with bots marked,
- * CodeRabbit's walkthrough collapsed and a "Hide bots" filter. The description comes first unless
- * `showDescription` is off (the Overview tab shows it). Everything comes from the local cache;
- * sync refreshes it.
+ * The conversation of a followed PR as a full-height view (the Discussions tab), laid out like
+ * GitHub's Conversation tab: top-level comments, review summaries and review threads in time
+ * order, each thread under the review it came with and showing the code it was written on (see
+ * `timeline.ts`). GitHub-flavoured markdown, bots marked, CodeRabbit's walkthrough collapsed and a
+ * "Hide bots" filter. The description comes first unless `showDescription` is off (the Overview
+ * tab shows it). Everything comes from the local cache; sync refreshes it.
  */
 export function ConversationView({
   loaded,
   showDescription = true,
+  threads = null,
+  onReply,
 }: {
   loaded: ConversationState;
   showDescription?: boolean;
+  /** The PR's review threads (placed and outdated); null while loading. */
+  threads?: Thread[] | null;
+  /** Reply on a thread (the outbox). */
+  onReply?: (thread: Thread) => void;
 }) {
   const [hideBots, setHideBots] = useState(readHideBots);
   const online = useOnline();
   const now = useNow(30_000);
   const conversation = loaded.state === "ready" ? loaded.conversation : null;
-  const items = (conversation?.items ?? []).filter(
-    (item) => showDescription || item.kind !== "description",
-  );
+  const items = conversation?.items ?? [];
+  const description = showDescription
+    ? items.find((item) => item.kind === "description")
+    : undefined;
   const walkthrough = walkthroughId(items);
-  const shown = hideBots
-    ? items.filter((item) => !(item.isBot && item.kind !== "description"))
-    : items;
-  const hidden = items.length - shown.length;
+  const timeline = useMemo(() => buildTimeline(items, threads ?? []), [items, threads]);
+  const shown = hideBots ? timeline.filter((entry) => !isBotEntry(entry)) : timeline;
+  const hidden = timeline.length - shown.length;
+  /** Threads whose folded state the reader flipped (resolved ones start folded). */
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
+  const threadCards = (list: Thread[]) =>
+    list.length > 0 && (
+      <div className="space-y-1.5 border-t border-separator px-3 py-2">
+        {list.map((thread) => (
+          <ThreadCard
+            key={thread.id}
+            thread={thread}
+            collapsed={thread.isResolved !== flipped.has(thread.id)}
+            onToggle={() =>
+              setFlipped((current) => {
+                const next = new Set(current);
+                if (next.has(thread.id)) next.delete(thread.id);
+                else next.add(thread.id);
+                return next;
+              })
+            }
+            location={<span className="font-mono">{originLocation(thread)}</span>}
+            onReply={onReply}
+            snippet
+          />
+        ))}
+      </div>
+    );
 
   return (
     <section aria-label="Discussions" className="flex h-full min-h-0 flex-col">
@@ -143,19 +189,43 @@ export function ConversationView({
         <div className="mx-auto max-w-3xl space-y-3 p-4">
           {loaded.state === "loading" && <p className="text-muted">Loading…</p>}
           {loaded.state === "error" && <p className="text-danger">{loaded.message}</p>}
+          {description && (
+            <Entry item={description} now={now} collapsible={false} />
+          )}
           {loaded.state === "ready" && shown.length === 0 && (
             <p className="text-muted">
               {hidden > 0 ? "Only bots have commented." : "No reviews or comments yet."}
             </p>
           )}
-          {shown.map((item) => (
-            <Entry
-              key={`${item.kind}-${item.id}`}
-              item={item}
-              now={now}
-              collapsible={item.id === walkthrough && isCodeRabbitWalkthrough(item)}
-            />
-          ))}
+          {shown.map((entry) =>
+            entry.kind === "item" ? (
+              <Entry
+                key={entry.key}
+                item={entry.item}
+                now={now}
+                collapsible={entry.item.id === walkthrough && isCodeRabbitWalkthrough(entry.item)}
+              >
+                {threadCards(entry.threads)}
+              </Entry>
+            ) : (
+              <section key={entry.key} className="rounded-lg border border-separator bg-raised">
+                <header className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-sm">
+                  <span className="font-semibold">{entry.author ?? "ghost"}</span>
+                  {entry.isBot && <Badge>bot</Badge>}
+                  <span className="text-muted">
+                    reviewed ·{" "}
+                    {entry.threads.length === 1
+                      ? "1 comment"
+                      : `${entry.threads.length} comments`}
+                  </span>
+                  <span className="text-muted" title={absoluteTime(entry.at)}>
+                    {relativeTime(entry.at, now)}
+                  </span>
+                </header>
+                {threadCards(entry.threads)}
+              </section>
+            ),
+          )}
         </div>
       </div>
     </section>
@@ -176,11 +246,14 @@ function Entry({
   item,
   now,
   collapsible,
+  children,
 }: {
   item: ConversationItem;
   now: number;
   /** CodeRabbit's walkthrough: one line until expanded. */
   collapsible: boolean;
+  /** Under the body: a review's threads. */
+  children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const collapsed = collapsible && !expanded;
@@ -223,6 +296,7 @@ function Entry({
           </div>
         )
       )}
+      {children}
     </section>
   );
 }

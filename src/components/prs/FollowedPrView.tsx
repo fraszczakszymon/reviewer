@@ -89,7 +89,6 @@ export function FollowedPrView({
   const conversation = useConversation(pr);
   const commits = useRevisionCommits(pr);
   const [diff, setDiff] = useState<DiffView | null>(null);
-  const comments = conversationCount(conversation);
 
   // Drafts (ticket 12): written in Changes, counted in the header. A jump from the drafts panel
   // lands on Changes, where the diff scrolls to the draft.
@@ -121,6 +120,7 @@ export function FollowedPrView({
     [prThreads.threads, openReply],
   );
   useMarkOpened(pr, active, prThreads.generation, onSeen);
+  const comments = conversationCount(conversation, prThreads.threads);
 
   // Publishing (ticket 17): "Review (N)" in the header, or ⌘↵.
   const review = useReviewDialog({
@@ -173,7 +173,15 @@ export function FollowedPrView({
       case "commits":
         return <CommitsTab pr={pr} loaded={commits} />;
       case "discussions":
-        return <DiscussionsTab pr={pr} loaded={conversation} outbox={outbox} />;
+        return (
+          <DiscussionsTab
+            pr={pr}
+            loaded={conversation}
+            threads={prThreads.threads}
+            onReply={(thread) => openReply(thread.id)}
+            outbox={outbox}
+          />
+        );
       case "changes":
         // Tree (the diff viewer) or top to bottom (by layers), toggled in the toolbar.
         return (

@@ -222,6 +222,18 @@ fn following_fetches_the_threads_and_places_them_on_the_pinned_revision() {
         retry.comments[1].avatar_url.as_deref(),
         Some("https://avatars.githubusercontent.com/coderabbitai?s=64")
     );
+    // Each comment names the review it came with (the Discussions tab groups threads under the
+    // review of their first comment): a reply comes with a review of its own.
+    let reviews: Vec<Option<&str>> = retry
+        .comments
+        .iter()
+        .map(|c| c.review_id.as_deref())
+        .collect();
+    assert!(reviews.iter().all(Option::is_some), "{reviews:?}");
+    assert_ne!(reviews[0], reviews[1]);
+    // The diff lines GitHub shows above a line thread; none for a file-level one.
+    assert!(retry.diff_hunk.contains(&format!("{SERVICE}:31")), "{}", retry.diff_hunk);
+    assert_eq!(find(&threads, "Split this file?").diff_hunk, "");
     assert_eq!(retry.origin.path, SERVICE);
     assert_eq!(retry.origin.end_line, Some(31));
     assert_eq!(

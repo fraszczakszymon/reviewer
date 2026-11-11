@@ -768,6 +768,8 @@ export interface ThreadComment {
   isMinimized: boolean;
   /** Arrived after you last opened the PR, and not yours. */
   isNew: boolean;
+  /** The review it was submitted with (Discussions groups a thread under its first comment's). */
+  reviewId: string | null;
 }
 
 /** An existing GitHub review thread. */
@@ -785,6 +787,9 @@ export interface Thread {
   viewerCanUnresolve: boolean;
   /** Oldest first; never empty. */
   comments: ThreadComment[];
+  /** The diff lines GitHub shows above the thread, ending at its line; empty for a file-level
+   * thread. */
+  diffHunk: string;
 }
 
 /** A followed PR's review threads, placed on its pinned revision. */

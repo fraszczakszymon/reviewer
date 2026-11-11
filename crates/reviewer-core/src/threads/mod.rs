@@ -99,6 +99,9 @@ pub struct Thread {
     pub viewer_can_unresolve: bool,
     /// Oldest first; never empty.
     pub comments: Vec<ThreadComment>,
+    /// The diff lines GitHub shows above the thread, ending at its line (its first comment's
+    /// `diffHunk`); empty for a file-level thread. The Discussions tab shows its last lines.
+    pub diff_hunk: String,
     /// The thread's anchor on the pinned revision, when it is placed. Not sent to the UI.
     #[serde(skip)]
     pub anchor: Option<Anchor>,
@@ -208,6 +211,9 @@ pub struct ThreadComment {
     pub is_minimized: bool,
     /// Arrived after the PR was last opened, and not written by you.
     pub is_new: bool,
+    /// The review it was submitted with (the Discussions tab groups threads under the review
+    /// their first comment came with, as GitHub does).
+    pub review_id: Option<String>,
 }
 
 impl Core {
@@ -435,6 +441,7 @@ fn thread_view(
                 url: comment.url.clone(),
                 is_minimized: comment.is_minimized,
                 is_new: !seen.contains(&comment.id) && !author.is_some_and(|a| is_viewer(&a.login)),
+                review_id: comment.review_id.clone(),
             }
         })
         .collect();
@@ -449,6 +456,11 @@ fn thread_view(
         viewer_can_resolve: thread.viewer_can_resolve,
         viewer_can_unresolve: thread.viewer_can_unresolve,
         comments,
+        diff_hunk: thread
+            .comments
+            .first()
+            .map(|comment| comment.diff_hunk.clone())
+            .unwrap_or_default(),
         anchor,
     }
 }

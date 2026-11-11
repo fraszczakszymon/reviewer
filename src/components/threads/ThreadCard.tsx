@@ -35,6 +35,7 @@ import { absoluteTime, relativeTime, useNow } from "../prs/format";
 import { Badge } from "../ui";
 import { excerpt, movedHint, threadLocation } from "./format";
 import { ReplyBox } from "./ReplyBox";
+import { DiffHunkSnippet } from "./Snippet";
 import { ThreadOutboxContext, type ThreadOutbox } from "./ThreadOutbox";
 
 export function ThreadCard({
@@ -44,6 +45,7 @@ export function ThreadCard({
   location,
   extra,
   onReply,
+  snippet = false,
 }: {
   thread: Thread;
   collapsed: boolean;
@@ -54,6 +56,8 @@ export function ThreadCard({
   extra?: ReactNode;
   /** Ticket 18's hook: shows a Reply button. */
   onReply?: (thread: Thread) => void;
+  /** Shows the code it was written on above the comments (away from the diff: Discussions). */
+  snippet?: boolean;
 }) {
   const now = useNow(30_000);
   const [first, ...replies] = thread.comments;
@@ -155,6 +159,9 @@ export function ThreadCard({
       </div>
       {!collapsed && (
         <div className="border-t border-separator">
+          {snippet && thread.diffHunk && (
+            <DiffHunkSnippet hunk={thread.diffHunk} lines={rangeLength(thread)} />
+          )}
           {thread.comments.map((comment, index) => (
             <Comment key={comment.id} comment={comment} now={now} reply={index > 0} />
           ))}
@@ -376,4 +383,10 @@ function Comment({
       </div>
     </div>
   );
+}
+
+/** How many lines a thread covers where it was written (1 for a one-line or file thread). */
+function rangeLength(thread: Thread): number {
+  const { startLine, endLine } = thread.origin;
+  return startLine !== null && endLine !== null ? endLine - startLine + 1 : 1;
 }
