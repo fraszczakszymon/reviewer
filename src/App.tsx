@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Sidebar } from "./components/Sidebar";
+import { RepositoryView, WelcomeView } from "./components/RepositoryView";
+import { SettingsView, type Loadable } from "./components/SettingsView";
+import { Toast, ToolWarnings, type Notice } from "./components/Notices";
+import {
+  confirmRemoveRepository,
+  core,
+  errorMessage,
+  pickRepositoryFolder,
+  type CatalogOperation,
+  type Environment,
+  type Registration,
+  type Repository,
+  type RepositoryId,
+} from "./lib/core";
+import { basename } from "./lib/format";
+
+type View = "repositories" | "settings";
+
+const INFO_NOTICE_MS = 4000;
+
+export default function App() {
+  const [repositories, setRepositories] = useState<Repository[] | null>(null);
+  const [selectedId, setSelectedId] = useState<RepositoryId | null>(null);
+  const [view, setView] = useState<View>("repositories");
+  const [environment, setEnvironment] = useState<Environment | null>(null);
+  const [catalog, setCatalog] = useState<Loadable<CatalogOperation[]>>({ state: "loading" });
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
+
+  const showNotice = useCallback((tone: Notice["tone"], message: string) => {
+    setNotice({ id: Date.now(), tone, message });
+  }, []);
+  const showError = useCallback(
+    (error: unknown) => showNotice("error", errorMessage(error)),
+    [showNotice],
+  );
+
+  const reloadRepositories = useCallback(async () => {
+    const list = await core.listRepositories();
+    setRepositories(list);
+    return list;
+  }, []);
+
+  // Startup.
+  useEffect(() => {
+    reloadRepositories().catch((error) => {
+      setRepositories([]);
+      showError(error);
+    });
+    core.environment().then(setEnvironment, showError);
+    core.operationCatalog().then(
+      (value) => setCatalog({ state: "ready", value }),
+      (error) => setCatalog({ state: "error", message: errorMessage(error) }),
+    );
+  }, [reloadRepositories, showError]);
+
+  // Keep a valid selection: the first repository when nothing (or something removed) is selected.
+  useEffect(() => {
+    if (repositories && !repositories.some((r) => r.id === selectedId)) {
+      setSelectedId(repositories[0]?.id ?? null);
+    }
+  }, [repositories, selectedId]);
+
+  // Informational notices fade on their own; errors stay until dismissed.
+  useEffect(() => {
+    if (notice?.tone !== "info") return;
+    const timer = window.setTimeout(
+      () => setNotice((current) => (current?.id === notice.id ? null : current)),
+      INFO_NOTICE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const selected = repositories?.find((r) => r.id === selectedId) ?? null;
+
+  const addRepository = useCallback(async () => {
+    if (addingRef.current) return;
+    addingRef.current = true;
+    setAdding(true);
+    try {
+      const folder = await pickRepositoryFolder();
+      if (!folder) return;
+      const registration = await core.registerRepository(folder);
+      await reloadRepositories();
+      setSelectedId(registration.repository.id);
+      setView("repositories");
+      showNotice("info", describeRegistration(registration));
+    } catch (error) {
+      showError(error);
+    } finally {
+      addingRef.current = false;
+      setAdding(false);
+    }
+  }, [reloadRepositories, showError, showNotice]);
+
+  const removeRepository = useCallback(
+    async (repository: Repository) => {
+      try {
+        if (!(await confirmRemoveRepository(repository))) return;
+        await core.removeRepository(repository.id);
+        await reloadRepositories();
+        showNotice("info", `Removed ${repository.fullName}.`);
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [reloadRepositories, showError, showNotice],
+  );
+
+  const selectRepository = useCallback((id: RepositoryId) => {
+    setSelectedId(id);
+    setView("repositories");
+  }, []);
+
+  // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, Esc dismiss / close settings.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      if (command && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        void addRepository();
+      } else if (command && event.key === ",") {
+        event.preventDefault();
+        setView((current) => (current === "settings" ? "repositories" : "settings"));
+      } else if (
+        command &&
+        event.key === "Backspace" &&
+        view === "repositories" &&
+        selected &&
+        !isEditable(event.target)
+      ) {
+        event.preventDefault();
+        void removeRepository(selected);
+      } else if (event.key === "Escape") {
+        if (notice) setNotice(null);
+        else if (view === "settings") setView("repositories");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [addRepository, removeRepository, notice, view, selected]);
+
+  const banner = <ToolWarnings environment={environment} />;
+
+  return (
+    <div className="flex h-full">
+      <Sidebar
+        repositories={repositories}
+        selectedId={selectedId}
+        settingsOpen={view === "settings"}
+        adding={adding}
+        onSelect={selectRepository}
+        onAdd={() => void addRepository()}
+        onRemove={(repository) => void removeRepository(repository)}
+        onOpenSettings={() => setView("settings")}
+      />
+      <main className="relative min-w-0 flex-1">
+        {view === "settings" ? (
+          <SettingsView
+            catalog={catalog}
+            environment={environment}
+            banner={banner}
+            onClose={() => setView("repositories")}
+          />
+        ) : selected ? (
+          <RepositoryView
+            repository={selected}
+            banner={banner}
+            onRemove={() => void removeRepository(selected)}
+          />
+        ) : repositories ? (
+          <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />
+        ) : (
+          <div data-tauri-drag-region className="h-11" />
+        )}
+        {notice && <Toast notice={notice} onDismiss={() => setNotice(null)} />}
+      </main>
+    </div>
+  );
+}
+
+function describeRegistration({ repository, outcome }: Registration): string {
+  switch (outcome) {
+    case "added":
+      return `Added ${repository.fullName}.`;
+    case "folderAdded": {
+      const folder = repository.folders.at(-1);
+      return `${folder ? basename(folder.path) : "That folder"} is a worktree of ${repository.fullName}, so it was added to it.`;
+    }
+    case "alreadyRegistered":
+      return `${repository.fullName} is already registered.`;
+  }
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+}
