@@ -2,6 +2,7 @@ import clsx from "clsx";
 import type { FollowedPr, Repository, RepositoryId } from "../../lib/core";
 import { PullRequestIcon } from "../icons";
 import { focusRing } from "../ui";
+import { absoluteTime } from "./format";
 
 export interface PrKey {
   repositoryId: RepositoryId;
@@ -55,7 +56,7 @@ export function FollowedPrsSection({
                       type="button"
                       onClick={() => onSelect({ repositoryId, number: pr.number })}
                       aria-current={current ? "true" : undefined}
-                      title={`#${pr.number} ${pr.title}`}
+                      title={describe(pr)}
                       className={clsx(
                         "flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left",
                         current ? "bg-accent/15" : "hover:bg-fg/[0.05]",
@@ -65,13 +66,13 @@ export function FollowedPrsSection({
                       <PullRequestIcon
                         width={14}
                         height={14}
-                        className={clsx(
-                          "shrink-0",
-                          pr.state === "open" && !pr.isDraft ? "text-success" : "text-subtle",
-                        )}
+                        className={clsx("shrink-0", prIconTone(pr))}
                       />
                       <span className="shrink-0 text-muted">#{pr.number}</span>
-                      <span className="truncate">{pr.title}</span>
+                      <span className={clsx("truncate", pr.state !== "open" && "text-muted")}>
+                        {pr.title}
+                      </span>
+                      <PrMarks pr={pr} />
                     </button>
                   </li>
                 );
@@ -82,6 +83,45 @@ export function FollowedPrsSection({
       })}
     </div>
   );
+}
+
+/** The PR icon's colour: open, draft, merged or closed. */
+function prIconTone(pr: FollowedPr): string {
+  if (pr.state === "merged") return "text-accent";
+  if (pr.state === "closed") return "text-danger";
+  return pr.isDraft ? "text-subtle" : "text-success";
+}
+
+/** Compact marks at the end of a followed PR's row: a newer revision, merged or closed. */
+function PrMarks({ pr }: { pr: FollowedPr }) {
+  if (!pr.hasNewRevision && pr.state === "open") return null;
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1 pl-1">
+      {pr.hasNewRevision && !pr.refsDeletedAt && (
+        <span className="rounded bg-warning/15 px-1 text-2xs font-medium text-warning">
+          rev {pr.latestRevision}
+        </span>
+      )}
+      {pr.state !== "open" && (
+        <span className="rounded bg-fg/[0.06] px-1 text-2xs font-medium text-muted">
+          {pr.state === "merged" ? "Merged" : "Closed"}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function describe(pr: FollowedPr): string {
+  const lines = [`#${pr.number} ${pr.title}`];
+  if (pr.hasNewRevision && !pr.refsDeletedAt) {
+    lines.push(
+      `Revision ${pr.latestRevision} is available (reviewing revision ${pr.pinnedRevision.number})`,
+    );
+  }
+  if (pr.state !== "open") lines.push(pr.state === "merged" ? "Merged" : "Closed");
+  if (pr.refsDeletedAt) lines.push("Its commits were removed from your clone");
+  lines.push(`Last synced ${absoluteTime(pr.lastSyncedAt)}`);
+  return lines.join("\n");
 }
 
 function Hint({ children }: { children: string }) {

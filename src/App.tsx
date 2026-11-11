@@ -5,6 +5,7 @@ import { SettingsView, type Loadable } from "./components/SettingsView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
+import { FollowedPrsContext, useSync } from "./components/prs/sync";
 import {
   confirmRemoveRepository,
   confirmUnfollowPullRequest,
@@ -56,6 +57,12 @@ export default function App() {
     setFollowed(list);
     return list;
   }, []);
+
+  // Background sync of followed PRs (ticket 10): reload them after every sync; ⌘⇧R syncs now.
+  const reloadFollowedQuietly = useCallback(() => {
+    void reloadFollowed().catch(() => {});
+  }, [reloadFollowed]);
+  const { progress: syncProgress, syncNow } = useSync(reloadFollowedQuietly);
 
   // R1, then fill in GitHub details (R2) for repositories registered while GitHub was unreachable.
   const checkGitHub = useCallback(async () => {
@@ -266,6 +273,9 @@ export default function App() {
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
         onSelectPr={selectPr}
+        sync={syncProgress}
+        githubStatus={githubStatus}
+        onSyncNow={syncNow}
       />
       <main className="relative min-w-0 flex-1">
         {view === "settings" ? (
@@ -286,16 +296,19 @@ export default function App() {
             onUnfollow={() => void unfollowPr(openPr)}
           />
         ) : selected ? (
-          <RepositoryView
-            repository={selected}
-            banner={banner}
-            onRemove={() => void removeRepository(selected)}
-            onError={showError}
-            followedNumbers={followedNumbers}
-            onFollow={(number) => followPr(selected.id, number)}
-            onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
-            onListLoaded={reloadRepositoriesQuietly}
-          />
+          // The PR list reads new revisions and merged/closed marks of followed PRs from here.
+          <FollowedPrsContext.Provider value={followed}>
+            <RepositoryView
+              repository={selected}
+              banner={banner}
+              onRemove={() => void removeRepository(selected)}
+              onError={showError}
+              followedNumbers={followedNumbers}
+              onFollow={(number) => followPr(selected.id, number)}
+              onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
+              onListLoaded={reloadRepositoriesQuietly}
+            />
+          </FollowedPrsContext.Provider>
         ) : repositories ? (
           <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />
         ) : (

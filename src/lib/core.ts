@@ -8,6 +8,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { LogicalPosition } from "@tauri-apps/api/dpi";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Menu, PredefinedMenuItem } from "@tauri-apps/api/menu";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 
@@ -212,6 +213,64 @@ export interface FollowedPr {
   /** The revision the review is pinned to. */
   pinnedRevision: RevisionInfo;
   latestRevision: number;
+  /** A newer revision than the pinned one was fetched (the "new revision" badge). */
+  hasNewRevision: boolean;
+  /** When Reviewer deleted the PR's refs, 14 days after it was merged or closed; data is kept. */
+  refsDeletedAt: string | null;
+}
+
+// Sync (ticket 10).
+
+/** `online`: GitHub answered; `idle`: nothing to poll, so GitHub wasn't asked. */
+export type SyncStatus = "online" | "offline" | "failed" | "idle";
+
+export interface FollowedPrId {
+  repositoryId: RepositoryId;
+  number: number;
+}
+
+export interface SyncedPr extends FollowedPrId {
+  state: PrState;
+  /** The revision this sync recorded, when the head or base moved. */
+  newRevision: number | null;
+}
+
+export interface SyncProblem extends FollowedPrId {
+  message: string;
+}
+
+export interface SyncReport {
+  status: SyncStatus;
+  /** Why GitHub couldn't be asked (offline / failed), for the user. */
+  message: string | null;
+  ranAt: string;
+  /** The most recent time any followed PR was synced; kept while offline. */
+  lastSyncedAt: string | null;
+  checked: number;
+  updated: SyncedPr[];
+  /** PRs that couldn't be synced this time; retried on the next sync. */
+  problems: SyncProblem[];
+  refsDeleted: FollowedPrId[];
+}
+
+/** The background sync, as the `sync-progress` event and `syncProgress()` report it. */
+export interface SyncProgress {
+  syncing: boolean;
+  /** The last finished sync; null until the first one finishes. */
+  last: SyncReport | null;
+  /** The last sync couldn't run at all (not being offline: that's in `last`). */
+  error: { code: string; message: string } | null;
+}
+
+/** The "new revision" banner of a followed PR. */
+export interface NewerRevision {
+  pinned: number;
+  latest: number;
+  changedFiles: number;
+  /** Blocks of the newest revision the pinned one doesn't have (new or changed). */
+  changedBlocks: number;
+  /** Blocks of the pinned revision the newest one no longer has. */
+  removedBlocks: number;
 }
 
 // ─── Errors ─────────────────────────────────────────────────────────────────
@@ -278,7 +337,20 @@ export const core = {
   listFollowedPullRequests: () => call<FollowedPr[]>("list_followed_pull_requests"),
   followedPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<FollowedPr>("followed_pull_request", { repositoryId, number }),
+  /** Wakes the background sync and returns at once; results arrive via `onSyncProgress`. */
+  syncNow: () => call<SyncProgress>("sync_now"),
+  syncProgress: () => call<SyncProgress>("sync_progress"),
+  /** Null when the PR is on its newest revision. Works offline. */
+  newerRevision: (repositoryId: RepositoryId, number: number) =>
+    call<NewerRevision | null>("newer_revision", { repositoryId, number }),
 };
+
+// ─── Events ─────────────────────────────────────────────────────────────────
+
+/** Called when a background sync starts and when it finishes. Resolves to an unsubscribe. */
+export function onSyncProgress(handler: (progress: SyncProgress) => void): Promise<UnlistenFn> {
+  return listen<SyncProgress>("sync-progress", (event) => handler(event.payload));
+}
 
 // ─── Native dialogs ─────────────────────────────────────────────────────────
 

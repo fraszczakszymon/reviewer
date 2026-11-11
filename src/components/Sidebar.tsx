@@ -4,10 +4,13 @@ import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import {
   showRepositoryMenu,
   type FollowedPr,
+  type GitHubStatus,
   type Repository,
   type RepositoryId,
+  type SyncProgress,
 } from "../lib/core";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
+import { SyncFooter } from "./prs/sync";
 import { GearIcon, PlusIcon, RepoIcon } from "./icons";
 import { IconButton, Kbd, focusRing } from "./ui";
 
@@ -24,6 +27,9 @@ export function Sidebar({
   followed,
   selectedPr,
   onSelectPr,
+  sync,
+  githubStatus,
+  onSyncNow,
 }: {
   repositories: Repository[] | null;
   selectedId: RepositoryId | null;
@@ -37,6 +43,10 @@ export function Sidebar({
   followed: FollowedPr[] | null;
   selectedPr: PrKey | null;
   onSelectPr: (pr: PrKey) => void;
+  /** The background sync of followed PRs, shown in the footer. */
+  sync: SyncProgress | null;
+  githubStatus: GitHubStatus | null;
+  onSyncNow: () => void;
 }) {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-separator bg-sidebar">
@@ -78,6 +88,7 @@ export function Sidebar({
       </nav>
 
       <div className="border-t border-separator p-2">
+        <SyncFooter progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
         <button
           type="button"
           onClick={onOpenSettings}

@@ -4,6 +4,7 @@ import { BranchIcon, PullRequestIcon } from "../icons";
 import { Badge, Button, IconButton } from "../ui";
 import { absoluteTime, branches, relativeTime, shortOid, useNow } from "./format";
 import { ArrowLeftIcon, PinIcon } from "./icons";
+import { PrSyncBanners } from "./RevisionBanner";
 
 /**
  * A followed PR: a header with what it is and which revision the review is pinned to, then the
@@ -55,6 +56,7 @@ export function FollowedPrView({
         </div>
       </header>
       {banner}
+      <PrSyncBanners pr={pr} />
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-4 px-6 py-5">
