@@ -1,0 +1,3 @@
+-- Placeholder for ticket 16's migration 0014 (draft triage), which is built in parallel. Version
+-- numbers must be contiguous, so this branch (ticket 18, migration 0015) carries an empty 0014.
+-- When the branches merge, ticket 16's 0014 replaces this file whole.

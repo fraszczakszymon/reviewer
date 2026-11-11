@@ -30,9 +30,22 @@ export type ConversationState =
   | { state: "ready"; conversation: Conversation }
   | { state: "error"; message: string };
 
+const CHANGED = "reviewer:conversation-changed";
+
+/** The core refreshed a conversation outside a sync (a comment sent now, ticket 18). */
+export function notifyConversationChanged() {
+  window.dispatchEvent(new Event(CHANGED));
+}
+
 /** The cached conversation of a followed PR; reloads after a sync touched the PR. */
 export function useConversation(pr: FollowedPr): ConversationState {
   const [loaded, setLoaded] = useState<ConversationState>({ state: "loading" });
+  const [reloads, setReloads] = useState(0);
+  useEffect(() => {
+    const reload = () => setReloads((n) => n + 1);
+    window.addEventListener(CHANGED, reload);
+    return () => window.removeEventListener(CHANGED, reload);
+  }, []);
   useEffect(() => {
     let current = true;
     core.conversation(pr.repositoryId, pr.number).then(
@@ -47,7 +60,7 @@ export function useConversation(pr: FollowedPr): ConversationState {
     return () => {
       current = false;
     };
-  }, [pr.repositoryId, pr.number, pr.lastSyncedAt, pr.updatedAt]);
+  }, [pr.repositoryId, pr.number, pr.lastSyncedAt, pr.updatedAt, reloads]);
   return loaded;
 }
 

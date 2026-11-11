@@ -56,8 +56,15 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["⌥"], description: "Hold to peek at applied blocks" },
   { section: "Diff", keys: ["c"], description: "Comment on selection, hovered line or focus" },
   { section: "Diff", keys: ["o"], description: "Open selection, hovered line or focus in editor" },
+  { section: "Diff", keys: ["r"], description: "Reply to the hovered or focused thread" },
+  { section: "Diff", keys: ["⌥", "click"], description: "Resolve / Unresolve a thread now" },
 
-  { section: "Comment box", keys: ["⌘", "↵"], description: "Save draft" },
+  { section: "Comment box", keys: ["⌘", "↵"], description: "Save draft / queue reply or comment" },
+  {
+    section: "Comment box",
+    keys: ["⌘", "⇧", "↵"],
+    description: "Reply or comment: send now (online)",
+  },
   { section: "Comment box", keys: ["Esc"], description: "Cancel" },
 
   { section: "Review dialog", keys: ["⌘", "↵"], description: "Publish the review" },

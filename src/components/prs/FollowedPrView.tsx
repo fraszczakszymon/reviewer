@@ -13,7 +13,9 @@ import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { useReviewDialog } from "../publish/ReviewButton";
 import { ChangesView } from "../structure/ChangesView";
 import { useMarkOpened, usePrThreads } from "../threads/store";
+import { ThreadOutboxContext, useThreadOutbox } from "../threads/ThreadOutbox";
 import type { ThreadsSource } from "../threads/useThreads";
+import { usePrOutbox } from "../outbox/store";
 import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
 import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
@@ -23,7 +25,9 @@ import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
  * chips, pinned revision, Unfollow), the sync banners and stack breadcrumb, then the tabs
  * Overview · Commits · Discussions · Changes. Everything is read locally: the diff and commits of
  * the pinned revision from the clone, the description and conversation from the cache. Drafts are
- * written in Changes; the header's "Drafts (N)" opens the drafts panel at this PR.
+ * written in Changes; the header's "Drafts (N)" opens the drafts panel at this PR. Replies and
+ * resolves on threads, and top-level comments in Discussions, go to the outbox (ticket 18);
+ * "Review (N)" counts drafts and queued items.
  *
  * Tabs: click, `⌥⌘1`–`⌥⌘4`, or `⌘⇧C` for Discussions (again to go back). The active tab is
  * remembered per PR for the session; Changes is the default. A tab mounts on first visit and then
@@ -101,16 +105,26 @@ export function FollowedPrView({
   // Review threads (ticket 14): inline in Changes, placed on the pinned revision. Showing the PR
   // marks its replies seen (once the threads loaded, so this visit still marks the new ones).
   const prThreads = usePrThreads(pr);
+  // The outbox (ticket 18): replies (Reply or `r`) and resolves on threads, top-level comments
+  // in Discussions; queued items count in "Review (N)".
+  const { items: outbox } = usePrOutbox(pr.repositoryId, pr.number);
+  const threadOutbox = useThreadOutbox({
+    pr,
+    threads: prThreads.threads,
+    items: outbox,
+    active,
+  });
+  const { openReply } = threadOutbox;
   const threadsSource = useMemo<ThreadsSource>(
-    () => ({ data: prThreads.threads }),
-    [prThreads.threads],
+    () => ({ data: prThreads.threads, onReply: (thread) => openReply(thread.id) }),
+    [prThreads.threads, openReply],
   );
   useMarkOpened(pr, active, prThreads.generation, onSeen);
 
   // Publishing (ticket 17): "Review (N)" in the header, or ⌘↵.
   const review = useReviewDialog({
     pr,
-    draftCount: drafts?.length ?? null,
+    draftCount: drafts === null ? null : drafts.length + (outbox?.length ?? 0),
     active,
     onMoved: (report) => {
       setMoved(report.pullRequest);
@@ -164,7 +178,7 @@ export function FollowedPrView({
       case "commits":
         return <CommitsTab pr={pr} loaded={commits} />;
       case "discussions":
-        return <DiscussionsTab loaded={conversation} />;
+        return <DiscussionsTab pr={pr} loaded={conversation} outbox={outbox} />;
       case "changes":
         // Tree (the diff viewer) or top to bottom (by layers), toggled in the toolbar.
         return (
@@ -232,27 +246,30 @@ export function FollowedPrView({
           changes: diff?.files.length ?? null,
         }}
       />
-      <div className="relative min-h-0 flex-1">
-        {PR_TABS.filter(({ id }) => visited.has(id)).map(({ id }) => {
-          const shown = id === tab;
-          return (
-            <div
-              key={id}
-              id={panelId(prKey, id)}
-              role="tabpanel"
-              aria-labelledby={tabId(prKey, id)}
-              aria-hidden={!shown}
-              className={
-                shown
-                  ? "absolute inset-0 flex flex-col"
-                  : "pointer-events-none invisible absolute inset-0 flex flex-col"
-              }
-            >
-              {panel(id)}
-            </div>
-          );
-        })}
-      </div>
+      {/* Thread cards reach the outbox (ticket 18) through context, in every tab. */}
+      <ThreadOutboxContext.Provider value={threadOutbox}>
+        <div className="relative min-h-0 flex-1">
+          {PR_TABS.filter(({ id }) => visited.has(id)).map(({ id }) => {
+            const shown = id === tab;
+            return (
+              <div
+                key={id}
+                id={panelId(prKey, id)}
+                role="tabpanel"
+                aria-labelledby={tabId(prKey, id)}
+                aria-hidden={!shown}
+                className={
+                  shown
+                    ? "absolute inset-0 flex flex-col"
+                    : "pointer-events-none invisible absolute inset-0 flex flex-col"
+                }
+              >
+                {panel(id)}
+              </div>
+            );
+          })}
+        </div>
+      </ThreadOutboxContext.Provider>
       {review.element}
     </div>
   );

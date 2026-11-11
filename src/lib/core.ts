@@ -779,31 +779,132 @@ export interface PublishPreview {
   ownPullRequest: boolean;
   /** Why publishing would be refused, as far as this machine can tell. */
   blocked: PublishFailure | null;
+  /** A review is started and submitted; false when only queued resolves and comments go out. */
+  startsReview: boolean;
+  /** Queued replies, sent inside the review after its threads (W3). */
+  replies: OutboxItem[];
+  /** Queued resolve and unresolve actions, applied once the review is submitted (W7). */
+  resolutions: PreviewResolution[];
+  /** Queued top-level comments, posted once the review is submitted (W8). */
+  topLevelComments: OutboxItem[];
+}
+
+/** A queued resolve or unresolve as a publish applies it. */
+export interface PreviewResolution {
+  itemId: number;
+  threadId: string;
+  action: ThreadAction;
+  /** Follows a queued reply ("Resolve thread" in the reply box). */
+  followsReply: boolean;
+  thread: OutboxThread | null;
 }
 
 export interface PublishedReview {
   repositoryId: RepositoryId;
   number: number;
-  reviewId: string;
+  /** Null when only queued resolves and comments went out (no review). */
+  reviewId: string | null;
   url: string | null;
   event: ReviewEvent;
   threads: number;
   draftsDeleted: number;
   /** Published drafts still here (edited while publishing). */
   draftsKept: number;
+  /** Queued replies sent inside the review. */
+  replies: number;
+  /** Queued resolve actions applied and top-level comments posted after it. */
+  resolutions: number;
+  topLevelComments: number;
+  /** Outbox items sent (and gone from the outbox). */
+  outboxSent: number;
+  /** What failed after the review was submitted; those items stay in the outbox. */
+  partial: string | null;
 }
 
 export type PublishProgress =
   | { step: "checking" }
   | { step: "starting" }
   | { step: "posting"; index: number; total: number }
+  | { step: "replying"; index: number; total: number }
   | { step: "submitting" }
+  | { step: "resolving"; index: number; total: number }
+  | { step: "commenting"; index: number; total: number }
   | { step: "rollingBack" };
 
 export interface PublishProgressEvent {
   repositoryId: RepositoryId;
   number: number;
   progress: PublishProgress;
+}
+
+// ─── Outbox (mirror reviewer-core `outbox`) ─────────────────────────────────
+
+/** What an outbox item sends: a reply (W3/W6), a resolve action (W7), a PR comment (W8). */
+export type OutboxKind = "reply" | "resolveAction" | "comment";
+
+export type ThreadAction = "resolve" | "unresolve";
+
+/** The thread an item is about, as last synced. */
+export interface OutboxThread {
+  origin: ThreadOrigin;
+  isResolved: boolean;
+  /** The first comment's author (null for a deleted account) and markdown. */
+  author: string | null;
+  body: string;
+}
+
+/** A queued reply, resolve action or top-level comment. */
+export interface OutboxItem {
+  id: number;
+  repositoryId: RepositoryId;
+  number: number;
+  kind: OutboxKind;
+  /** Replies and resolve actions. */
+  threadId: string | null;
+  /** Replies and comments (markdown, as sent). */
+  body: string | null;
+  /** A resolve action's action, or the one following a reply. */
+  action: ThreadAction | null;
+  /** Null for comments, and for a thread the last sync didn't find. */
+  thread: OutboxThread | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One followed PR's queued items, oldest first. */
+export interface PullRequestOutbox {
+  repositoryId: RepositoryId;
+  /** `owner/repo`. */
+  repository: string;
+  number: number;
+  title: string;
+  state: PrState;
+  items: OutboxItem[];
+}
+
+/** An item to queue or send now. */
+export type NewOutboxItem =
+  | { kind: "reply"; threadId: string; body: string; action: ThreadAction | null }
+  | { kind: "resolveAction"; threadId: string; action: ThreadAction }
+  | { kind: "comment"; body: string };
+
+/** A change to a queued item: a reply takes both (null action drops it). */
+export interface OutboxEdit {
+  body: string | null;
+  action: ThreadAction | null;
+}
+
+/** What "Send now" did. */
+export interface SentNow {
+  repositoryId: RepositoryId;
+  number: number;
+  /** The reply or comment on GitHub. */
+  url: string | null;
+  /** The thread's state after a resolve action. */
+  resolved: boolean | null;
+  /** The reply went out but its resolve failed (it stays queued). */
+  partial: string | null;
+  queued: OutboxItem | null;
 }
 
 /** One write the app attempted on GitHub (Settings › GitHub access). */
@@ -1268,12 +1369,31 @@ export const core = {
   publishPreview: (repositoryId: RepositoryId, number: number, request: PublishRequest) =>
     call<PublishPreview>("publish_preview", { repositoryId, number, request }),
   /**
-   * Publishes the PR's drafts as one review (W1, W2…, W4); progress via `onPublishProgress`.
-   * Rejects with a `PublishError` (refused, failed and rolled back, …); drafts are kept then.
+   * Publishes the PR's drafts as one review (W1, W2…, queued replies W3…, W4), then queued
+   * resolves (W7) and comments (W8); progress via `onPublishProgress`. Rejects with a
+   * `PublishError` (refused, failed and rolled back, …); drafts and the outbox are kept then.
    */
   publishReview,
   /** The most recent writes to GitHub, newest first. */
   auditLog: (limit?: number) => call<AuditEntry[]>("audit_log", { limit: limit ?? null }),
+
+  /** Queues a reply, resolve action or top-level comment (works offline). */
+  queueOutboxItem: (repositoryId: RepositoryId, number: number, item: NewOutboxItem) =>
+    call<OutboxItem>("queue_outbox_item", { repositoryId, number, item }),
+  updateOutboxItem: (id: number, edit: OutboxEdit) =>
+    call<OutboxItem>("update_outbox_item", { id, edit }),
+  /** Deletes a queued item (a no-op if it's already gone). */
+  deleteOutboxItem: (id: number) => call<void>("delete_outbox_item", { id }),
+  /** A followed PR's queued items, oldest first. */
+  pullRequestOutbox: (repositoryId: RepositoryId, number: number) =>
+    call<OutboxItem[]>("pull_request_outbox", { repositoryId, number }),
+  /** Every followed PR's queued items, grouped by PR. */
+  listOutbox: () => call<PullRequestOutbox[]>("list_outbox"),
+  /** Posts right away (W6 then W7, W7, W8); rejects with code `offline` while offline. */
+  sendNow: (repositoryId: RepositoryId, number: number, item: NewOutboxItem) =>
+    call<SentNow>("send_now", { repositoryId, number, item }),
+  /** Sends a queued item right away; it leaves the outbox once it's on GitHub. */
+  sendOutboxItemNow: (id: number) => call<SentNow>("send_outbox_item_now", { id }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────

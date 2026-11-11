@@ -111,6 +111,14 @@ pub enum CoreError {
     /// the pinned head, Reviewer's worktree in an unexpected state…), phrased for the user.
     #[error("{message}")]
     Editor { message: String },
+
+    #[error("That outbox item doesn't exist any more (it was sent or deleted).")]
+    OutboxItemNotFound { id: i64 },
+
+    /// A reply, resolve action or comment that can't be queued or sent as asked (no text, a
+    /// thread that isn't on the PR, one GitHub doesn't let you reply to…), phrased for the user.
+    #[error("{message}")]
+    InvalidOutboxItem { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -152,6 +160,8 @@ impl CoreError {
             Self::DraftNotFound { .. } => "draft_not_found",
             Self::InvalidDraft { .. } => "invalid_draft",
             Self::Editor { .. } => "editor",
+            Self::OutboxItemNotFound { .. } => "outbox_item_not_found",
+            Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
         }
     }
 

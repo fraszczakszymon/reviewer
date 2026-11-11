@@ -25,6 +25,8 @@ import {
 } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
 import { notifyDraftsChanged, usePrDrafts } from "../drafts/store";
+import { OutboxPreview, outboxSummary } from "../outbox/OutboxPreview";
+import { notifyOutboxChanged, usePrOutbox } from "../outbox/store";
 import { shortOid } from "../prs/format";
 import { Button, IconButton, Kbd, RichText } from "../ui";
 import { EVENT_HINT, EVENT_LABEL, plural, previewLocation, progressText } from "./format";
@@ -61,6 +63,7 @@ export function ReviewDialog({
   const [progress, setProgress] = useState<PublishProgress | null>(null);
   const [failure, setFailure] = useState<PublishFailure | null>(null);
   const { drafts } = usePrDrafts(pr.repositoryId, pr.number);
+  const { items: outbox } = usePrOutbox(pr.repositoryId, pr.number);
   const area = useRef<HTMLTextAreaElement>(null);
 
   const setSummary = (value: string) => {
@@ -95,7 +98,7 @@ export function ReviewDialog({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pr.repositoryId, pr.number, pr.pinnedRevision.number, summary, event, drafts]);
+  }, [pr.repositoryId, pr.number, pr.pinnedRevision.number, summary, event, drafts, outbox]);
 
   // GitHub refuses Approve and Request changes on your own PR: they aren't offered.
   const own = preview?.ownPullRequest ?? false;
@@ -167,6 +170,7 @@ export function ReviewDialog({
       summaries.delete(key);
       events.delete(key);
       notifyDraftsChanged();
+      notifyOutboxChanged();
       onPublished(review);
     } catch (error) {
       const failed: PublishFailure =
@@ -314,6 +318,9 @@ export function ReviewDialog({
               </ol>
             )}
           </section>
+
+          {/* Queued replies, resolves and top-level comments (ticket 18). */}
+          {preview && <OutboxPreview preview={preview} />}
         </div>
 
         {shown && (
@@ -344,7 +351,11 @@ export function ReviewDialog({
                 </button>
               </>
             ) : preview ? (
-              summaryLine(threads, comments.length - threads, event)
+              preview.startsReview ? (
+                summaryLine(threads, comments.length - threads, event) + outboxSummary(preview)
+              ) : (
+                `No review: ${outboxSummary(preview).replace(/^ · /, "")}`
+              )
             ) : null}
           </p>
           <span className="flex items-center gap-1 text-2xs text-subtle">

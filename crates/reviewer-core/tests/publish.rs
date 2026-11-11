@@ -360,7 +360,7 @@ fn a_review_with_every_kind_of_draft_sends_exactly_what_the_preview_shows() {
     assert_eq!(reviews[0].body, summary);
     assert_eq!(r.s.github.threads_on(&r.pr_ref).len(), 6);
     assert_eq!(r.s.github.pending_review_of(&r.pr_ref), None);
-    assert_eq!(published.review_id, review_id);
+    assert_eq!(published.review_id, Some(review_id));
     assert_eq!(published.url, Some(reviews[0].url.clone()));
     assert_eq!(
         (

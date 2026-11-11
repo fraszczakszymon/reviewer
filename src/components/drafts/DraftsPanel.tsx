@@ -6,6 +6,7 @@
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { FollowedPr, PullRequestDrafts, RepositoryId } from "../../lib/core";
+import { OutboxSection } from "../outbox/OutboxList";
 import { IconButton, Kbd } from "../ui";
 import { Composer } from "./Composer";
 import { DraftCard } from "./DraftRow";
@@ -111,6 +112,8 @@ function DraftsPanel({
         Unpublished comments on your followed PRs. They stay on this Mac until you publish them.
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Queued replies, resolves and comments (ticket 18). */}
+        <OutboxSection followed={followed} onOpenPr={onOpenPr} />
         {error && <p className="selectable px-4 py-3 text-sm text-danger">{error}</p>}
         {groups === null ? (
           !error && <p className="px-4 py-3 text-sm text-subtle">Loading…</p>
