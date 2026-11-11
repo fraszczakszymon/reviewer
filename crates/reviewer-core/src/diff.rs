@@ -16,7 +16,14 @@
 //! from the new side (the head commit, at the new path) and their old line numbers follow from a
 //! constant offset. Showing a full file is the same as expanding every gap.
 //!
+//! **Change blocks.** Every [`DiffFile`] lists its change blocks with their identity (path, hash,
+//! occurrence), so the UI can address them when applying ([`crate::review_state`]); hunks and
+//! lines point into that list by index.
+//!
 //! Noise rules are the defaults for now; per-repository patterns arrive with repository settings.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 
 use reviewer_git as git;
 use serde::{Deserialize, Serialize};
@@ -118,6 +125,48 @@ pub struct DiffFile {
     pub gaps: Vec<DiffGap>,
     /// Lines in the new file, when the file is expandable.
     pub new_line_count: Option<u32>,
+    /// The file's change blocks in diff order; [`DiffHunk::blocks`] and [`DiffLine::block`]
+    /// index into it. A binary change, a pure rename, a noise file or another content-less
+    /// change has exactly one. Listed even when the hunks are omitted.
+    pub blocks: Vec<DiffBlock>,
+}
+
+/// One change block: the unit of applied state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiffBlock {
+    /// The identity applied state is keyed on: the file's path, the hash of the normalized block
+    /// and its occurrence among identical blocks of the file.
+    pub id: git::BlockId,
+    pub kind: DiffBlockKind,
+}
+
+/// What a change block stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiffBlockKind {
+    /// A run of removed and added lines.
+    Text,
+    /// A whole binary file change.
+    Binary,
+    /// A rename without content changes.
+    PureRename,
+    /// Another content-less change: a mode change, an empty file added or deleted.
+    Metadata,
+    /// A whole noise file, collapsed.
+    Noise,
+}
+
+impl From<git::BlockKind> for DiffBlockKind {
+    fn from(kind: git::BlockKind) -> Self {
+        match kind {
+            git::BlockKind::Text => Self::Text,
+            git::BlockKind::Binary => Self::Binary,
+            git::BlockKind::PureRename => Self::PureRename,
+            git::BlockKind::Metadata => Self::Metadata,
+            git::BlockKind::Noise => Self::Noise,
+        }
+    }
 }
 
 /// A display hunk: a context-padded grouping of change blocks.
@@ -211,14 +260,7 @@ impl Core {
         revision: &git::Revision,
     ) -> Result<DiffView> {
         let repo = self.open_git_repo(repository)?;
-        for commit in [&revision.head, &revision.merge_base] {
-            if !repo.has_commit(commit).map_err(git_error)? {
-                return Err(missing_commit(commit.as_str()));
-            }
-        }
-        let diff = repo
-            .diff_revision(revision, &git::NoiseRules::default())
-            .map_err(git_error)?;
+        let diff = self.revision_diff_in(&repo, repository, revision)?;
         let files = diff
             .files
             .iter()
@@ -270,14 +312,48 @@ impl Core {
         path: &str,
     ) -> Result<DiffFile> {
         let repo = self.open_git_repo(repository)?;
-        let diff = repo
-            .diff_revision(revision, &git::NoiseRules::default())
-            .map_err(git_error)?;
+        let diff = self.revision_diff_in(&repo, repository, revision)?;
         let file = diff.file(path).ok_or_else(|| CoreError::Git {
             command: format!("git diff {}", path),
             stderr: format!("{path} isn't part of this diff"),
         })?;
         file_view(&repo, &revision.head, file, true)
+    }
+
+    /// The parsed three-dot diff of a revision, with its change blocks: what the view model is
+    /// built from and what applied state is matched against. Recent diffs are cached.
+    pub(crate) fn revision_diff(
+        &self,
+        repository: RepositoryId,
+        revision: &git::Revision,
+    ) -> Result<Arc<git::Diff>> {
+        if let Some(diff) = self.diffs.get(repository, revision) {
+            return Ok(diff);
+        }
+        let repo = self.open_git_repo(repository)?;
+        self.revision_diff_in(&repo, repository, revision)
+    }
+
+    fn revision_diff_in(
+        &self,
+        repo: &git::Repo,
+        repository: RepositoryId,
+        revision: &git::Revision,
+    ) -> Result<Arc<git::Diff>> {
+        if let Some(diff) = self.diffs.get(repository, revision) {
+            return Ok(diff);
+        }
+        for commit in [&revision.head, &revision.merge_base] {
+            if !repo.has_commit(commit).map_err(git_error)? {
+                return Err(missing_commit(commit.as_str()));
+            }
+        }
+        let diff = Arc::new(
+            repo.diff_revision(revision, &git::NoiseRules::default())
+                .map_err(git_error)?,
+        );
+        self.diffs.insert(repository, revision, Arc::clone(&diff));
+        Ok(diff)
     }
 
     /// Unchanged lines around hunks, read from the git object store (offline, no checkout).
@@ -358,7 +434,58 @@ fn file_view(
         hunks,
         gaps,
         new_line_count,
+        blocks: file
+            .blocks
+            .iter()
+            .map(|block| DiffBlock {
+                id: block.id.clone(),
+                kind: block.kind.into(),
+            })
+            .collect(),
     })
+}
+
+/// How many revision diffs [`DiffCache`] keeps: the PRs open in tabs, give or take.
+const CACHED_DIFFS: usize = 8;
+
+/// Recently computed revision diffs. A revision names fixed commits, so its diff never changes
+/// and needs no invalidation, as long as the noise rules don't either: when per-repository noise
+/// rules arrive (ticket 08), make them part of the key or clear the cache when they change.
+#[derive(Default)]
+pub(crate) struct DiffCache {
+    entries: Mutex<VecDeque<(RepositoryId, git::Revision, Arc<git::Diff>)>>,
+}
+
+impl DiffCache {
+    fn get(&self, repository: RepositoryId, revision: &git::Revision) -> Option<Arc<git::Diff>> {
+        let mut entries = self.lock();
+        let index = entries
+            .iter()
+            .position(|(r, rev, _)| *r == repository && rev == revision)?;
+        // Most recently used last.
+        let entry = entries.remove(index)?;
+        let diff = Arc::clone(&entry.2);
+        entries.push_back(entry);
+        Some(diff)
+    }
+
+    fn insert(&self, repository: RepositoryId, revision: &git::Revision, diff: Arc<git::Diff>) {
+        let mut entries = self.lock();
+        entries.retain(|(r, rev, _)| !(*r == repository && rev == revision));
+        entries.push_back((repository, revision.clone(), diff));
+        while entries.len() > CACHED_DIFFS {
+            entries.pop_front();
+        }
+    }
+
+    fn lock(
+        &self,
+    ) -> std::sync::MutexGuard<'_, VecDeque<(RepositoryId, git::Revision, Arc<git::Diff>)>> {
+        // Entries are only ever whole, so a poisoned lock is safe to keep using.
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
 }
 
 fn hunk_view(hunk: &git::DisplayHunk) -> DiffHunk {
