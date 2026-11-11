@@ -48,8 +48,8 @@ impl Core {
         let latest = self.revision(repository_id, number, followed.latest_revision)?;
         let repository = self.repository(repository_id)?;
         let repo = self.open_git_repo_of(&repository)?;
-        // Per-repository noise patterns aren't stored yet; once they are, pass them here.
-        let delta = revision_delta(&repo, &pinned, &latest, &NoiseRules::default())
+        let rules = self.noise_rules(repository_id)?;
+        let delta = revision_delta(&repo, &pinned, &latest, &rules)
             .map_err(|error| git_store_failure(&repository, error))?;
         Ok(Some(NewerRevision {
             pinned: followed.pinned_revision.number,

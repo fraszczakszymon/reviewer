@@ -33,7 +33,7 @@
 //! new side as always. Review state always matches against the normal diff: its blocks are the
 //! same in both modes.
 //!
-//! Noise rules are the defaults for now; per-repository patterns arrive with repository settings.
+//! Noise rules are the repository's ([`Core::noise_settings`]); the cache is keyed on their fingerprint.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -393,7 +393,8 @@ impl Core {
         revision: &git::Revision,
     ) -> Result<Arc<git::Diff>> {
         let options = DiffOptions::default();
-        if let Some(diff) = self.diffs.get(repository, revision, options) {
+        let rules = self.noise_rules(repository)?;
+        if let Some(diff) = self.diffs.get(repository, revision, options, &rules) {
             return Ok(diff);
         }
         let repo = self.open_git_repo(repository)?;
@@ -408,7 +409,8 @@ impl Core {
         revision: &git::Revision,
         options: DiffOptions,
     ) -> Result<Arc<git::Diff>> {
-        if let Some(diff) = self.diffs.get(repository, revision, options) {
+        let rules = self.noise_rules(repository)?;
+        if let Some(diff) = self.diffs.get(repository, revision, options, &rules) {
             return Ok(diff);
         }
         for commit in [&revision.head, &revision.merge_base] {
@@ -417,11 +419,11 @@ impl Core {
             }
         }
         let diff = Arc::new(
-            repo.diff_revision_with(revision, &git::NoiseRules::default(), &options.into())
+            repo.diff_revision_with(revision, &rules, &options.into())
                 .map_err(git_error)?,
         );
         self.diffs
-            .insert(repository, revision, options, Arc::clone(&diff));
+            .insert(repository, revision, options, &rules, Arc::clone(&diff));
         Ok(diff)
     }
 
@@ -519,16 +521,15 @@ const CACHED_DIFFS: usize = 8;
 
 /// Recently computed revision diffs, keyed on repository, revision and [`DiffOptions`] (hiding
 /// whitespace gives other display hunks). A revision names fixed commits, so its diff never
-/// changes and needs no invalidation, as long as the noise rules don't either: when
-/// per-repository noise rules arrive (ticket 08), make them part of the key or clear the cache
-/// when they change.
+/// changes. The repository's noise rules do, so their fingerprint is part of the key: editing
+/// them makes the next load recompute the diff (and its block identities).
 #[derive(Default)]
 pub(crate) struct DiffCache {
     entries: Mutex<VecDeque<CachedDiff>>,
 }
 
 type CachedDiff = (DiffKey, Arc<git::Diff>);
-type DiffKey = (RepositoryId, git::Revision, DiffOptions);
+type DiffKey = (RepositoryId, git::Revision, DiffOptions, String);
 
 impl DiffCache {
     fn get(
@@ -536,11 +537,13 @@ impl DiffCache {
         repository: RepositoryId,
         revision: &git::Revision,
         options: DiffOptions,
+        rules: &git::NoiseRules,
     ) -> Option<Arc<git::Diff>> {
+        let fingerprint = rules.fingerprint();
         let mut entries = self.lock();
-        let index = entries
-            .iter()
-            .position(|((r, rev, o), _)| *r == repository && rev == revision && *o == options)?;
+        let index = entries.iter().position(|((r, rev, o, f), _)| {
+            *r == repository && rev == revision && *o == options && *f == fingerprint
+        })?;
         // Most recently used last.
         let entry = entries.remove(index)?;
         let diff = Arc::clone(&entry.1);
@@ -553,11 +556,15 @@ impl DiffCache {
         repository: RepositoryId,
         revision: &git::Revision,
         options: DiffOptions,
+        rules: &git::NoiseRules,
         diff: Arc<git::Diff>,
     ) {
+        let fingerprint = rules.fingerprint();
         let mut entries = self.lock();
-        entries.retain(|((r, rev, o), _)| !(*r == repository && rev == revision && *o == options));
-        entries.push_back(((repository, revision.clone(), options), diff));
+        entries.retain(|((r, rev, o, f), _)| {
+            !(*r == repository && rev == revision && *o == options && *f == fingerprint)
+        });
+        entries.push_back(((repository, revision.clone(), options, fingerprint), diff));
         while entries.len() > CACHED_DIFFS {
             entries.pop_front();
         }

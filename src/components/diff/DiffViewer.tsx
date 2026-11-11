@@ -39,6 +39,7 @@ import {
   type RepositoryId,
   type ReviewState,
 } from "../../lib/core";
+import { useNoiseVersion } from "../../lib/noiseVersion";
 import { Button, IconButton, Kbd } from "../ui";
 import "./diff.css";
 import { DiffStream, type StreamHandle } from "./DiffStream";
@@ -124,6 +125,8 @@ export function DiffViewer({
   const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
   const sourceKey = JSON.stringify(source);
   const reviewNumber = review?.number ?? null;
+  // Saving the repository's noise settings changes which files are noise: reload.
+  const noiseVersion = useNoiseVersion(repositoryId);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,7 +148,7 @@ export function DiffViewer({
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sourceKey, hideWhitespace, reviewNumber, attempt]);
+  }, [repositoryId, sourceKey, hideWhitespace, reviewNumber, attempt, noiseVersion]);
 
   const [treeOpen, setTreeOpen] = usePreference("viewer.fileTreeOpen", true);
   const view = load.state === "ready" ? load.view : null;

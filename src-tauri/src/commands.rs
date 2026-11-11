@@ -10,6 +10,7 @@ use reviewer_core::{
     PrFilter, PullRequestList, Registration, Repository, RepositoryId, ReviewProgress, ReviewState,
     RevisionCommit,
 };
+use reviewer_core::{NoiseFile, NoiseSettings};
 use tauri::{AppHandle, Manager};
 
 use crate::editors::{self, Editors};
@@ -425,6 +426,47 @@ pub async fn unapply_blocks(
 ) -> Result<ReviewState, ErrorMessage> {
     with_core(app, move |core| {
         core.unapply_blocks(repository_id, number, &blocks)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn noise_settings(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<NoiseSettings, ErrorMessage> {
+    with_core(app, move |core| core.noise_settings(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn set_noise_settings(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    settings: NoiseSettings,
+) -> Result<NoiseSettings, ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_noise_settings(repository_id, settings)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn reset_noise_settings(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<NoiseSettings, ErrorMessage> {
+    with_core(app, move |core| core.reset_noise_settings(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn noise_preview(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    settings: Option<NoiseSettings>,
+) -> Result<Vec<NoiseFile>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.noise_preview(repository_id, number, settings)
     })
     .await
 }

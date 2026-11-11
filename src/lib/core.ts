@@ -546,6 +546,34 @@ export interface ReviewState {
   progress: ReviewProgress;
 }
 
+// ─── Repository settings ────────────────────────────────────────────────────
+
+/** A repository's noise settings. Both lists are empty until you change them. */
+export interface NoiseSettings {
+  /** Extra globs that make a file noise, on top of the defaults. */
+  patterns: string[];
+  /** Globs that force a file not to be noise. */
+  optOuts: string[];
+  /** The built-in patterns (read-only; ignored when saving). */
+  defaultPatterns: string[];
+}
+
+export type NoiseSource =
+  | { kind: "generated" }
+  | { kind: "diffDisabled" }
+  | { kind: "defaultPattern"; pattern: string }
+  | { kind: "yourPattern"; pattern: string }
+  | { kind: "migration" }
+  | { kind: "optedOut"; pattern: string };
+
+export interface NoiseFile {
+  path: string;
+  /** Why the file is noise; null when it is reviewed normally. */
+  noise: NoiseSource | null;
+  /** Why a file that would be noise isn't: a migration, or one of your opt-outs. */
+  neverNoise: NoiseSource | null;
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -664,6 +692,19 @@ export const core = {
   /** Un-applies change blocks, in this PR only. */
   unapplyBlocks: (repositoryId: RepositoryId, number: number, blocks: BlockId[]) =>
     call<ReviewState>("unapply_blocks", { repositoryId, number, blocks }),
+
+  /** The repository's noise settings. */
+  noiseSettings: (repositoryId: RepositoryId) =>
+    call<NoiseSettings>("noise_settings", { repositoryId }),
+  /** Saves noise settings; open PRs pick them up when their diff reloads. */
+  setNoiseSettings: (repositoryId: RepositoryId, settings: NoiseSettings) =>
+    call<NoiseSettings>("set_noise_settings", { repositoryId, settings }),
+  /** Back to the defaults. */
+  resetNoiseSettings: (repositoryId: RepositoryId) =>
+    call<NoiseSettings>("reset_noise_settings", { repositoryId }),
+  /** Which files of a followed PR are noise and why, optionally under unsaved settings. */
+  noisePreview: (repositoryId: RepositoryId, number: number, settings?: NoiseSettings) =>
+    call<NoiseFile[]>("noise_preview", { repositoryId, number, settings: settings ?? null }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────

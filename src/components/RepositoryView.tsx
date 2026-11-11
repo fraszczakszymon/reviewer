@@ -11,16 +11,15 @@ import {
   RepoIcon,
 } from "./icons";
 import type { FollowMany } from "./prs/followStack";
+import { RepositorySettings } from "./repo/RepositorySettings";
 import { PullRequestList } from "./prs/PullRequestList";
 import { Badge, Button, Kbd, focusRing } from "./ui";
 
-/**
- * The repository's tabs. A Settings tab (noise rules, layer rules) goes here later: add its id,
- * then its panel below.
- */
+/** The repository's tabs. Layer rules join Settings later. */
 const TABS = [
   { id: "pullRequests", label: "Pull requests" },
   { id: "info", label: "Info" },
+  { id: "settings", label: "Settings" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -143,6 +142,16 @@ export function RepositoryView({
             className="mx-auto max-w-4xl px-6 py-5"
           >
             <RepositoryInfo repository={repository} onError={onError} />
+          </div>
+        )}
+        {tab === "settings" && (
+          <div
+            role="tabpanel"
+            id="repository-panel-settings"
+            aria-labelledby="repository-tab-settings"
+            className="mx-auto max-w-4xl px-6 py-5"
+          >
+            <RepositorySettings repository={repository} onError={onError} />
           </div>
         )}
       </div>
