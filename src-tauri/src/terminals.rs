@@ -6,10 +6,12 @@
 //! several, and Terminal.app otherwise. Recency alone would be misleading: the app opening
 //! Terminal.app counts as a use too. An explicit choice in Settings overrides all of this.
 
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::PathBuf;
+use std::process::Command;
 
 use serde::Serialize;
+
+use crate::apps::{last_used, locate, run};
 
 /// How a terminal opens a folder.
 #[derive(Clone, Copy)]
@@ -106,7 +108,7 @@ pub fn detect() -> Terminals {
     let installed: Vec<TerminalApp> = KNOWN
         .iter()
         .filter_map(|known| {
-            let path = locate(known)?;
+            let path = locate(known.bundle_id, known.usual_path)?;
             Some(TerminalApp {
                 id: known.id.into(),
                 name: known.name.into(),
@@ -161,62 +163,6 @@ pub fn open(folder: &str, choice: Option<&str>) -> Result<String, String> {
     run(&mut command)
         .map(|()| app.name.clone())
         .map_err(|error| format!("{} couldn't open {folder}: {error}", app.name))
-}
-
-fn run(command: &mut Command) -> Result<(), String> {
-    let status = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|error| error.to_string())?;
-    status
-        .success()
-        .then_some(())
-        .ok_or_else(|| format!("`open` exited with {status}"))
-}
-
-fn locate(known: &Known) -> Option<PathBuf> {
-    let query = format!("kMDItemCFBundleIdentifier == '{}'", known.bundle_id);
-    let from_spotlight = output("/usr/bin/mdfind", &[&query]).and_then(|out| {
-        out.lines()
-            .map(PathBuf::from)
-            .find(|path| path.extension().is_some_and(|ext| ext == "app") && path.exists())
-    });
-    from_spotlight.or_else(|| {
-        let usual = Path::new(known.usual_path);
-        let in_home = std::env::var_os("HOME").map(|home| {
-            Path::new(&home)
-                .join("Applications")
-                .join(usual.file_name().unwrap_or_default())
-        });
-        [Some(usual.to_path_buf()), in_home]
-            .into_iter()
-            .flatten()
-            .find(|path| path.exists())
-    })
-}
-
-fn last_used(app: &Path) -> Option<String> {
-    let path = app.to_str()?;
-    output(
-        "/usr/bin/mdls",
-        &["-raw", "-name", "kMDItemLastUsedDate", path],
-    )
-    .map(|out| out.trim().to_string())
-    .filter(|date| !date.is_empty() && date != "(null)")
-}
-
-fn output(program: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]

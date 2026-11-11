@@ -1,12 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  editors as detectEditors,
+  preferredEditor,
   preferredTerminal,
+  setPreferredEditor,
   setPreferredTerminal,
   terminals as detectTerminals,
   type CatalogOperation,
   type Environment,
   type GitHubStatus,
-  type Terminals,
+  type TerminalApp,
   type ToolStatus,
 } from "../lib/core";
 import { displayPath } from "../lib/format";
@@ -62,7 +65,32 @@ export function SettingsView({
             <h2 id="open-in" className="text-lg font-semibold">
               Open in
             </h2>
-            <TerminalSetting />
+            <div className="mt-2 space-y-2">
+              <AppSetting
+                id="editor-choice"
+                label="Editor"
+                detect={async () => {
+                  const { installed, automatic } = await detectEditors(true);
+                  return { installed, automatic };
+                }}
+                get={preferredEditor}
+                set={setPreferredEditor}
+                hint="Automatic uses the editor you used most recently."
+                none="no editor found"
+              />
+              <AppSetting
+                id="terminal-choice"
+                label="Terminal"
+                detect={async () => {
+                  const { installed, automatic } = await detectTerminals(true);
+                  return { installed, automatic };
+                }}
+                get={preferredTerminal}
+                set={setPreferredTerminal}
+                hint="Automatic picks the third-party terminal you have installed, otherwise Terminal."
+                none="Terminal"
+              />
+            </div>
           </section>
 
           <section aria-labelledby="tools">
@@ -194,33 +222,55 @@ function GitHubStatusLine({ status }: { status: GitHubStatus | null }) {
   );
 }
 
-/** Which terminal "Open › In Terminal" uses. */
-function TerminalSetting() {
-  const [available, setAvailable] = useState<Terminals | null>(null);
-  const [choice, setChoice] = useState<string | null>(() => preferredTerminal());
+/** Which installed app an "Open" menu item uses: automatic, or a specific one. */
+function AppSetting({
+  id,
+  label,
+  detect,
+  get,
+  set,
+  hint,
+  none,
+}: {
+  id: string;
+  label: string;
+  detect: () => Promise<{ installed: TerminalApp[]; automatic: string | null }>;
+  get: () => string | null;
+  set: (id: string | null) => void;
+  hint: string;
+  /** What "Automatic" says when nothing is detected. */
+  none: string;
+}) {
+  const [available, setAvailable] = useState<{
+    installed: TerminalApp[];
+    automatic: string | null;
+  } | null>(null);
+  const [choice, setChoice] = useState<string | null>(() => get());
 
   useEffect(() => {
-    // Re-detect on every visit, so a newly installed terminal shows up.
-    detectTerminals(true).then(setAvailable, () => setAvailable({ installed: [], automatic: "terminal" }));
+    // Re-detect on every visit, so a newly installed app shows up.
+    detect().then(setAvailable, () => setAvailable({ installed: [], automatic: null }));
+    // `detect` is a fresh closure each render; detecting once per visit is enough.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const automaticName =
-    available?.installed.find((app) => app.id === available.automatic)?.name ?? "Terminal";
+    available?.installed.find((app) => app.id === available.automatic)?.name ?? none;
 
   return (
-    <div className="mt-2 flex items-center gap-3">
-      <label htmlFor="terminal-choice" className="w-24 text-sm text-muted">
-        Terminal
+    <div className="flex items-center gap-3">
+      <label htmlFor={id} className="w-24 text-sm text-muted">
+        {label}
       </label>
       <select
-        id="terminal-choice"
+        id={id}
         className="h-7 rounded-md border border-separator bg-raised px-2 text-sm"
         value={choice ?? ""}
         disabled={!available}
         onChange={(event) => {
           const value = event.target.value || null;
           setChoice(value);
-          setPreferredTerminal(value);
+          set(value);
         }}
       >
         <option value="">Automatic ({available ? automaticName : "detecting…"})</option>
@@ -230,9 +280,7 @@ function TerminalSetting() {
           </option>
         ))}
       </select>
-      <p className="text-sm text-subtle">
-        Automatic picks the third-party terminal you have installed, otherwise Terminal.
-      </p>
+      <p className="text-sm text-subtle">{hint}</p>
     </div>
   );
 }

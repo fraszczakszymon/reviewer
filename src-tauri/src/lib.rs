@@ -2,7 +2,9 @@
 //! with the app's Application Support directory, and exposes core methods as Tauri commands.
 //! No business logic lives here (see `reviewer-core`).
 
+mod apps;
 mod commands;
+mod editors;
 mod shell_path;
 mod state;
 mod terminals;
@@ -37,6 +39,7 @@ pub fn run() {
             commands::remove_repository,
             commands::open_repository,
             commands::list_terminals,
+            commands::list_editors,
             commands::pull_request_list,
             commands::refresh_pull_request_list,
             commands::follow_pull_request,

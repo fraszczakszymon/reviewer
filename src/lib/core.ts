@@ -59,7 +59,7 @@ export type GitHubStatus =
 export type Access = "read" | "write";
 
 /** Where "Open" sends a repository's folder. */
-export type OpenTarget = "finder" | "terminal";
+export type OpenTarget = "finder" | "terminal" | "editor";
 
 export interface TerminalApp {
   /** `terminal`, `iterm`, `ghostty`, `warp`, `wezterm`, `kitty`, `alacritty`. */
@@ -72,6 +72,15 @@ export interface Terminals {
   installed: TerminalApp[];
   /** What "Automatic" resolves to: a third-party terminal if one is installed, else Terminal. */
   automatic: string;
+}
+
+/** A code editor: `cursor`, `vscode`, `zed`, `pycharm`, `webstorm`, `intellij` (and CE ids). */
+export type EditorApp = TerminalApp;
+
+export interface Editors {
+  installed: EditorApp[];
+  /** The most recently used installed editor; null when none is installed. */
+  automatic: string | null;
 }
 
 export interface CatalogOperation {
@@ -262,9 +271,10 @@ export const core = {
   listRepositories: () => call<Repository[]>("list_repositories"),
   registerRepository: (path: string) => call<Registration>("register_repository", { path }),
   removeRepository: (id: RepositoryId) => call<void>("remove_repository", { id }),
-  openRepository: (id: RepositoryId, target: OpenTarget, terminal?: string | null) =>
-    call<void>("open_repository", { id, target, terminal: terminal ?? null }),
+  openRepository: (id: RepositoryId, target: OpenTarget, choice?: string | null) =>
+    call<void>("open_repository", { id, target, choice: choice ?? null }),
   listTerminals: () => call<Terminals>("list_terminals"),
+  listEditors: () => call<Editors>("list_editors"),
   /** The last loaded list, from this machine (works offline). */
   pullRequestList: (repositoryId: RepositoryId, filter: PrFilter) =>
     call<PullRequestList>("pull_request_list", { repositoryId, filter }),
@@ -326,7 +336,10 @@ export async function showRepositoryMenu(
   { onRemove, onError }: { onRemove?: () => void; onError: (error: unknown) => void },
 ): Promise<void> {
   const prefix = onRemove ? "Open in " : "In ";
-  const terminal = await resolvedTerminal().catch(() => null);
+  const [terminal, editor] = await Promise.all([
+    resolvedTerminal().catch(() => null),
+    resolvedEditor().catch(() => null),
+  ]);
   const items = [
     {
       id: "open-finder",
@@ -339,7 +352,14 @@ export async function showRepositoryMenu(
       action: () =>
         core.openRepository(repository.id, "terminal", preferredTerminal()).catch(onError),
     },
-    { id: "open-ide", text: `${prefix}IDE (soon)`, enabled: false },
+    editor
+      ? {
+          id: "open-editor",
+          text: `${prefix}${editor.name}`,
+          action: () =>
+            core.openRepository(repository.id, "editor", preferredEditor()).catch(onError),
+        }
+      : { id: "open-editor", text: `${prefix}IDE (none found)`, enabled: false },
   ];
   const menu = await Menu.new({
     items: onRemove
@@ -408,5 +428,51 @@ export async function confirmUnfollowPullRequest(pr: FollowedPr): Promise<boolea
       okLabel: "Unfollow",
       cancelLabel: "Cancel",
     },
+  );
+}
+
+// ─── Editor preference ──────────────────────────────────────────────────────
+
+const EDITOR_KEY = "reviewer.editor";
+
+/** The editor chosen in Settings, or null for automatic. Stored per machine in localStorage. */
+export function preferredEditor(): string | null {
+  try {
+    return window.localStorage.getItem(EDITOR_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setPreferredEditor(id: string | null): void {
+  try {
+    if (id) window.localStorage.setItem(EDITOR_KEY, id);
+    else window.localStorage.removeItem(EDITOR_KEY);
+  } catch {
+    // Storage unavailable: the choice just won't persist.
+  }
+}
+
+let editorsCache: Promise<Editors> | null = null;
+
+/** Installed editors, detected once per session (Settings refreshes it). */
+export function editors(refresh = false): Promise<Editors> {
+  if (!editorsCache || refresh) {
+    editorsCache = core.listEditors().catch((error) => {
+      editorsCache = null;
+      throw error;
+    });
+  }
+  return editorsCache;
+}
+
+/** The editor "Open in IDE" will use: the Settings choice if installed, else automatic. */
+export async function resolvedEditor(): Promise<EditorApp | null> {
+  const { installed, automatic } = await editors();
+  const chosen = preferredEditor();
+  return (
+    installed.find((app) => app.id === chosen) ??
+    installed.find((app) => app.id === automatic) ??
+    null
   );
 }

@@ -9,6 +9,7 @@ use reviewer_core::{
 };
 use tauri::{AppHandle, Manager};
 
+use crate::editors::{self, Editors};
 use crate::state::AppState;
 use crate::terminals::{self, Terminals};
 
@@ -69,6 +70,7 @@ pub async fn register_repository(
 pub enum OpenTarget {
     Finder,
     Terminal,
+    Editor,
 }
 
 /// Installed terminal apps and the automatic choice, for Settings and the Open menu.
@@ -79,15 +81,24 @@ pub async fn list_terminals() -> Result<Terminals, ErrorMessage> {
         .map_err(|error| ErrorMessage::new("internal", error.to_string()))
 }
 
-/// Opens the repository's main clone (or, failing that, its first worktree) in Finder or a
-/// terminal: `terminal` is an id from [`list_terminals`], or `None` for the automatic choice.
+/// Installed code editors and the automatic choice, for Settings and the Open menu.
+#[tauri::command]
+pub async fn list_editors() -> Result<Editors, ErrorMessage> {
+    tauri::async_runtime::spawn_blocking(editors::detect)
+        .await
+        .map_err(|error| ErrorMessage::new("internal", error.to_string()))
+}
+
+/// Opens the repository's main clone (or, failing that, its first worktree) in Finder, a
+/// terminal or an editor: `choice` is an id from [`list_terminals`] or [`list_editors`], or
+/// `None` for the automatic choice.
 /// Takes a repository id rather than a path, so the UI can only open registered repositories.
 #[tauri::command]
 pub async fn open_repository(
     app: AppHandle,
     id: RepositoryId,
     target: OpenTarget,
-    terminal: Option<String>,
+    choice: Option<String>,
 ) -> Result<(), ErrorMessage> {
     let repository = with_core(app, move |core| core.repository(id)).await?;
     let folder = repository
@@ -116,7 +127,8 @@ pub async fn open_repository(
                     .then_some(())
                     .ok_or_else(|| format!("Finder couldn't open {folder}."))
             }),
-        OpenTarget::Terminal => terminals::open(&folder, terminal.as_deref()).map(|_| ()),
+        OpenTarget::Terminal => terminals::open(&folder, choice.as_deref()).map(|_| ()),
+        OpenTarget::Editor => editors::open(&folder, choice.as_deref()).map(|_| ()),
     })
     .await
     .map_err(|error| ErrorMessage::new("internal", error.to_string()))?
