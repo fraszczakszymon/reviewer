@@ -1,0 +1,321 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4900
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 100
+
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnRocmVhZHMtMg=="
+          },
+          "nodes": [
+            {
+              "id": "PRRT_kwDOsynth0068",
+              "path": "src/module_1.rs",
+              "subjectType": "LINE",
+              "line": 205,
+              "startLine": 204,
+              "originalLine": 200,
+              "originalStartLine": 199,
+              "diffSide": "RIGHT",
+              "startDiffSide": "RIGHT",
+              "isResolved": true,
+              "isOutdated": false,
+              "resolvedBy": {
+                "login": "dev-5"
+              },
+              "viewerCanReply": true,
+              "viewerCanResolve": false,
+              "viewerCanUnresolve": false,
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnN5bnRoLX05"
+                },
+                "nodes": [
+                  {
+                    "id": "PRRC_kwDOsynth0069",
+                    "author": {
+                      "__typename": "Bot",
+                      "login": "review-bot-3"
+                    },
+                    "body": "Synthetic comment 4.\n\nSecond paragraph with `code`.",
+                    "createdAt": "2030-01-01T09:55:00Z",
+                    "updatedAt": "2030-01-01T10:02:00Z",
+                    "url": "https://github.com/acme/widgets/pull/101#discussion_r0069",
+                    "state": "SUBMITTED",
+                    "outdated": false,
+                    "isMinimized": false,
+                    "path": "src/module_1.rs",
+                    "line": 205,
+                    "startLine": 204,
+                    "originalLine": 200,
+                    "originalStartLine": 199,
+                    "diffHunk": "@@ -20,3 +20,4 @@ fn example_2() {\n     let a = 2;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+                    "commit": {
+                      "oid": "c0ffee0100000000000000000000000000000001"
+                    },
+                    "originalCommit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "replyTo": null,
+                    "pullRequestReview": {
+                      "id": "PRR_kwDOsynth0065"
+                    }
+                  },
+                  {
+                    "id": "PRRC_kwDOsynth0070",
+                    "author": {
+                      "__typename": "User",
+                      "login": "dev-5"
+                    },
+                    "body": "Synthetic comment 5.\n\nSecond paragraph with `code`.",
+                    "createdAt": "2030-01-01T10:44:00Z",
+                    "updatedAt": "2030-01-01T10:44:00Z",
+                    "url": "https://github.com/acme/widgets/pull/101#discussion_r0070",
+                    "state": "SUBMITTED",
+                    "outdated": false,
+                    "isMinimized": false,
+                    "path": "src/module_1.rs",
+                    "line": 205,
+                    "startLine": 204,
+                    "originalLine": 200,
+                    "originalStartLine": 199,
+                    "diffHunk": "@@ -20,3 +20,4 @@ fn example_2() {\n     let a = 2;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+                    "commit": {
+                      "oid": "c0ffee0100000000000000000000000000000001"
+                    },
+                    "originalCommit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "replyTo": {
+                      "id": "PRRC_kwDOsynth0069"
+                    },
+                    "pullRequestReview": {
+                      "id": "PRR_kwDOsynth0071"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "PRRT_kwDOsynth0084",
+              "path": "src/module_3.rs",
+              "subjectType": "LINE",
+              "line": null,
+              "startLine": null,
+              "originalLine": 188,
+              "originalStartLine": null,
+              "diffSide": "RIGHT",
+              "startDiffSide": null,
+              "isResolved": true,
+              "isOutdated": true,
+              "resolvedBy": {
+                "login": "dev-5"
+              },
+              "viewerCanReply": true,
+              "viewerCanResolve": false,
+              "viewerCanUnresolve": false,
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOnN5bnRoLX09"
+                },
+                "nodes": [
+                  {
+                    "id": "PRRC_kwDOsynth0085",
+                    "author": {
+                      "__typename": "User",
+                      "login": "dev-6"
+                    },
+                    "body": "Synthetic comment 12.\n\nSecond paragraph with `code`.",
+                    "createdAt": "2030-01-01T10:09:00Z",
+                    "updatedAt": "2030-01-01T10:16:00Z",
+                    "url": "https://github.com/acme/widgets/pull/101#discussion_r0085",
+                    "state": "SUBMITTED",
+                    "outdated": true,
+                    "isMinimized": false,
+                    "path": "src/module_3.rs",
+                    "line": null,
+                    "startLine": null,
+                    "originalLine": 188,
+                    "originalStartLine": null,
+                    "diffHunk": "@@ -40,3 +40,4 @@ fn example_4() {\n     let a = 4;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+                    "commit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "originalCommit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "replyTo": null,
+                    "pullRequestReview": {
+                      "id": "PRR_kwDOsynth0086"
+                    }
+                  },
+                  {
+                    "id": "PRRC_kwDOsynth0087",
+                    "author": {
+                      "__typename": "User",
+                      "login": "dev-5"
+                    },
+                    "body": "Synthetic comment 13.\n\nSecond paragraph with `code`.",
+                    "createdAt": "2030-01-01T10:23:00Z",
+                    "updatedAt": "2030-01-01T10:23:00Z",
+                    "url": "https://github.com/acme/widgets/pull/101#discussion_r0087",
+                    "state": "SUBMITTED",
+                    "outdated": true,
+                    "isMinimized": false,
+                    "path": "src/module_3.rs",
+                    "line": null,
+                    "startLine": null,
+                    "originalLine": 188,
+                    "originalStartLine": null,
+                    "diffHunk": "@@ -40,3 +40,4 @@ fn example_4() {\n     let a = 4;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+                    "commit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "originalCommit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "replyTo": {
+                      "id": "PRRC_kwDOsynth0085"
+                    },
+                    "pullRequestReview": {
+                      "id": "PRR_kwDOsynth0088"
+                    }
+                  },
+                  {
+                    "id": "PRRC_kwDOsynth0089",
+                    "author": {
+                      "__typename": "User",
+                      "login": "dev-5"
+                    },
+                    "body": "Synthetic comment 14.\n\nSecond paragraph with `code`.",
+                    "createdAt": "2030-01-01T11:47:00Z",
+                    "updatedAt": "2030-01-01T11:47:00Z",
+                    "url": "https://github.com/acme/widgets/pull/101#discussion_r0089",
+                    "state": "SUBMITTED",
+                    "outdated": true,
+                    "isMinimized": false,
+                    "path": "src/module_3.rs",
+                    "line": null,
+                    "startLine": null,
+                    "originalLine": 188,
+                    "originalStartLine": null,
+                    "diffHunk": "@@ -40,3 +40,4 @@ fn example_4() {\n     let a = 4;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+                    "commit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "originalCommit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "replyTo": {
+                      "id": "PRRC_kwDOsynth0085"
+                    },
+                    "pullRequestReview": {
+                      "id": "PRR_kwDOsynth0090"
+                    }
+                  },
+                  {
+                    "id": "PRRC_kwDOsynthP002",
+                    "author": {
+                      "__typename": "User",
+                      "login": "dev-viewer"
+                    },
+                    "body": "Pending reply from the website.",
+                    "createdAt": "2030-01-03T08:05:00Z",
+                    "updatedAt": "2030-01-03T08:05:00Z",
+                    "url": "https://github.com/acme/widgets/pull/101#discussion_rP002",
+                    "state": "PENDING",
+                    "outdated": true,
+                    "isMinimized": false,
+                    "path": "src/module_3.rs",
+                    "line": null,
+                    "startLine": null,
+                    "originalLine": 188,
+                    "originalStartLine": null,
+                    "diffHunk": "@@ -40,3 +40,4 @@ fn example_4() {\n     let a = 4;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+                    "commit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "originalCommit": {
+                      "oid": "c0ffee6b00000000000000000000000000000007"
+                    },
+                    "replyTo": {
+                      "id": "PRRC_kwDOsynth0085"
+                    },
+                    "pullRequestReview": {
+                      "id": "PRR_kwDOsynthP001"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "PRRT_kwDOsynthP004",
+              "path": "src/module_9.rs",
+              "subjectType": "LINE",
+              "line": 12,
+              "startLine": 10,
+              "originalLine": 12,
+              "originalStartLine": 10,
+              "diffSide": "LEFT",
+              "startDiffSide": "LEFT",
+              "isResolved": false,
+              "isOutdated": false,
+              "resolvedBy": null,
+              "viewerCanReply": true,
+              "viewerCanResolve": false,
+              "viewerCanUnresolve": false,
+              "comments": {
+                "pageInfo": {
+                  "hasNextPage": false,
+                  "endCursor": "Y3Vyc29yOjE="
+                },
+                "nodes": [
+                  {
+                    "id": "PRRC_kwDOsynthP003",
+                    "author": {
+                      "__typename": "User",
+                      "login": "dev-viewer"
+                    },
+                    "body": "Pending thread from the website.",
+                    "createdAt": "2030-01-03T08:01:00Z",
+                    "updatedAt": "2030-01-03T08:01:00Z",
+                    "url": "https://github.com/acme/widgets/pull/101#discussion_rP003",
+                    "state": "PENDING",
+                    "outdated": false,
+                    "isMinimized": false,
+                    "path": "src/module_9.rs",
+                    "line": 12,
+                    "startLine": 10,
+                    "originalLine": 12,
+                    "originalStartLine": 10,
+                    "diffHunk": "@@ -40,3 +40,4 @@ fn example_4() {\n     let a = 4;\n-    old_call(a);\n+    new_call(a);\n+    log(a);",
+                    "commit": {
+                      "oid": "c0ffee99000000000000000000000000000000009"
+                    },
+                    "originalCommit": {
+                      "oid": "c0ffee99000000000000000000000000000000009"
+                    },
+                    "replyTo": null,
+                    "pullRequestReview": {
+                      "id": "PRR_kwDOsynthP001"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

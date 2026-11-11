@@ -1,0 +1,93 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4985
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 15
+
+{
+  "data": {
+    "pr0": {
+      "pullRequest": {
+        "id": "PR_kwDOsynth0061",
+        "state": "MERGED",
+        "isDraft": false,
+        "headRefName": "feature/topic-59",
+        "headRefOid": "c0ffee0100000000000000000000000000000001",
+        "baseRefName": "main",
+        "baseRefOid": "c0ffee6800000000000000000000000000000004",
+        "updatedAt": "2030-01-01T11:47:00Z",
+        "mergedAt": "2030-01-01T11:40:00Z",
+        "closedAt": "2030-01-01T11:40:00Z",
+        "totalCommentsCount": 19,
+        "comments": {
+          "totalCount": 1
+        },
+        "reviews": {
+          "totalCount": 13
+        },
+        "reviewThreads": {
+          "totalCount": 7
+        }
+      }
+    },
+    "pr1": {
+      "pullRequest": {
+        "id": "R_kwDOsynth0062",
+        "state": "MERGED",
+        "isDraft": false,
+        "headRefName": "feature/topic-60",
+        "headRefOid": "c0ffee6900000000000000000000000000000005",
+        "baseRefName": "feature/topic-61",
+        "baseRefOid": "c0ffee6a00000000000000000000000000000006",
+        "updatedAt": "2030-01-01T02:13:00Z",
+        "mergedAt": "2030-01-01T00:00:00Z",
+        "closedAt": "2030-01-01T00:00:00Z",
+        "totalCommentsCount": 4,
+        "comments": {
+          "totalCount": 2
+        },
+        "reviews": {
+          "totalCount": 0
+        },
+        "reviewThreads": {
+          "totalCount": 0
+        }
+      }
+    },
+    "pr2": {
+      "pullRequest": null
+    },
+    "pr3": null
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": [
+        "pr3"
+      ],
+      "locations": [
+        {
+          "line": 5,
+          "column": 3
+        }
+      ],
+      "message": "Could not resolve to a Repository with the name 'acme/missing'."
+    },
+    {
+      "type": "NOT_FOUND",
+      "path": [
+        "pr2",
+        "pullRequest"
+      ],
+      "locations": [
+        {
+          "line": 4,
+          "column": 44
+        }
+      ],
+      "message": "Could not resolve to a PullRequest with the number of 9999."
+    }
+  ]
+}

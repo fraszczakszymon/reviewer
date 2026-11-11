@@ -1,0 +1,11 @@
+HTTP/2.0 403 Forbidden
+Content-Type: application/json; charset=utf-8
+X-Github-Api-Version-Selected: 2022-11-28
+X-Github-Media-Type: github.v3; format=json
+X-Accepted-Github-Permissions: pull_requests=read
+
+{
+  "message": "Resource not accessible by personal access token",
+  "documentation_url": "https://docs.github.com/rest/pulls/pulls#get-a-pull-request",
+  "status": "403"
+}

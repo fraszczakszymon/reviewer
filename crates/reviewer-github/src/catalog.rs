@@ -10,6 +10,7 @@ pub enum Access {
     Write,
 }
 
+#[rustfmt::skip]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum OperationId {
     R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11,
@@ -24,6 +25,8 @@ pub struct Operation {
     pub when: &'static str,
     pub api: &'static str,
     pub pat_permission: &'static str,
+    /// The request's shape: inputs and the fields asked for, in short.
+    pub request: &'static str,
 }
 
 const fn op(
@@ -33,31 +36,92 @@ const fn op(
     when: &'static str,
     api: &'static str,
     pat_permission: &'static str,
+    request: &'static str,
 ) -> Operation {
-    Operation { id, access, name, when, api, pat_permission }
+    Operation {
+        id,
+        access,
+        name,
+        when,
+        api,
+        pat_permission,
+        request,
+    }
 }
 
 use Access::{Read, Write};
 use OperationId::*;
 
+#[rustfmt::skip]
 pub const OPERATIONS: &[Operation] = &[
-    op(R1, Read, "Current user login", "startup", "GraphQL viewer", "none"),
-    op(R2, Read, "Resolve repository (node id, default branch, your permission level)", "registering a repository", "GraphQL repository", "Metadata: read"),
-    op(R3, Read, "List open PRs (title, author, draft, base/head ref and OID, updatedAt, review requests)", "PR list refresh", "GraphQL repository.pullRequests, paginated", "Pull requests: read"),
-    op(R4, Read, "Review-requested / involves-me search, including team requests", "PR list filters", "GraphQL search", "Pull requests: read"),
-    op(R5, Read, "Poll followed PRs (head/base OID, base ref, state, counts)", "background sync", "GraphQL, one alias per PR", "Pull requests: read"),
-    op(R6, Read, "PR details (body, labels, fork repository, url)", "on change", "GraphQL pullRequest", "Pull requests: read"),
-    op(R7, Read, "Review threads (path, lines, side, line/file subject, resolved, outdated, comments with author and bot flag)", "on change", "GraphQL reviewThreads", "Pull requests: read"),
-    op(R8, Read, "Reviews (author, state, body, commit)", "on change", "GraphQL reviews", "Pull requests: read"),
-    op(R9, Read, "PR conversation comments", "on change", "GraphQL comments", "Pull requests: read, or Issues: read"),
-    op(R10, Read, "Your existing pending review", "before publish", "GraphQL reviews(states: PENDING)", "Pull requests: read"),
-    op(R11, Read, "CI status summary", "PR list and header", "GraphQL statusCheckRollup", "Checks: read, Commit statuses: read"),
-    op(W1, Write, "Start a pending review at the pinned head", "publish", "addPullRequestReview(commitOID)", "Pull requests: write"),
-    op(W2, Write, "Add a line, multi-line or file-level thread", "publish", "addPullRequestReviewThread(subjectType, pullRequestReviewId)", "Pull requests: write"),
-    op(W3, Write, "Add a queued reply inside the review", "publish", "addPullRequestReviewThreadReply(pullRequestReviewId)", "Pull requests: write"),
-    op(W4, Write, "Submit the review (Comment / Approve / Request changes, with body)", "publish", "submitPullRequestReview", "Pull requests: write"),
-    op(W5, Write, "Delete a pending review", "rollback, or replacing an adopted review", "deletePullRequestReview", "Pull requests: write"),
-    op(W6, Write, "Reply immediately", "Send now", "addPullRequestReviewThreadReply", "Pull requests: write"),
-    op(W7, Write, "Resolve / unresolve a thread", "with a reply, or on its own", "resolveReviewThread / unresolveReviewThread", "Pull requests: write"),
-    op(W8, Write, "Top-level PR comment", "conversation panel", "addComment", "Pull requests: write, or Issues: write"),
+    op(R1, Read, "Current user login", "startup", "GraphQL viewer", "none",
+        "viewer { login }"),
+    op(R2, Read, "Resolve repository (node id, default branch, your permission level)", "registering a repository", "GraphQL repository", "Metadata: read",
+        "repository(owner, name) { id nameWithOwner defaultBranchRef viewerPermission isPrivate isFork }"),
+    op(R3, Read, "List open PRs (title, author, draft, base/head ref and OID, updatedAt, review requests)", "PR list refresh", "GraphQL repository.pullRequests, paginated", "Pull requests: read",
+        "repository(owner, name) { pullRequests(states: OPEN, first: 50, after) { title author isDraft base/head ref and OID updatedAt reviewRequests } }"),
+    op(R4, Read, "Review-requested / involves-me search, including team requests", "PR list filters", "GraphQL search", "Pull requests: read",
+        "search(query: \"repo:owner/name is:pr is:open review-requested:@me | involves:@me | author:@me\", type: ISSUE, first: 50, after)"),
+    op(R5, Read, "Poll followed PRs (head/base OID, base ref, state, counts)", "background sync", "GraphQL, one alias per PR", "Pull requests: read",
+        "pr<i>: repository(owner, name) { pullRequest(number) { state head/base ref and OID updatedAt mergedAt closedAt comment, review and thread counts } }"),
+    op(R6, Read, "PR details (body, labels, fork repository, url)", "on change", "GraphQL pullRequest", "Pull requests: read",
+        "repository(owner, name) { pullRequest(number) { body labels headRepository url … } }"),
+    op(R7, Read, "Review threads (path, lines, side, line/file subject, resolved, outdated, comments with author and bot flag)", "on change", "GraphQL reviewThreads", "Pull requests: read",
+        "pullRequest(number) { reviewThreads(first: 50, after) { path subjectType line startLine originalLine diffSide isResolved isOutdated comments(first: 50, after) { author body createdAt originalCommit } } }"),
+    op(R8, Read, "Reviews (author, state, body, commit)", "on change", "GraphQL reviews", "Pull requests: read",
+        "pullRequest(number) { reviews(first: 50, after) { author state body submittedAt commit } }"),
+    op(R9, Read, "PR conversation comments", "on change", "GraphQL comments", "Pull requests: read, or Issues: read",
+        "pullRequest(number) { comments(first: 100, after) { author body createdAt } }"),
+    op(R10, Read, "Your existing pending review", "before publish", "GraphQL reviews(states: PENDING)", "Pull requests: read",
+        "pullRequest(number) { reviews(states: [PENDING]) { id body commit } } plus its threads via reviewThreads"),
+    op(R11, Read, "CI status summary", "PR list and header", "GraphQL statusCheckRollup", "Checks: read, Commit statuses: read",
+        "pr<i>: repository(owner, name) { pullRequest(number) { statusCheckRollup { state contexts { counts by state } } } }"),
+    op(W1, Write, "Start a pending review at the pinned head", "publish", "addPullRequestReview(commitOID)", "Pull requests: write",
+        "addPullRequestReview(input: { pullRequestId, commitOID })"),
+    op(W2, Write, "Add a line, multi-line or file-level thread", "publish", "addPullRequestReviewThread(subjectType, pullRequestReviewId)", "Pull requests: write",
+        "addPullRequestReviewThread(input: { pullRequestReviewId, path, body, subjectType, line, side, startLine, startSide })"),
+    op(W3, Write, "Add a queued reply inside the review", "publish", "addPullRequestReviewThreadReply(pullRequestReviewId)", "Pull requests: write",
+        "addPullRequestReviewThreadReply(input: { pullRequestReviewId, pullRequestReviewThreadId, body })"),
+    op(W4, Write, "Submit the review (Comment / Approve / Request changes, with body)", "publish", "submitPullRequestReview", "Pull requests: write",
+        "submitPullRequestReview(input: { pullRequestReviewId, event, body })"),
+    op(W5, Write, "Delete a pending review", "rollback, or replacing an adopted review", "deletePullRequestReview", "Pull requests: write",
+        "deletePullRequestReview(input: { pullRequestReviewId })"),
+    op(W6, Write, "Reply immediately", "Send now", "addPullRequestReviewThreadReply", "Pull requests: write",
+        "addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId, body })"),
+    op(W7, Write, "Resolve / unresolve a thread", "with a reply, or on its own", "resolveReviewThread / unresolveReviewThread", "Pull requests: write",
+        "resolveReviewThread(input: { threadId }) / unresolveReviewThread(input: { threadId })"),
+    op(W8, Write, "Top-level PR comment", "conversation panel", "addComment", "Pull requests: write, or Issues: write",
+        "addComment(input: { subjectId: <PR node id>, body })"),
 ];
+
+/// The catalog entry for `id`.
+pub fn operation(id: OperationId) -> &'static Operation {
+    // OPERATIONS lists every id once, in declaration order (checked by the tests below).
+    &OPERATIONS[id as usize]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_operation_appears_once_in_order() {
+        let ids: Vec<_> = OPERATIONS.iter().map(|o| o.id).collect();
+        assert_eq!(
+            ids,
+            vec![
+                R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, W1, W2, W3, W4, W5, W6, W7, W8
+            ]
+        );
+        for o in OPERATIONS {
+            assert_eq!(operation(o.id).id, o.id);
+            let expected = if format!("{:?}", o.id).starts_with('R') {
+                Read
+            } else {
+                Write
+            };
+            assert_eq!(o.access, expected, "{:?}", o.id);
+            assert!(!o.request.is_empty());
+        }
+    }
+}

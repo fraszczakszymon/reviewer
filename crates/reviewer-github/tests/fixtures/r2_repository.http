@@ -1,0 +1,23 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4942
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 58
+
+{
+  "data": {
+    "repository": {
+      "id": "R_kwDOsynth0001",
+      "nameWithOwner": "acme/widgets",
+      "url": "https://github.com/acme/widgets",
+      "isPrivate": false,
+      "isFork": false,
+      "viewerPermission": "READ",
+      "defaultBranchRef": {
+        "name": "main"
+      }
+    }
+  }
+}
