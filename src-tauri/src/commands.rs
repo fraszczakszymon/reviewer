@@ -14,6 +14,7 @@ use reviewer_core::{
     ReviewProgress, ReviewState, RevisionCommit,
 };
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
+use reviewer_core::{DraftTriage, TriageAction};
 use reviewer_core::{NoiseFile, NoiseSettings};
 use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
@@ -583,6 +584,26 @@ pub async fn pull_request_drafts(
 #[tauri::command]
 pub async fn list_drafts(app: AppHandle) -> Result<Vec<PullRequestDrafts>, ErrorMessage> {
     with_core(app, |core| core.list_drafts()).await
+}
+
+// ─── Draft triage (ticket 16) ───────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn draft_triage(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<DraftTriage, ErrorMessage> {
+    with_core(app, move |core| core.draft_triage(repository_id, number)).await
+}
+
+#[tauri::command]
+pub async fn resolve_draft(
+    app: AppHandle,
+    id: DraftId,
+    action: TriageAction,
+) -> Result<Option<Draft>, ErrorMessage> {
+    with_core(app, move |core| core.resolve_draft(id, &action)).await
 }
 
 // ─── Editor launcher (ticket 13) ────────────────────────────────────────────
