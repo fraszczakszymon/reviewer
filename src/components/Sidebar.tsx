@@ -1,8 +1,9 @@
 import clsx from "clsx";
 import { useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import type { Repository, RepositoryId } from "../lib/core";
+import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
 import { basename } from "../lib/format";
+import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { BranchIcon, FolderIcon, GearIcon, PlusIcon, RepoIcon, TrashIcon } from "./icons";
 import { IconButton, Kbd, focusRing } from "./ui";
 
@@ -15,6 +16,9 @@ export function Sidebar({
   onAdd,
   onRemove,
   onOpenSettings,
+  followed,
+  selectedPr,
+  onSelectPr,
 }: {
   repositories: Repository[] | null;
   selectedId: RepositoryId | null;
@@ -24,6 +28,9 @@ export function Sidebar({
   onAdd: () => void;
   onRemove: (repository: Repository) => void;
   onOpenSettings: () => void;
+  followed: FollowedPr[] | null;
+  selectedPr: PrKey | null;
+  onSelectPr: (pr: PrKey) => void;
 }) {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-separator bg-sidebar">
@@ -54,7 +61,12 @@ export function Sidebar({
         </SidebarSection>
 
         <SidebarSection title="Followed PRs">
-          <Hint>PRs you follow will appear here.</Hint>
+          <FollowedPrsSection
+            followed={followed}
+            repositories={repositories}
+            selected={settingsOpen ? null : selectedPr}
+            onSelect={onSelectPr}
+          />
         </SidebarSection>
       </nav>
 

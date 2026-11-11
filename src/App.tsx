@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
+import { FollowedPrView } from "./components/prs/FollowedPrView";
+import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import {
   confirmRemoveRepository,
+  confirmUnfollowPullRequest,
   core,
   errorMessage,
   pickRepositoryFolder,
   type CatalogOperation,
   type Environment,
+  type FollowedPr,
   type GitHubStatus,
   type Registration,
   type Repository,
@@ -30,6 +34,8 @@ export default function App() {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
+  const [followed, setFollowed] = useState<FollowedPr[] | null>(null);
+  const [selectedPr, setSelectedPr] = useState<PrKey | null>(null);
 
   const showNotice = useCallback((tone: Notice["tone"], message: string) => {
     setNotice({ id: Date.now(), tone, message });
@@ -42,6 +48,12 @@ export default function App() {
   const reloadRepositories = useCallback(async () => {
     const list = await core.listRepositories();
     setRepositories(list);
+    return list;
+  }, []);
+
+  const reloadFollowed = useCallback(async () => {
+    const list = await core.listFollowedPullRequests();
+    setFollowed(list);
     return list;
   }, []);
 
@@ -72,13 +84,17 @@ export default function App() {
       setRepositories([]);
       showError(error);
     });
+    reloadFollowed().catch((error) => {
+      setFollowed([]);
+      showError(error);
+    });
     core.environment().then(setEnvironment, showError);
     checkGitHub().catch(showError);
     core.operationCatalog().then(
       (value) => setCatalog({ state: "ready", value }),
       (error) => setCatalog({ state: "error", message: errorMessage(error) }),
     );
-  }, [reloadRepositories, showError, checkGitHub]);
+  }, [reloadRepositories, reloadFollowed, showError, checkGitHub]);
 
   // Keep a valid selection: the first repository when nothing (or something removed) is selected.
   useEffect(() => {
@@ -130,18 +146,64 @@ export default function App() {
         if (!(await confirmRemoveRepository(repository))) return;
         await core.removeRepository(repository.id);
         await reloadRepositories();
+        await reloadFollowed();
         showNotice("info", `Removed ${repository.fullName}.`);
       } catch (error) {
         showError(error);
       }
     },
-    [reloadRepositories, showError, showNotice],
+    [reloadRepositories, reloadFollowed, showError, showNotice],
   );
 
   const selectRepository = useCallback((id: RepositoryId) => {
     setSelectedId(id);
+    setSelectedPr(null);
     setView("repositories");
   }, []);
+
+  // Followed PRs (ticket 03).
+  const selectPr = useCallback((pr: PrKey) => {
+    setSelectedId(pr.repositoryId);
+    setSelectedPr(pr);
+    setView("repositories");
+  }, []);
+
+  const followPr = useCallback(
+    async (repositoryId: RepositoryId, number: number) => {
+      try {
+        const pr = await core.followPullRequest(repositoryId, number);
+        await reloadFollowed();
+        showNotice(
+          "info",
+          `Following #${pr.number}: revision ${pr.pinnedRevision.number} is on this machine, ready offline.`,
+        );
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [reloadFollowed, showError, showNotice],
+  );
+
+  const unfollowPr = useCallback(
+    async (pr: FollowedPr) => {
+      try {
+        if (!(await confirmUnfollowPullRequest(pr))) return;
+        await core.unfollowPullRequest(pr.repositoryId, pr.number);
+        await reloadFollowed();
+        showNotice("info", `Unfollowed #${pr.number}.`);
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [reloadFollowed, showError, showNotice],
+  );
+
+  // A PR that is no longer followed (unfollowed, or its repository removed) can't stay open.
+  useEffect(() => {
+    if (selectedPr && followed && !followed.some((pr) => samePr(pr, selectedPr))) {
+      setSelectedPr(null);
+    }
+  }, [followed, selectedPr]);
 
   // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, Esc dismiss / close settings.
   useEffect(() => {
@@ -159,6 +221,7 @@ export default function App() {
         event.key === "Backspace" &&
         view === "repositories" &&
         selected &&
+        !selectedPr &&
         !isEditable(event.target)
       ) {
         event.preventDefault();
@@ -166,25 +229,42 @@ export default function App() {
       } else if (event.key === "Escape") {
         if (notice) setNotice(null);
         else if (view === "settings") setView("repositories");
+        else if (selectedPr && !isEditable(event.target)) setSelectedPr(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [addRepository, removeRepository, notice, view, selected]);
+  }, [addRepository, removeRepository, notice, view, selected, selectedPr]);
 
   const banner = <ToolWarnings environment={environment} githubStatus={githubStatus} />;
+
+  const openPr = selectedPr ? (followed?.find((pr) => samePr(pr, selectedPr)) ?? null) : null;
+  const followedNumbers = useMemo(
+    () =>
+      new Set(
+        (followed ?? []).filter((pr) => pr.repositoryId === selectedId).map((pr) => pr.number),
+      ),
+    [followed, selectedId],
+  );
+  const reloadRepositoriesQuietly = useCallback(() => {
+    // Picks up the open-PR count of the list that just loaded.
+    void reloadRepositories().catch(() => {});
+  }, [reloadRepositories]);
 
   return (
     <div className="flex h-full">
       <Sidebar
         repositories={repositories}
-        selectedId={selectedId}
+        selectedId={openPr ? null : selectedId}
         settingsOpen={view === "settings"}
         adding={adding}
         onSelect={selectRepository}
         onAdd={() => void addRepository()}
         onRemove={(repository) => void removeRepository(repository)}
         onOpenSettings={() => setView("settings")}
+        followed={followed}
+        selectedPr={openPr ? selectedPr : null}
+        onSelectPr={selectPr}
       />
       <main className="relative min-w-0 flex-1">
         {view === "settings" ? (
@@ -195,11 +275,24 @@ export default function App() {
             banner={banner}
             onClose={() => setView("repositories")}
           />
+        ) : openPr ? (
+          <FollowedPrView
+            key={`${openPr.repositoryId}#${openPr.number}`}
+            pr={openPr}
+            repository={repositories?.find((r) => r.id === openPr.repositoryId) ?? null}
+            banner={banner}
+            onBack={() => setSelectedPr(null)}
+            onUnfollow={() => void unfollowPr(openPr)}
+          />
         ) : selected ? (
           <RepositoryView
             repository={selected}
             banner={banner}
             onRemove={() => void removeRepository(selected)}
+            followedNumbers={followedNumbers}
+            onFollow={(number) => followPr(selected.id, number)}
+            onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
+            onListLoaded={reloadRepositoriesQuietly}
           />
         ) : repositories ? (
           <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />

@@ -1,18 +1,28 @@
 import type { ReactNode } from "react";
 import type { Repository } from "../lib/core";
 import { displayPath } from "../lib/format";
-import { BranchIcon, FolderIcon, PlusIcon, PullRequestIcon, RepoIcon } from "./icons";
+import { BranchIcon, FolderIcon, PlusIcon, RepoIcon } from "./icons";
+import { PullRequestList } from "./prs/PullRequestList";
 import { Badge, Button, Kbd } from "./ui";
 
-/** Main area for the selected repository. The PR list (next ticket) replaces the placeholder. */
+/** Main area for the selected repository: its PR list, local folders and remote. */
 export function RepositoryView({
   repository,
   banner,
   onRemove,
+  followedNumbers,
+  onFollow,
+  onOpenPr,
+  onListLoaded,
 }: {
   repository: Repository;
   banner?: ReactNode;
   onRemove: () => void;
+  /** PRs of this repository that are followed. */
+  followedNumbers: ReadonlySet<number>;
+  onFollow: (number: number) => Promise<void>;
+  onOpenPr: (number: number) => void;
+  onListLoaded?: () => void;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -35,15 +45,13 @@ export function RepositoryView({
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl space-y-6 px-6 py-5">
-          <section aria-labelledby="pull-requests">
-            <SectionTitle id="pull-requests">Pull requests</SectionTitle>
-            <div className="mt-2 flex flex-col items-center rounded-lg border border-dashed border-separator px-6 py-10 text-center">
-              <PullRequestIcon width={24} height={24} className="text-subtle" />
-              <p className="mt-2 text-muted">
-                Open pull requests of {repository.fullName} will be listed here.
-              </p>
-            </div>
-          </section>
+          <PullRequestList
+            repository={repository}
+            followedNumbers={followedNumbers}
+            onFollow={onFollow}
+            onOpen={onOpenPr}
+            onLoaded={onListLoaded}
+          />
 
           <section aria-labelledby="local-folders">
             <SectionTitle id="local-folders">Local folders</SectionTitle>
@@ -122,4 +130,3 @@ function SectionTitle({ id, children }: { id: string; children: ReactNode }) {
     </h2>
   );
 }
-
