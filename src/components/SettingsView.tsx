@@ -14,7 +14,8 @@ import {
 } from "../lib/core";
 import { displayPath } from "../lib/format";
 import { ViewerSettings } from "./diff/ViewerSettings";
-import { Badge, Button, RichText } from "./ui";
+import { Badge, Button, Kbd, RichText } from "./ui";
+import { toggleShortcutsOverlay } from "./shortcuts/ShortcutsOverlay";
 
 export type Loadable<T> =
   | { state: "loading" }
@@ -41,7 +42,10 @@ export function SettingsView({
         className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
       >
         <h1 className="text-base font-semibold">Settings</h1>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <Button onClick={toggleShortcutsOverlay} title="Show keyboard shortcuts (⌘.)">
+            Keyboard shortcuts <Kbd>⌘.</Kbd>
+          </Button>
           <Button onClick={onClose} title="Close Settings (Esc)">
             Done
           </Button>
