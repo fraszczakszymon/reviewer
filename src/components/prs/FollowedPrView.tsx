@@ -79,6 +79,7 @@ export function FollowedPrView({
         }}
         active={active}
         onClose={onBack}
+        review={{ number: pr.number }}
         banner={
           <>
             {banner}

@@ -5,8 +5,8 @@
  * lines, which wrap and are measured; estimates are exact for unwrapped lines, so jumps stay
  * accurate on long diffs. The header of the file at the top is kept in the DOM and pinned with
  * `position: sticky`, and the next file's header pushes it out. When rows are inserted or removed
- * above the viewport (a full-file toggle, a collapsed file, context arriving), the row at the top
- * stays where it was.
+ * above the viewport (a full-file toggle, a collapsed file, context arriving, a hunk applied or
+ * peeked at), the row at the top stays where it was.
  */
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import {
@@ -44,6 +44,10 @@ function estimate(row: Row | undefined): number {
   if (!row) return ROW_HEIGHT.line;
   if (row.type === "loading") return Math.max(ROW_HEIGHT.expander, row.lines * ROW_HEIGHT.line);
   return ROW_HEIGHT[row.type];
+}
+
+function isRemovedLine(row: Row | undefined): boolean {
+  return row?.type === "line" && row.line.kind === "removed";
 }
 
 /** The last file header at or before `index`. */
@@ -133,9 +137,18 @@ export const DiffStream = forwardRef<
     }
     const offsetNow = element.scrollTop;
     let item = virtualizer.getVirtualItemForOffset(offsetNow + ROW_HEIGHT.file);
+    // Removed lines come and go as hunks are applied or peeked at (⌥): anchor on the next row
+    // that stays.
+    if (item) {
+      let index = item.index;
+      while (index < rows.length - 1 && isRemovedLine(rows[index])) index++;
+      item = virtualizer.measurementsCache[index] ?? item;
+    }
     // Anchoring on an expander would hide the lines it reveals above itself.
     if (item && rows[item.index]?.type === "expander" && item.index > 0) {
-      item = virtualizer.measurementsCache[item.index - 1];
+      let index = item.index - 1;
+      while (index > 0 && isRemovedLine(rows[index])) index--;
+      item = virtualizer.measurementsCache[index];
     }
     const row = item ? rows[item.index] : undefined;
     anchorRef.current =
