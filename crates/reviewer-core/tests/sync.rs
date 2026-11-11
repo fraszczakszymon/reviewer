@@ -88,7 +88,9 @@ fn a_force_push_records_revision_two_and_revision_one_stays_pinned_and_readable(
             OperationId::R6,
             OperationId::R8,
             OperationId::R9,
-            OperationId::R7
+            OperationId::R7,
+            // Your pending review on the PR, to adopt (ticket 19).
+            OperationId::R10
         ]
     );
     assert!(s.github.writes().is_empty());
@@ -344,7 +346,9 @@ fn nothing_is_fetched_when_nothing_changed() {
             OperationId::R6,
             OperationId::R8,
             OperationId::R9,
-            OperationId::R7
+            OperationId::R7,
+            // Your pending review on the PR, to adopt (ticket 19).
+            OperationId::R10
         ]
     );
     assert_eq!(s.reviewer_refs(), refs);
@@ -472,10 +476,13 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
             OperationId::R8,
             OperationId::R9,
             OperationId::R7,
+            OperationId::R10,
             OperationId::R6,
             OperationId::R8,
             OperationId::R9,
-            OperationId::R7
+            OperationId::R7,
+            // Your pending review on the PR, to adopt (ticket 19).
+            OperationId::R10
         ]
     );
     assert_eq!(s.reviewer_refs(), all_refs);
