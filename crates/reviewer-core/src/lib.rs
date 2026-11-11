@@ -16,7 +16,7 @@
 //!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks,
 //!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
 //!   offline use), [`structure`] (the top-to-bottom view's layers and nodes, from
-//!   `reviewer-structure`).
+//!   `reviewer-structure`), [`drafts`] (local review comments and their anchors).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -30,6 +30,7 @@ pub mod catalog;
 pub mod commits;
 pub mod conversation;
 pub mod diff;
+pub mod drafts;
 pub mod environment;
 pub mod error;
 pub mod follow;
@@ -56,6 +57,7 @@ pub use diff::{
     ContextRequest, DiffBlock, DiffBlockKind, DiffCommits, DiffFile, DiffFileStatus, DiffGap,
     DiffHunk, DiffLine, DiffLineKind, DiffOptions, DiffView, FullFileRequest,
 };
+pub use drafts::{Draft, DraftId, DraftKind, DraftTarget, NewDraft, PullRequestDrafts};
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};

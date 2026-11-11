@@ -12,6 +12,7 @@
  * so the virtualized stream keeps measured heights and the row at the top stays put.
  */
 import type { DiffFile, DiffHunk, DiffLine, DiffOfDiffsLine } from "../../lib/core";
+import type { CommentItem } from "../drafts/layout";
 import type { LineRef, Segment } from "./highlight";
 import type { AppliedFlags } from "./review";
 
@@ -83,7 +84,10 @@ export type Row =
     }
   | { type: "expander"; key: string; file: number; gap: number; hidden: number; edge: GapEdge }
   | { type: "loading"; key: string; file: number; lines: number }
-  | { type: "end"; key: string; file: number };
+  | { type: "end"; key: string; file: number }
+  /** A draft, the comment box, or a marker for drafts on hidden lines (ticket 12). `buildModel`
+   * never makes these: `../drafts/layout.ts` inserts them after the row they belong to. */
+  | { type: "draft"; key: string; file: number; item: CommentItem };
 
 /** A `j`/`k` stop: a display hunk, or a file shown as a single item. */
 export interface Stop {

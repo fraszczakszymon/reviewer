@@ -54,6 +54,12 @@ function isRemovedLine(row: Row | undefined): boolean {
   return row?.type === "line" && row.line.kind === "removed";
 }
 
+/** Rows that come and go while reading: removed lines (applying, ⌥ peek) and drafts or the
+ * comment box (ticket 12). The scroll anchor is never one of them. */
+function isTransient(row: Row | undefined): boolean {
+  return isRemovedLine(row) || row?.type === "draft";
+}
+
 /** Rows that end a display hunk: nothing after them belongs to the hunk above. */
 const OUTSIDE_HUNKS = new Set<Row["type"]>([
   "file",
@@ -191,13 +197,13 @@ export const DiffStream = forwardRef<
     // that stays.
     if (item) {
       let index = item.index;
-      while (index < rows.length - 1 && isRemovedLine(rows[index])) index++;
+      while (index < rows.length - 1 && isTransient(rows[index])) index++;
       item = virtualizer.measurementsCache[index] ?? item;
     }
     // Anchoring on an expander would hide the lines it reveals above itself.
     if (item && rows[item.index]?.type === "expander" && item.index > 0) {
       let index = item.index - 1;
-      while (index > 0 && isRemovedLine(rows[index])) index--;
+      while (index > 0 && isTransient(rows[index])) index--;
       item = virtualizer.measurementsCache[index];
     }
     const row = item ? rows[item.index] : undefined;

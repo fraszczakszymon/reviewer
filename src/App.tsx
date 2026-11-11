@@ -3,6 +3,7 @@ import { Sidebar } from "./components/Sidebar";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
+import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { TabStrip } from "./components/tabs/TabStrip";
@@ -486,6 +487,7 @@ export default function App() {
         </div>
         {notice && <Toast notice={notice} onDismiss={() => setNotice(null)} />}
       </main>
+      <DraftsPanelHost followed={followed} onOpenPr={selectPr} />
     </div>
   );
 }

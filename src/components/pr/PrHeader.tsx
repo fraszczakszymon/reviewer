@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { core, type FollowedPr } from "../../lib/core";
 import { BackIcon } from "../diff/icons";
 import { branches, revisionName } from "../prs/format";
@@ -15,10 +16,13 @@ export function PrHeader({
   pr,
   onBack,
   onUnfollow,
+  actions,
 }: {
   pr: FollowedPr;
   onBack: () => void;
   onUnfollow: () => void;
+  /** More buttons, before Unfollow (the drafts count). */
+  actions?: ReactNode;
 }) {
   return (
     <header
@@ -35,6 +39,7 @@ export function PrHeader({
       <BranchChips pr={pr} />
       <PinnedRevisionChip pr={pr} />
       <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+        {actions}
         <Button variant="danger" onClick={onUnfollow} title="Delete this PR's local data">
           Unfollow…
         </Button>

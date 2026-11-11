@@ -19,6 +19,9 @@
  *
  * Keyboard: `j`/`k` move between hunks, `n`/`p` between files, `v` applies the current hunk and
  * moves to the next unapplied one, `⌥` (held) peeks.
+ *
+ * With `drafts` (ticket 12), lines can be commented: the gutter's "+", line selection and `c`
+ * open a comment box, and the PR's drafts show inline (see `../drafts/useComments.ts`).
  */
 import clsx from "clsx";
 import {
@@ -43,6 +46,7 @@ import {
   type ReviewState,
 } from "../../lib/core";
 import { useNoiseVersion } from "../../lib/noiseVersion";
+import { useComments, type DraftsSource } from "../drafts/useComments";
 import { Button, IconButton, Kbd } from "../ui";
 import "./diff.css";
 import { DiffStream, type StreamHandle } from "./DiffStream";
@@ -112,6 +116,7 @@ export function DiffViewer({
   review,
   hunkActions,
   fileActions,
+  drafts,
 }: {
   repositoryId: RepositoryId;
   source: DiffSource;
@@ -125,6 +130,8 @@ export function DiffViewer({
   review?: ReviewTarget;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
+  /** The review's drafts (ticket 12): commenting, and drafts shown inline. Needs `review`. */
+  drafts?: DraftsSource;
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -236,6 +243,7 @@ export function DiffViewer({
           onProgress={setProgress}
           hunkActions={hunkActions}
           fileActions={fileActions}
+          drafts={drafts}
         />
       )}
     </div>
@@ -292,6 +300,7 @@ function LoadedDiff({
   onProgress,
   hunkActions,
   fileActions,
+  drafts,
 }: {
   repositoryId: RepositoryId;
   view: DiffView;
@@ -301,6 +310,7 @@ function LoadedDiff({
   onProgress: (progress: ReviewProgressSummary | null) => void;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
+  drafts?: DraftsSource;
 }) {
   const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
   const [states, setStates] = useState<Record<number, FileState>>({});
@@ -355,7 +365,7 @@ function LoadedDiff({
   );
   const reopened = review?.reopened ?? null;
 
-  const model = useMemo(
+  const baseModel = useMemo(
     () =>
       withReopened(
         buildModel(
@@ -369,6 +379,20 @@ function LoadedDiff({
       ),
     [view, shownStates, fullByDefault, flags, peek, anyApplied, reopened, showsDiffOfDiffs],
   );
+  // Drafts and the comment box (ticket 12) go in as rows of their own, after reopened blocks.
+  const { model, comments } = useComments({
+    repositoryId,
+    number: reviewSource?.target.number ?? null,
+    view,
+    files,
+    states: shownStates,
+    baseModel,
+    active,
+    source: drafts,
+    focus,
+    streamRef,
+    onExpandFile: collapse.toggleCollapsed,
+  });
   const languages = useMemo(() => view.files.map((file) => languageOf(file.path)), [view]);
   const fullFile = useMemo(
     () => files.map((file, index) => isFullFile(file, states[index], fullByDefault)),
@@ -608,6 +632,7 @@ function LoadedDiff({
       review: rowReview,
       hunkActions,
       fileActions,
+      comments,
       reopened: reopenedContext,
     }),
     [
@@ -626,6 +651,7 @@ function LoadedDiff({
       rowReview,
       hunkActions,
       fileActions,
+      comments,
       reopenedContext,
     ],
   );
@@ -768,6 +794,11 @@ function LoadedDiff({
               <>
                 <span className="mx-1" /> <Kbd>v</Kbd> apply <span className="mx-1" />
                 <Kbd>⌥</Kbd> peek
+              </>
+            )}
+            {comments && (
+              <>
+                <span className="mx-1" /> <Kbd>c</Kbd> comment
               </>
             )}
           </p>
