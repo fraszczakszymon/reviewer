@@ -217,7 +217,9 @@ export function FollowedPrsSection({
             <ul className="mt-px space-y-px">
               {items.map((item) => (
                 <li key={item.number}>
-                  {item.base && (
+                  {/* The default branch says nothing; only an unusual base (a release branch, or
+                      the branch of a PR that's gone) is worth a line. */}
+                  {item.base && item.base !== repository?.defaultBranch && (
                     <p className="truncate px-2 pt-1 font-mono text-2xs text-subtle">
                       {item.base}
                     </p>
