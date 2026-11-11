@@ -180,13 +180,18 @@ pub(super) fn load(
                 d.head_repository_url, d.labels, d.created_at, d.updated_at, d.merged_at,
                 d.closed_at,
                 r.number, r.head_oid, r.base_oid, r.merge_base_oid, r.base_ref_name, r.fetched_at,
-                (SELECT MAX(number) FROM pull_request_revisions WHERE followed_pr_id = f.id),
+                lr.number, lr.head_oid, lr.base_oid, lr.merge_base_oid, lr.base_ref_name,
+                lr.fetched_at,
                 f.refs_deleted_at
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
            JOIN pull_request_revisions r
              ON r.followed_pr_id = f.id AND r.number = f.pinned_revision
+           JOIN pull_request_revisions lr
+             ON lr.followed_pr_id = f.id
+            AND lr.number = (SELECT MAX(number) FROM pull_request_revisions
+                              WHERE followed_pr_id = f.id)
           WHERE ?1 IS NULL OR (f.repository_id = ?1 AND f.number = ?2)
           ORDER BY rp.owner, rp.name, f.number",
     )?;
@@ -241,7 +246,15 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
             fetched_at: row.get(26)?,
         },
         latest_revision,
+        latest: RevisionInfo {
+            number: latest_revision,
+            head_oid: row.get(28)?,
+            base_oid: row.get(29)?,
+            merge_base_oid: row.get(30)?,
+            base_ref_name: row.get(31)?,
+            fetched_at: row.get(32)?,
+        },
         has_new_revision: latest_revision > pinned_number,
-        refs_deleted_at: row.get(28)?,
+        refs_deleted_at: row.get(33)?,
     })
 }

@@ -222,6 +222,8 @@ export interface FollowedPr {
   /** The revision the review is pinned to. */
   pinnedRevision: RevisionInfo;
   latestRevision: number;
+  /** The newest recorded revision (the pinned one until a newer revision is fetched). */
+  latest: RevisionInfo;
   /** A newer revision than the pinned one was fetched (the "new revision" badge). */
   hasNewRevision: boolean;
   /** When Reviewer deleted the PR's refs, 14 days after it was merged or closed; data is kept. */

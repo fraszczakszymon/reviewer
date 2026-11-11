@@ -61,6 +61,9 @@ pub struct FollowedPr {
     /// The newest recorded revision number (equal to the pinned one until a newer revision is
     /// fetched).
     pub latest_revision: u32,
+    /// The newest recorded revision (the pinned one until a newer revision is fetched). The UI
+    /// names revisions by their head commit, never by number.
+    pub latest: RevisionInfo,
     /// A newer revision than the pinned one was fetched: the "new revision" badge. The pinned
     /// revision never changes on its own.
     pub has_new_revision: bool,

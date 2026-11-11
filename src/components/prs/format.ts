@@ -78,3 +78,17 @@ function ciWord(ci: CiSummary): string {
 export function shortOid(oid: string): string {
   return oid.slice(0, 7);
 }
+
+/**
+ * A revision's name in the UI: its short head commit (`a1b2c3d`), never its number. When it shares
+ * its head with `other` (a retarget or a moved base), the merge base tells them apart.
+ */
+export function revisionName(
+  revision: { headOid: string; mergeBaseOid: string },
+  other?: { headOid: string; mergeBaseOid: string },
+): string {
+  const head = shortOid(revision.headOid);
+  return other && other.headOid === revision.headOid && other.mergeBaseOid !== revision.mergeBaseOid
+    ? `${head} · base ${shortOid(revision.mergeBaseOid)}`
+    : head;
+}

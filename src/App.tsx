@@ -235,7 +235,7 @@ export default function App() {
         await reloadFollowed();
         showNotice(
           "info",
-          `Following #${pr.number}: revision ${pr.pinnedRevision.number} is on this machine, ready offline.`,
+          `Following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
         );
       } catch (error) {
         showError(error);

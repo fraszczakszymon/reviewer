@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { FollowedPr, Repository } from "../../lib/core";
 import { DiffViewer } from "../diff/DiffViewer";
 import { Badge, Button } from "../ui";
-import { absoluteTime, branches, relativeTime, shortOid, useNow } from "./format";
+import { absoluteTime, branches, relativeTime, revisionName, useNow } from "./format";
 import { PinIcon } from "./icons";
 import { PrSyncBanners } from "./RevisionBanner";
 import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
@@ -51,7 +51,6 @@ export function FollowedPrView({
         author: pr.author?.login ?? "ghost",
         baseLabel: base,
         headLabel: head,
-        revisionLabel: `rev ${pinned.number}`,
       }}
       active={active}
       onClose={onBack}
@@ -67,9 +66,9 @@ export function FollowedPrView({
             <Badge tone="accent" className="font-mono">
               <PinIcon width={11} height={11} />
               <span
-                title={`head ${pinned.headOid}\nbase ${pinned.baseOid}\nmerge base ${pinned.mergeBaseOid}`}
+                title={`You're reviewing revision ${revisionName(pinned, pr.latest)}\nhead ${pinned.headOid}\nbase ${pinned.baseOid}\nmerge base ${pinned.mergeBaseOid}`}
               >
-                revision {pinned.number} · {shortOid(pinned.headOid)}
+                {revisionName(pinned, pr.latest)}
               </span>
             </Badge>
             <span className="text-muted" title={absoluteTime(pr.lastSyncedAt)}>

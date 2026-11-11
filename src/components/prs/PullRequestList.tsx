@@ -14,7 +14,7 @@ import {
 } from "../../lib/core";
 import { PullRequestIcon, WarningIcon } from "../icons";
 import { Badge, Button, Kbd, RichText, focusRing } from "../ui";
-import { absoluteTime, branches, describeCi, relativeTime, useNow } from "./format";
+import { absoluteTime, branches, describeCi, relativeTime, revisionName, useNow } from "./format";
 import { CheckIcon, CrossIcon, DotIcon, PinIcon, RefreshIcon } from "./icons";
 import { useFollowedPrsOf } from "./sync";
 
@@ -335,7 +335,7 @@ function PrRow({
           )}
           {followed && followedPr?.hasNewRevision && !followedPr.refsDeletedAt && (
             <span
-              title={`Revision ${followedPr.latestRevision} is available; you're reviewing revision ${followedPr.pinnedRevision.number}`}
+              title={`Revision ${revisionName(followedPr.latest, followedPr.pinnedRevision)} is available; you're reviewing revision ${revisionName(followedPr.pinnedRevision, followedPr.latest)}`}
             >
               <Badge tone="warning">New revision</Badge>
             </span>

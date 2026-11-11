@@ -2,7 +2,7 @@ import clsx from "clsx";
 import type { FollowedPr, Repository, RepositoryId } from "../../lib/core";
 import { PullRequestIcon } from "../icons";
 import { focusRing } from "../ui";
-import { absoluteTime } from "./format";
+import { absoluteTime, revisionName } from "./format";
 
 export interface PrKey {
   repositoryId: RepositoryId;
@@ -98,8 +98,8 @@ function PrMarks({ pr }: { pr: FollowedPr }) {
   return (
     <span className="ml-auto flex shrink-0 items-center gap-1 pl-1">
       {pr.hasNewRevision && !pr.refsDeletedAt && (
-        <span className="rounded bg-warning/15 px-1 text-2xs font-medium text-warning">
-          rev {pr.latestRevision}
+        <span className="rounded bg-warning/15 px-1 font-mono text-2xs font-medium text-warning">
+          {revisionName(pr.latest, pr.pinnedRevision)}
         </span>
       )}
       {pr.state !== "open" && (
@@ -115,7 +115,7 @@ function describe(pr: FollowedPr): string {
   const lines = [`#${pr.number} ${pr.title}`];
   if (pr.hasNewRevision && !pr.refsDeletedAt) {
     lines.push(
-      `Revision ${pr.latestRevision} is available (reviewing revision ${pr.pinnedRevision.number})`,
+      `Revision ${revisionName(pr.latest, pr.pinnedRevision)} is available (reviewing revision ${revisionName(pr.pinnedRevision, pr.latest)})`,
     );
   }
   if (pr.state !== "open") lines.push(pr.state === "merged" ? "Merged" : "Closed");
