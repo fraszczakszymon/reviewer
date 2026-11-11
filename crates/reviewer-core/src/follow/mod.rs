@@ -9,9 +9,13 @@
 //! `pull_request_revisions` holds every observed revision, numbered per PR, and
 //! `followed_pull_requests.pinned_revision` names the pinned one. Sync ([`crate::sync`]) records
 //! revision 2+ with [`store::insert_revision`] and refreshes details with
-//! [`store::save_details`]; the pinned revision only changes when the reviewer moves it.
+//! [`store::save_details`]; the pinned revision only changes when the reviewer moves it
+//! ([`Core::move_to_revision`], in `moving`).
 
+mod moving;
 mod store;
+
+pub use moving::MoveReport;
 
 pub(crate) use store::{followed_numbers, insert_revision, save_details};
 
