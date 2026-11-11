@@ -201,6 +201,7 @@ export default function App() {
             repository={selected}
             banner={banner}
             onRemove={() => void removeRepository(selected)}
+            onError={showError}
           />
         ) : repositories ? (
           <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />

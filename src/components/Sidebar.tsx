@@ -3,15 +3,7 @@ import { useRef } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { showRepositoryMenu, type Repository, type RepositoryId } from "../lib/core";
 import { basename } from "../lib/format";
-import {
-  ChevronDownIcon,
-  FolderIcon,
-  GearIcon,
-  OpenIcon,
-  PlusIcon,
-  RepoIcon,
-  TrashIcon,
-} from "./icons";
+import { FolderIcon, GearIcon, PlusIcon, RepoIcon } from "./icons";
 import { IconButton, Kbd, focusRing } from "./ui";
 
 export function Sidebar({
@@ -152,20 +144,14 @@ function RepositoryList({
     rows.current.get(target.id)?.focus();
   };
 
-  // Native menus pop up below the clicked button, or at the pointer for a right-click.
-  const openMenu = (repository: Repository, event: MouseEvent<HTMLElement>, full: boolean) => {
+  // Right-click: Open in Finder / IDE and Remove, as a native menu at the pointer.
+  const openContextMenu = (repository: Repository, event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
-    const at =
-      event.type === "contextmenu"
-        ? { x: event.clientX, y: event.clientY }
-        : (() => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            return { x: rect.left, y: rect.bottom + 2 };
-          })();
-    void showRepositoryMenu(repository, at, {
-      onRemove: full ? () => onRemove(repository) : undefined,
-      onError,
-    }).catch(onError);
+    void showRepositoryMenu(
+      repository,
+      { x: event.clientX, y: event.clientY },
+      { onRemove: () => onRemove(repository), onError },
+    ).catch(onError);
   };
 
   // Keyboard order (↑/↓) follows `repositories`, which the core sorts by owner, then name — the
@@ -183,8 +169,7 @@ function RepositoryList({
               return (
                 <li
                   key={repository.id}
-                  className="group relative"
-                  onContextMenu={(event) => openMenu(repository, event, true)}
+                  onContextMenu={(event) => openContextMenu(repository, event)}
                 >
                   <button
                     type="button"
@@ -201,7 +186,7 @@ function RepositoryList({
                       focusRing,
                     )}
                   >
-                    <span className="flex items-center gap-1.5 pr-14">
+                    <span className="flex items-center gap-1.5">
                       <RepoIcon className="shrink-0 text-muted" />
                       <span className="truncate font-medium">{repository.name}</span>
                     </span>
@@ -213,23 +198,6 @@ function RepositoryList({
                       <span className="truncate">{describeFolders(repository)}</span>
                     </span>
                   </button>
-                  <div className="absolute right-1 top-1 flex opacity-0 focus-within:opacity-100 group-hover:opacity-100">
-                    <IconButton
-                      label={`Open ${repository.fullName}`}
-                      aria-haspopup="menu"
-                      onClick={(event) => openMenu(repository, event, false)}
-                      className="w-auto gap-px px-1"
-                    >
-                      <OpenIcon width={14} height={14} />
-                      <ChevronDownIcon width={10} height={10} />
-                    </IconButton>
-                    <IconButton
-                      label={`Remove ${repository.fullName} from list…`}
-                      onClick={() => onRemove(repository)}
-                    >
-                      <TrashIcon width={14} height={14} />
-                    </IconButton>
-                  </div>
                 </li>
               );
             })}

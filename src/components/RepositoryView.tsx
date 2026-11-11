@@ -1,7 +1,14 @@
 import type { ReactNode } from "react";
-import type { Repository } from "../lib/core";
+import { showRepositoryMenu, type Repository } from "../lib/core";
 import { displayPath } from "../lib/format";
-import { BranchIcon, FolderIcon, PlusIcon, PullRequestIcon, RepoIcon } from "./icons";
+import {
+  BranchIcon,
+  ChevronDownIcon,
+  FolderIcon,
+  PlusIcon,
+  PullRequestIcon,
+  RepoIcon,
+} from "./icons";
 import { Badge, Button, Kbd } from "./ui";
 
 /** Main area for the selected repository. The PR list (next ticket) replaces the placeholder. */
@@ -9,10 +16,12 @@ export function RepositoryView({
   repository,
   banner,
   onRemove,
+  onError,
 }: {
   repository: Repository;
   banner?: ReactNode;
   onRemove: () => void;
+  onError: (error: unknown) => void;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -25,7 +34,22 @@ export function RepositoryView({
           <BranchIcon width={12} height={12} />
           {repository.defaultBranch}
         </Badge>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            aria-haspopup="menu"
+            title="Open in Finder or your IDE"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              void showRepositoryMenu(
+                repository,
+                { x: rect.left, y: rect.bottom + 4 },
+                { onError },
+              ).catch(onError);
+            }}
+          >
+            Open
+            <ChevronDownIcon width={12} height={12} className="-mr-0.5 text-muted" />
+          </Button>
           <Button variant="danger" onClick={onRemove} title="Remove repository (⌘⌫)">
             Remove…
           </Button>
