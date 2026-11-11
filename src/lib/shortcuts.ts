@@ -47,6 +47,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["v"], description: "Apply hunk and move on" },
   { section: "Diff", keys: ["⌥"], description: "Hold to peek at applied blocks" },
   { section: "Diff", keys: ["c"], description: "Comment on selection, hovered line or focus" },
+  { section: "Diff", keys: ["o"], description: "Open selection, hovered line or focus in editor" },
 
   { section: "Comment box", keys: ["⌘", "↵"], description: "Save draft" },
   { section: "Comment box", keys: ["Esc"], description: "Cancel" },
