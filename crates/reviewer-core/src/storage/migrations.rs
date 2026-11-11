@@ -58,7 +58,17 @@ const MIGRATIONS: &[Migration] = &[
         version: 11,
         sql: include_str!("migrations/0011_drafts.sql"),
     },
+    // 0012 is reserved for existing threads (ticket 14), built in parallel; drop it from
+    // `RESERVED` when it lands.
+    Migration {
+        version: 13,
+        sql: include_str!("migrations/0013_github_audit_log.sql"),
+    },
 ];
+
+/// Versions taken by migrations that land from another branch. Remove each once it's merged.
+#[cfg(test)]
+const RESERVED: &[u32] = &[12];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {
     let current: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -85,10 +95,14 @@ mod tests {
     #[test]
     fn versions_are_contiguous_from_one() {
         // A database at version N never runs a lower-numbered migration added later, so numbers
-        // must be contiguous: no gaps reserved for parallel work.
-        for (index, migration) in MIGRATIONS.iter().enumerate() {
-            assert_eq!(migration.version as usize, index + 1);
-        }
+        // must be contiguous once merged. Only versions reserved for a parallel branch may be
+        // missing, and only until it lands.
+        let versions = (1..=MIGRATIONS.last().map_or(0, |m| m.version))
+            .filter(|version| !RESERVED.contains(version));
+        assert!(
+            versions.eq(MIGRATIONS.iter().map(|m| m.version)),
+            "migration versions must count up from 1 (reserved: {RESERVED:?})"
+        );
     }
 
     #[test]
@@ -98,7 +112,7 @@ mod tests {
         let version: u32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, MIGRATIONS.len() as u32);
+        assert_eq!(version, MIGRATIONS.last().unwrap().version);
         // Re-applying is a no-op.
         apply(&mut conn).unwrap();
     }

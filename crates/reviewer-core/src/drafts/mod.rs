@@ -26,9 +26,10 @@
 //! - Re-anchoring (ticket 16) maps [`Draft::anchor`] onto a newer revision with
 //!   `reviewer_anchor::reanchor` and rewrites `drafts.anchor` and `drafts.revision` together;
 //!   [`Draft::revision`] tells which drafts still sit on an older revision.
-//! - Publishing (ticket 17) sends [`Draft::body`] at [`reviewer_anchor::Anchor::thread_anchor`]
-//!   (a line or file-level thread), prepending a quote of [`Draft::quote`] and a commit permalink
-//!   when [`Anchor::publishes_as_file`] says the lines are outside the diff.
+//! - Publishing ([`crate::publisher`], ticket 17) sends [`Draft::body`] at
+//!   [`reviewer_anchor::Anchor::thread_anchor`] (a line or file-level thread), prepending a quote
+//!   of [`Draft::quote`] and a commit permalink when [`Anchor::publishes_as_file`] says the lines
+//!   are outside the diff, and deletes the drafts it published.
 
 mod store;
 
@@ -179,6 +180,16 @@ impl Core {
     /// Deletes a draft. Deleting one that is already gone does nothing.
     pub fn delete_draft(&self, id: DraftId) -> Result<()> {
         self.store.with(|conn| store::delete(conn, id))
+    }
+
+    /// Removes drafts that were just published (ticket 17). A draft edited while it was being
+    /// published stays: what was sent is no longer what it says. Returns how many were removed.
+    pub(crate) fn delete_published_drafts(&self, drafts: &[&Draft]) -> Result<usize> {
+        let keys: Vec<(DraftId, &str)> = drafts
+            .iter()
+            .map(|draft| (draft.id, draft.updated_at.as_str()))
+            .collect();
+        self.store.with(|conn| store::delete_published(conn, &keys))
     }
 
     /// One draft.
