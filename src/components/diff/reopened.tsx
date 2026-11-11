@@ -1,0 +1,281 @@
+/**
+ * Reopened blocks (ticket 11): a block that was applied before the review moved to this revision
+ * and changed since. It renders with a "changed since you applied it" label and, by default, as
+ * a **diff of the diffs**: the lines of what was applied and of what the block says now, marked
+ * where they differ, so only the change since applying needs reading. The label toggles back to
+ * the normal diff, and applying the block (its "Apply" button, the hunk's eye, `v`) clears the
+ * reopened state.
+ *
+ * This is a pass over the stream model (`withReopened`) plus two row kinds, so the base model
+ * stays as it is: the label row goes right before the block's first line (or after the notice of
+ * a file shown as a single item), and in diff-of-diffs mode the block's own lines give way to
+ * diff-of-diffs rows. Long unchanged runs of a diff of diffs (a regenerated lockfile) fold into
+ * one "unchanged lines" row.
+ */
+import clsx from "clsx";
+import type { ReactNode } from "react";
+import type { DiffOfDiffsLine, ReopenedBlock } from "../../lib/core";
+import { sourceLabel } from "./AppliedSourceBadge";
+import type { Row, StreamModel } from "./model";
+import type { PerBlock } from "./review";
+
+/** Unchanged lines kept around each change of a diff of diffs; longer runs fold. */
+const DIFF_OF_DIFFS_CONTEXT = 3;
+
+export type ReopenedRow = Extract<Row, { type: "reopened" }>;
+export type DiffOfDiffsRow = Extract<Row, { type: "diffOfDiffs" }>;
+
+/** What reopened rows need from the viewer. */
+export interface ReopenedRowContext {
+  /** Per file, per block. */
+  blocks: PerBlock<ReopenedBlock>;
+  /** The PR being reviewed, to name where a block had been applied. */
+  number: number;
+  /** Whether a reopened block shows as a diff of diffs (the default) or as the normal diff. */
+  showsDiffOfDiffs: (file: number, block: number) => boolean;
+  onToggleMode: (file: number, block: number) => void;
+  /** Applies just this block, which clears its reopened state. */
+  onApply: (file: number, block: number) => void;
+}
+
+/** The lines of a diff of diffs, with long unchanged runs folded into `skipped` entries. */
+function folded(lines: DiffOfDiffsLine[]): { line: DiffOfDiffsLine | null; skipped: number }[] {
+  const keep = lines.map(() => false);
+  lines.forEach((line, index) => {
+    if (line.change === "unchanged") return;
+    const from = Math.max(0, index - DIFF_OF_DIFFS_CONTEXT);
+    const to = Math.min(lines.length - 1, index + DIFF_OF_DIFFS_CONTEXT);
+    for (let at = from; at <= to; at++) keep[at] = true;
+  });
+  if (!keep.includes(true)) return lines.map((line) => ({ line, skipped: 0 }));
+  const out: { line: DiffOfDiffsLine | null; skipped: number }[] = [];
+  for (let index = 0; index < lines.length;) {
+    if (keep[index]) {
+      out.push({ line: lines[index], skipped: 0 });
+      index++;
+      continue;
+    }
+    let end = index;
+    while (end < lines.length && !keep[end]) end++;
+    // Folding one or two lines saves nothing.
+    if (end - index <= 2) {
+      for (let at = index; at < end; at++) out.push({ line: lines[at], skipped: 0 });
+    } else {
+      out.push({ line: null, skipped: end - index });
+    }
+    index = end;
+  }
+  return out;
+}
+
+/**
+ * `model` with reopened blocks decorated: a label row before each one and, for blocks shown as a
+ * diff of diffs, their lines replaced by diff-of-diffs rows. Row indexes (`fileRows`, `stops`)
+ * follow. Returns `model` itself when nothing reopened.
+ */
+export function withReopened(
+  model: StreamModel,
+  reopened: PerBlock<ReopenedBlock> | null,
+  showsDiffOfDiffs: (file: number, block: number) => boolean,
+): StreamModel {
+  if (!reopened?.some((file) => file.some(Boolean))) return model;
+  const rows: Row[] = [];
+  const moved: number[] = new Array<number>(model.rows.length);
+  const labelled = new Set<string>();
+
+  const decorate = (file: number, hunk: number | null, block: number, item: ReopenedBlock) => {
+    labelled.add(`${file}:${block}`);
+    rows.push({ type: "reopened", key: `${file}r${block}`, file, hunk, block });
+    if (!showsDiffOfDiffs(file, block)) return;
+    folded(item.diffOfDiffs).forEach(({ line, skipped }, index) =>
+      rows.push({
+        type: "diffOfDiffs",
+        key: `${file}r${block}d${index}`,
+        file,
+        hunk,
+        block,
+        line,
+        skipped,
+      }),
+    );
+  };
+
+  model.rows.forEach((row, index) => {
+    if (row.type === "line" && row.line.block !== null) {
+      const block = row.line.block;
+      const item = reopened[row.file]?.[block];
+      if (item) {
+        if (!labelled.has(`${row.file}:${block}`)) decorate(row.file, row.hunk, block, item);
+        if (showsDiffOfDiffs(row.file, block)) {
+          // The diff of diffs stands in for the block's lines.
+          moved[index] = rows.length - 1;
+          return;
+        }
+      }
+    }
+    moved[index] = rows.length;
+    rows.push(row);
+    if (row.type === "notice") {
+      // A file shown as a single item: its blocks have no lines to stand next to.
+      reopened[row.file]?.forEach((item, block) => {
+        if (item && !labelled.has(`${row.file}:${block}`)) decorate(row.file, null, block, item);
+      });
+    }
+  });
+
+  return {
+    rows,
+    fileRows: model.fileRows.map((row) => moved[row]),
+    stops: model.stops.map((stop) => ({ ...stop, row: moved[stop.row] })),
+  };
+}
+
+/** A body row of a file card (as in `rows.tsx`). */
+function Card({ children, className }: { children?: ReactNode; className?: string }) {
+  return (
+    <div className="px-4">
+      <div className={clsx("border-x border-separator", className)}>{children}</div>
+    </div>
+  );
+}
+
+/** "Changed since you applied it", where it had been applied, and the mode toggle. */
+export function ReopenedLabelRow({
+  row,
+  context,
+}: {
+  row: ReopenedRow;
+  context: ReopenedRowContext | undefined;
+}) {
+  const item = context?.blocks[row.file]?.[row.block];
+  if (!context || !item) return <Card className="h-7" />;
+  const diffOfDiffs = context.showsDiffOfDiffs(row.file, row.block);
+  const where = sourceLabel(item.source, context.number);
+  const title = item.source.title ? ` (#${item.source.number} “${item.source.title}”)` : "";
+  return (
+    <Card>
+      <div className="flex h-7 items-center gap-2 bg-warning/[0.08] pl-3 pr-2 text-xs">
+        <span
+          className="min-w-0 truncate font-medium text-warning"
+          title={`You applied an earlier version of this change (${where}${title}). It changed since; the diff of diffs shows how.`}
+        >
+          Changed since you applied it
+          <span className="font-normal text-muted"> · {where}</span>
+        </span>
+        <span
+          className="ml-auto flex shrink-0 items-center rounded-md bg-fg/[0.06] p-px"
+          role="group"
+          aria-label="Show this change as"
+        >
+          <ModeButton
+            pressed={diffOfDiffs}
+            onClick={() => context.onToggleMode(row.file, row.block)}
+          >
+            Diff of diffs
+          </ModeButton>
+          <ModeButton
+            pressed={!diffOfDiffs}
+            onClick={() => context.onToggleMode(row.file, row.block)}
+          >
+            Diff
+          </ModeButton>
+        </span>
+        <button
+          type="button"
+          className="h-6 shrink-0 rounded px-2 font-medium text-accent hover:bg-accent/10"
+          title="Apply this change again: it then reads as resulting code"
+          onClick={() => context.onApply(row.file, row.block)}
+        >
+          Apply
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function ModeButton({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className={clsx(
+        "h-5 rounded px-1.5 text-2xs font-medium transition-colors",
+        pressed ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg",
+      )}
+      onClick={pressed ? undefined : onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+const CHANGE = {
+  unchanged: { row: "", mark: "", label: undefined },
+  removed: {
+    row: "bg-danger/[0.07]",
+    mark: "−",
+    label: "Only in the version you applied",
+  },
+  added: {
+    row: "bg-success/[0.08]",
+    mark: "+",
+    label: "New since you applied it",
+  },
+} as const;
+
+/**
+ * One line of a diff of diffs: the outer mark says how it changed since applying, the inner sign
+ * and colour are the line's own (`-` removed / `+` added by the change).
+ */
+export function DiffOfDiffsLineRow({ row }: { row: DiffOfDiffsRow }) {
+  if (!row.line) {
+    return (
+      <Card>
+        <div className="flex min-h-5 items-center bg-fg/[0.02] pl-[5.5rem] font-mono text-[11px] leading-5 text-subtle">
+          ⋯ {row.skipped} unchanged {row.skipped === 1 ? "line" : "lines"}
+        </div>
+      </Card>
+    );
+  }
+  const { change, text } = row.line;
+  const tone = CHANGE[change];
+  const sign = text.charAt(0);
+  const inner = sign === "-" ? "text-danger/80" : sign === "+" ? "text-success/80" : "text-subtle";
+  return (
+    <Card>
+      <div
+        className={clsx("flex min-h-5 font-mono text-[12px] leading-5", tone.row)}
+        title={tone.label}
+      >
+        <span
+          className={clsx(
+            "w-[5.5rem] shrink-0 select-none pr-3 text-right",
+            change === "removed" ? "text-danger" : change === "added" ? "text-success" : "",
+          )}
+        >
+          {tone.mark}
+        </span>
+        <span className={clsx("w-5 shrink-0 select-none text-center", inner)}>
+          {sign === "\\" ? "" : sign === "-" ? "−" : sign}
+        </span>
+        <code
+          className={clsx(
+            "selectable min-w-0 flex-1 whitespace-pre-wrap pr-3 [overflow-wrap:anywhere]",
+            change === "removed" && "text-muted line-through decoration-danger/40",
+            sign === "\\" && "italic text-subtle",
+          )}
+        >
+          {sign === "\\" ? text : text.slice(1)}
+        </code>
+      </div>
+    </Card>
+  );
+}

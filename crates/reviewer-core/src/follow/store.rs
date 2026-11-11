@@ -125,6 +125,25 @@ pub(crate) fn save_details(
     Ok(())
 }
 
+/// Pins a followed PR's review to revision `to`, if it is still pinned to `from`. Returns whether
+/// it was.
+pub(crate) fn move_pinned_revision(
+    conn: &Connection,
+    repository_id: RepositoryId,
+    number: u64,
+    from: u32,
+    to: u32,
+) -> Result<bool> {
+    let updated = conn.execute(
+        "UPDATE followed_pull_requests SET pinned_revision = ?4
+          WHERE repository_id = ?1 AND number = ?2 AND pinned_revision = ?3
+            AND EXISTS (SELECT 1 FROM pull_request_revisions r
+                         WHERE r.followed_pr_id = followed_pull_requests.id AND r.number = ?4)",
+        params![repository_id.0, number as i64, from, to],
+    )?;
+    Ok(updated == 1)
+}
+
 /// Forgets a followed PR; its revisions and details go with it.
 pub(super) fn delete_followed(
     conn: &mut Connection,

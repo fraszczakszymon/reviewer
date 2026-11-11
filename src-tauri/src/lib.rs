@@ -73,6 +73,9 @@ pub fn run() {
             commands::set_noise_settings,
             commands::reset_noise_settings,
             commands::noise_preview,
+            commands::move_to_revision,
+            commands::applied_match_scope,
+            commands::set_applied_match_scope,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

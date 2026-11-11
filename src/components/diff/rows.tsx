@@ -6,6 +6,10 @@
  * and each file header ends with its progress and a toggle for the whole file. Lines of applied
  * blocks read as resulting code (see `model.ts`).
  *
+ * Applied state across PRs and revisions (tickets 09, 11): hunk headers (and collapsed or
+ * single-item file headers) carry a subtle "applied in #4 · a1b2c3d" badge for inherited blocks,
+ * and reopened blocks render through `reopened.tsx`.
+ *
  * Integration points for later tickets:
  * - `hunkActions` renders into each hunk header's leading slot, after the eye toggle.
  * - `fileActions` renders into each file header (ticket 12: a file comment).
@@ -14,12 +18,20 @@
  */
 import clsx from "clsx";
 import { memo, useEffect, type CSSProperties, type ReactNode } from "react";
-import type { AppliedState, DiffFile, DiffFileStatus, DiffLine } from "../../lib/core";
+import type {
+  AppliedSource,
+  AppliedState,
+  DiffFile,
+  DiffFileStatus,
+  DiffLine,
+} from "../../lib/core";
 import { Badge } from "../ui";
+import { AppliedSourceBadge } from "./AppliedSourceBadge";
 import type { Highlighter } from "./highlight";
 import { AppliedIcon, ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
 import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
-import { isSingleItem, stateOf, type AppliedFlags, type Progress } from "./review";
+import { DiffOfDiffsLineRow, ReopenedLabelRow, type ReopenedRowContext } from "./reopened";
+import { isSingleItem, stateOf, type AppliedFlags, type PerBlock, type Progress } from "./review";
 
 /** Fixed heights (px) per row type; code lines are the minimum and grow when they wrap. */
 export const ROW_HEIGHT = {
@@ -31,6 +43,8 @@ export const ROW_HEIGHT = {
   notice: 40,
   error: 32,
   end: 16,
+  reopened: 28,
+  diffOfDiffs: 20,
 } as const satisfies Record<Row["type"], number>;
 
 export type ExpandDirection = "up" | "down" | "all";
@@ -44,6 +58,10 @@ export interface RowReview {
   progress: Progress[];
   /** Apply or un-apply a display hunk, or (with `hunk` null) the whole file. */
   onToggle: (file: number, hunk: number | null) => void;
+  /** Per file, per block: where an inherited applied block came from (the source badge). */
+  inherited?: PerBlock<AppliedSource>;
+  /** The PR being reviewed. */
+  number?: number;
 }
 
 /** What rows need from the viewer. */
@@ -70,6 +88,8 @@ export interface RowContext {
   hunkActions?: (file: DiffFile, fileIndex: number, hunk: number) => ReactNode;
   /** Extra file-level actions in the header (ticket 12: a file comment). */
   fileActions?: (file: DiffFile, fileIndex: number) => ReactNode;
+  /** Reopened blocks after a revision move (ticket 11). */
+  reopened?: ReopenedRowContext;
 }
 
 export const RowView = memo(function RowView({
@@ -108,6 +128,10 @@ export const RowView = memo(function RowView({
       );
     case "loading":
       return <LoadingRow file={row.file} lines={row.lines} context={context} />;
+    case "reopened":
+      return <ReopenedLabelRow row={row} context={context.reopened} />;
+    case "diffOfDiffs":
+      return <DiffOfDiffsLineRow row={row} />;
     case "end":
       return (
         <div className="h-4 px-4">
@@ -225,7 +249,12 @@ function FileHeaderRow({
             </HeaderButton>
           )}
           {context.review && (
-            <FileApplied file={file} fileIndex={fileIndex} review={context.review} />
+            <FileApplied
+              file={file}
+              fileIndex={fileIndex}
+              review={context.review}
+              collapsed={collapsed}
+            />
           )}
         </span>
       </div>
@@ -238,15 +267,25 @@ function FileApplied({
   file,
   fileIndex,
   review,
+  collapsed,
 }: {
   file: DiffFile;
   fileIndex: number;
   review: RowReview;
+  collapsed: boolean;
 }) {
   const state = review.fileStates[fileIndex];
   const { applied, total } = review.progress[fileIndex];
+  // No hunk header shows the source of a collapsed or single-item file's blocks: the header does.
+  const inherited =
+    (collapsed || isSingleItem(file)) && review.number !== undefined
+      ? review.inherited?.[fileIndex]
+      : undefined;
   return (
     <>
+      {inherited && review.number !== undefined && (
+        <AppliedSourceBadge sources={inherited} number={review.number} />
+      )}
       {!isSingleItem(file) && (
         <span
           className={clsx(
@@ -421,6 +460,14 @@ function HunkHeaderRow({
         </span>
         <span className="shrink-0">{hunk.header}</span>
         {hunk.section && <span className="truncate text-subtle">{hunk.section}</span>}
+        {review?.inherited && review.number !== undefined && (
+          <span className="ml-auto flex shrink-0 items-center pl-2">
+            <AppliedSourceBadge
+              sources={hunk.blocks.map((block) => review.inherited?.[fileIndex]?.[block] ?? null)}
+              number={review.number}
+            />
+          </span>
+        )}
       </div>
     </Card>
   );

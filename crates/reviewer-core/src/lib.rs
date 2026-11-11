@@ -13,8 +13,9 @@
 //!   [`environment`] (tool and storage status for Settings), [`pull_requests`] (the PR list),
 //!   [`follow`] (followed PRs, their refs and revisions), [`diff`] (the diff viewer's view
 //!   model, context and full-file reads), [`commits`] (a revision's commits), [`sync`]
-//!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks and
-//!   progress), [`avatars`] (avatar images cached for offline use).
+//!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks,
+//!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
+//!   offline use).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -55,7 +56,7 @@ pub use diff::{
 };
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
-pub use follow::{FollowedPr, PrLabel, PrState, RevisionInfo};
+pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
 pub use pull_requests::{
     CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList,
@@ -64,8 +65,8 @@ pub use pull_requests::{
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use repo_settings::{NoiseFile, NoiseSettings, NoiseSource};
 pub use review_state::{
-    AppliedBlock, AppliedSource, AppliedState, BlockId, FileProgress, MatchScope, ReviewProgress,
-    ReviewState,
+    AppliedBlock, AppliedSource, AppliedState, BlockId, DiffOfDiffsChange, DiffOfDiffsLine,
+    FileProgress, MatchScope, ReopenedBlock, ReviewProgress, ReviewState,
 };
 pub use reviewer_github::catalog::{Access, OperationId};
 pub use sync::{

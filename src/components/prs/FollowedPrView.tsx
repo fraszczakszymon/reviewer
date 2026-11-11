@@ -23,13 +23,14 @@ import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
  * is always mounted (its file count labels the tab).
  */
 export function FollowedPrView({
-  pr,
+  pr: given,
   repository,
   banner,
   active = true,
   onBack,
   onUnfollow,
   stackLinks,
+  onRevisionMoved,
 }: {
   pr: FollowedPr;
   repository: Repository | null;
@@ -41,7 +42,17 @@ export function FollowedPrView({
   onUnfollow: () => void;
   /** Makes the stack breadcrumb clickable (open in a tab / follow). */
   stackLinks?: StackLinks;
+  /** The review moved to another revision (ticket 11): reload the followed PRs. */
+  onRevisionMoved?: () => void;
 }) {
+  // After a move, show the PR as the move left it until the host's copy catches up.
+  const [moved, setMoved] = useState<FollowedPr | null>(null);
+  const pr =
+    moved &&
+    moved.pinnedRevision.number !== given.pinnedRevision.number &&
+    moved.latestRevision >= given.latestRevision
+      ? moved
+      : given;
   const prKey = `${pr.repositoryId}#${pr.number}`;
   const [tab, setTab] = usePrTab(prKey);
   const [visited, setVisited] = useState<ReadonlySet<PrTab>>(
@@ -128,7 +139,13 @@ export function FollowedPrView({
     <div className="flex h-full min-h-0 flex-col">
       <PrHeader pr={pr} onBack={onBack} onUnfollow={onUnfollow} />
       {banner}
-      <PrSyncBanners pr={pr} />
+      <PrSyncBanners
+        pr={pr}
+        onMoved={(report) => {
+          setMoved(report.pullRequest);
+          onRevisionMoved?.();
+        }}
+      />
       <div className="flex border-b border-separator px-4 py-1">
         <StackBreadcrumb pr={pr} links={stackLinks} />
       </div>

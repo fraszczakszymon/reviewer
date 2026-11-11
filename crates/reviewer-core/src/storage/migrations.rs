@@ -50,6 +50,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 9,
         sql: include_str!("migrations/0009_repository_settings.sql"),
     },
+    Migration {
+        version: 10,
+        sql: include_str!("migrations/0010_applied_scope.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {

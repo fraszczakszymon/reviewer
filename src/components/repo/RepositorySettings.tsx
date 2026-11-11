@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   core,
   errorMessage,
+  type MatchScope,
   type NoiseFile,
   type NoiseSettings,
   type NoiseSource,
@@ -12,7 +13,7 @@ import { bumpNoiseVersion } from "../../lib/noiseVersion";
 import { useFollowedPrsOf } from "../prs/sync";
 import { Badge, Button, focusRing } from "../ui";
 
-/** The repository's Settings tab: noise files, and a placeholder for applied state. */
+/** The repository's Settings tab: noise files and how applied state matches across PRs. */
 export function RepositorySettings({
   repository,
   onError,
@@ -23,7 +24,7 @@ export function RepositorySettings({
   return (
     <div className="space-y-8">
       <NoiseSection repository={repository} onError={onError} />
-      <AppliedStateSection />
+      <AppliedStateSection repository={repository} onError={onError} />
     </div>
   );
 }
@@ -316,26 +317,78 @@ function describe(source: NoiseSource): string {
   }
 }
 
-/** Placeholder: the applied-state matching scope arrives with the cross-PR applied state work. */
-function AppliedStateSection() {
+/**
+ * Whether a change applied in one PR counts as applied in the repository's other PRs (the
+ * default, because lower stack PRs are merged into their parent) or only in the same PR.
+ */
+function AppliedStateSection({
+  repository,
+  onError,
+}: {
+  repository: Repository;
+  onError: (error: unknown) => void;
+}) {
+  const [scope, setScope] = useState<MatchScope | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setScope(null);
+    core.appliedMatchScope(repository.id).then(
+      (loaded) => !cancelled && setScope(loaded),
+      (error) => !cancelled && onError(error),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [repository.id, onError]);
+
+  const choose = async (next: MatchScope) => {
+    const previous = scope;
+    setScope(next);
+    try {
+      setScope(await core.setAppliedMatchScope(repository.id, next));
+      bumpNoiseVersion(repository.id); // open diffs reload their review state
+    } catch (error) {
+      setScope(previous);
+      onError(error);
+    }
+  };
+
   return (
     <section aria-labelledby="applied-state" className="space-y-3">
-      <div className="flex items-center gap-2">
-        <h2 id="applied-state" className="text-sm font-semibold text-muted">
-          Applied state
-        </h2>
-        <Badge>coming soon</Badge>
-      </div>
-      {/* TODO(applied-state): wire to the per-repository "applied matching scope" command. */}
-      <fieldset disabled className="rounded-lg border border-separator px-3 py-2.5 opacity-60">
+      <h2 id="applied-state" className="text-sm font-semibold text-muted">
+        Applied state
+      </h2>
+      <fieldset
+        disabled={scope === null}
+        className="rounded-lg border border-separator px-3 py-2.5"
+      >
         <legend className="px-1 text-sm text-muted">Match applied changes across</legend>
         <label className="mr-4 inline-flex items-center gap-1.5 text-sm">
-          <input type="radio" name="applied-scope" defaultChecked /> Repository
+          <input
+            type="radio"
+            name="applied-scope"
+            checked={scope === "repository"}
+            onChange={() => void choose("repository")}
+          />
+          All PRs of this repository
         </label>
         <label className="inline-flex items-center gap-1.5 text-sm">
-          <input type="radio" name="applied-scope" /> This PR only
+          <input
+            type="radio"
+            name="applied-scope"
+            checked={scope === "samePr"}
+            onChange={() => void choose("samePr")}
+          />
+          The same PR only
         </label>
       </fieldset>
+      <p className="max-w-2xl text-sm text-subtle">
+        With all PRs, a change you applied in one PR shows as applied wherever the same change
+        appears, for example after the upper PRs of a stack are merged into the bottom one. It
+        shows where it was applied ("applied in #4 · a1b2c3d"). Un-applying it only affects the
+        PR you're in.
+      </p>
     </section>
   );
 }

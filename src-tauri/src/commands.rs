@@ -6,9 +6,9 @@
 use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
-    DiffView, Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, NewerRevision,
-    PrFilter, PullRequestList, Registration, Repository, RepositoryId, ReviewProgress, ReviewState,
-    RevisionCommit,
+    DiffView, Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, MatchScope,
+    MoveReport, NewerRevision, PrFilter, PullRequestList, Registration, Repository, RepositoryId,
+    ReviewProgress, ReviewState, RevisionCommit,
 };
 use reviewer_core::{NoiseFile, NoiseSettings};
 use tauri::{AppHandle, Manager};
@@ -467,6 +467,41 @@ pub async fn noise_preview(
 ) -> Result<Vec<NoiseFile>, ErrorMessage> {
     with_core(app, move |core| {
         core.noise_preview(repository_id, number, settings)
+    })
+    .await
+}
+
+/// Moves a followed PR's review to its revision `revision` and re-checks applied state.
+#[tauri::command]
+pub async fn move_to_revision(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    revision: u32,
+) -> Result<MoveReport, ErrorMessage> {
+    with_core(app, move |core| {
+        core.move_to_revision(repository_id, number, revision)
+    })
+    .await
+}
+
+/// Which applied records count in a repository's PRs (repository-wide or the same PR only).
+#[tauri::command]
+pub async fn applied_match_scope(
+    app: AppHandle,
+    repository_id: RepositoryId,
+) -> Result<MatchScope, ErrorMessage> {
+    with_core(app, move |core| core.applied_match_scope(repository_id)).await
+}
+
+#[tauri::command]
+pub async fn set_applied_match_scope(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    scope: MatchScope,
+) -> Result<MatchScope, ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_applied_match_scope(repository_id, scope)
     })
     .await
 }
