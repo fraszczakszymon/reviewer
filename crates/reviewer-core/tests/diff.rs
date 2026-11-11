@@ -679,6 +679,12 @@ fn hiding_whitespace_shows_real_changes_on_the_normal_blocks() {
     assert!(!normal.options.ignore_whitespace);
     assert!(hidden.options.ignore_whitespace);
     assert_eq!(paths(&hidden), paths(&normal), "every file stays listed");
+    // The same change blocks in both modes, so applying addresses the same identities.
+    for (n, h) in normal.files.iter().zip(&hidden.files) {
+        assert_eq!(h.blocks, n.blocks, "{}", n.path);
+    }
+    // Cached diffs are kept per option: asking again gives each mode its own hunks.
+    assert_eq!(setup.compare("origin/main", "origin/feature"), normal);
 
     // A whitespace-only file: listed, nothing to show.
     let indent = file(&hidden, "src/indent.py");

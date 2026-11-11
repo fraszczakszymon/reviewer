@@ -2,20 +2,24 @@
  * The rows of the diff stream. Every row draws its slice of a file "card" (header with a rounded
  * top, bordered body rows, an end cap), so the virtualized list still reads as one card per file.
  *
+ * Applying (when the diff is a followed PR's review): each hunk header leads with an eye toggle
+ * and each file header ends with its progress and a toggle for the whole file. Lines of applied
+ * blocks read as resulting code (see `model.ts`).
+ *
  * Integration points for later tickets:
- * - `hunkActions` renders into each hunk header's leading slot (ticket 07: the eye toggle).
- * - `fileActions` renders into each file header (ticket 07: apply the whole file; ticket 12: a
- *   file comment).
+ * - `hunkActions` renders into each hunk header's leading slot, after the eye toggle.
+ * - `fileActions` renders into each file header (ticket 12: a file comment).
  * - Line rows keep their number gutter free of controls; the comment gutter action (ticket 12)
  *   goes there.
  */
 import clsx from "clsx";
-import { memo, useEffect, type ReactNode } from "react";
-import type { DiffFile, DiffFileStatus, DiffLine } from "../../lib/core";
+import { memo, useEffect, type CSSProperties, type ReactNode } from "react";
+import type { AppliedState, DiffFile, DiffFileStatus, DiffLine } from "../../lib/core";
 import { Badge } from "../ui";
 import type { Highlighter } from "./highlight";
-import { ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
+import { AppliedIcon, ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
 import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
+import { isSingleItem, stateOf, type AppliedFlags, type Progress } from "./review";
 
 /** Fixed heights (px) per row type; code lines are the minimum and grow when they wrap. */
 export const ROW_HEIGHT = {
@@ -30,6 +34,17 @@ export const ROW_HEIGHT = {
 } as const satisfies Record<Row["type"], number>;
 
 export type ExpandDirection = "up" | "down" | "all";
+
+/** Applied state, as rows show and change it. */
+export interface RowReview {
+  /** Per file, per block. */
+  flags: AppliedFlags;
+  /** Per file: its state and hunks applied of total. */
+  fileStates: AppliedState[];
+  progress: Progress[];
+  /** Apply or un-apply a display hunk, or (with `hunk` null) the whole file. */
+  onToggle: (file: number, hunk: number | null) => void;
+}
 
 /** What rows need from the viewer. */
 export interface RowContext {
@@ -49,9 +64,11 @@ export interface RowContext {
   onNeedFullFile: (file: number) => void;
   onShowNoise: (file: number, show: boolean) => void;
   onFocus: (file: number, hunk: number | null) => void;
-  /** Ticket 07 slot: the apply toggle of a display hunk. */
+  /** Applied state; null when the diff isn't a followed PR's review. */
+  review: RowReview | null;
+  /** Extra actions in a display hunk's header, after the eye toggle. */
   hunkActions?: (file: DiffFile, fileIndex: number, hunk: number) => ReactNode;
-  /** Ticket 07/12 slot: file-level actions in the header. */
+  /** Extra file-level actions in the header (ticket 12: a file comment). */
   fileActions?: (file: DiffFile, fileIndex: number) => ReactNode;
 }
 
@@ -207,9 +224,78 @@ function FileHeaderRow({
               Full file
             </HeaderButton>
           )}
+          {context.review && (
+            <FileApplied file={file} fileIndex={fileIndex} review={context.review} />
+          )}
         </span>
       </div>
     </div>
+  );
+}
+
+/** "3/5 hunks" and the toggle that applies or un-applies the whole file. */
+function FileApplied({
+  file,
+  fileIndex,
+  review,
+}: {
+  file: DiffFile;
+  fileIndex: number;
+  review: RowReview;
+}) {
+  const state = review.fileStates[fileIndex];
+  const { applied, total } = review.progress[fileIndex];
+  return (
+    <>
+      {!isSingleItem(file) && (
+        <span
+          className={clsx(
+            "ml-1 select-none text-xs tabular-nums",
+            applied === total ? "text-success" : "text-subtle",
+          )}
+          title={`${applied} of ${total} ${total === 1 ? "hunk" : "hunks"} applied`}
+        >
+          {applied}/{total} {total === 1 ? "hunk" : "hunks"}
+        </span>
+      )}
+      <ApplyToggle state={state} scope="file" onToggle={() => review.onToggle(fileIndex, null)} />
+    </>
+  );
+}
+
+const APPLY_LABEL: Record<AppliedState, (scope: string) => string> = {
+  unapplied: (scope) => `Apply ${scope}`,
+  partiallyApplied: (scope) => `Apply the rest of this ${scope}`,
+  applied: (scope) => `Un-apply ${scope}`,
+};
+
+/** The eye: open while a hunk or file shows as a diff, crossed once applied. */
+function ApplyToggle({
+  state,
+  scope,
+  onToggle,
+}: {
+  state: AppliedState;
+  scope: "hunk" | "file";
+  onToggle: () => void;
+}) {
+  const label = APPLY_LABEL[state](scope);
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={scope === "hunk" && state !== "applied" ? `${label} (v)` : label}
+      aria-pressed={state === "applied" ? true : state === "partiallyApplied" ? "mixed" : false}
+      className={clsx(
+        "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors",
+        state === "unapplied" && "text-muted hover:bg-accent/15 hover:text-accent",
+        state === "partiallyApplied" && "text-accent hover:bg-accent/15",
+        state === "applied" && "text-subtle hover:bg-fg/10 hover:text-fg",
+      )}
+      onClick={onToggle}
+    >
+      <AppliedIcon state={state} />
+    </button>
   );
 }
 
@@ -308,6 +394,8 @@ function HunkHeaderRow({
   const file = context.files[fileIndex];
   const hunk = file.hunks[hunkIndex];
   const focused = context.focus?.file === fileIndex && context.focus.hunk === hunkIndex;
+  const { review } = context;
+  const state = review ? stateOf(review.flags[fileIndex], hunk.blocks) : null;
   return (
     <Card>
       <div
@@ -315,12 +403,20 @@ function HunkHeaderRow({
           "flex h-7 items-center gap-2 pr-3 font-mono text-xs",
           focused
             ? "bg-accent/15 text-fg shadow-[inset_2px_0_0_rgb(var(--accent))]"
-            : "bg-accent/[0.06] text-muted",
+            : state === "applied"
+              ? "bg-fg/[0.03] text-subtle"
+              : "bg-accent/[0.06] text-muted",
         )}
         onClick={() => context.onFocus(fileIndex, hunkIndex)}
       >
-        {/* Ticket 07: the eye toggle (apply / un-apply this hunk) goes in this slot. */}
-        <span className="flex w-8 shrink-0 justify-center" data-slot="hunk-actions">
+        <span className="flex min-w-8 shrink-0 justify-center" data-slot="hunk-actions">
+          {review && state && hunk.blocks.length > 0 && (
+            <ApplyToggle
+              state={state}
+              scope="hunk"
+              onToggle={() => review.onToggle(fileIndex, hunkIndex)}
+            />
+          )}
           {context.hunkActions?.(file, fileIndex, hunkIndex)}
         </span>
         <span className="shrink-0">{hunk.header}</span>
@@ -334,21 +430,37 @@ const LINE_TONE = {
   added: { row: "bg-success/[0.09]", gutter: "bg-success/[0.14] text-success/80", sign: "+" },
   removed: { row: "bg-danger/[0.08]", gutter: "bg-danger/[0.13] text-danger/80", sign: "−" },
   context: { row: "", gutter: "text-subtle", sign: "" },
+  /** An added line of an applied block: resulting code, only faintly tinted. */
+  applied: { row: "bg-fg/[0.035]", gutter: "text-subtle", sign: "" },
 } as const;
+
+/** Marks where an applied block's removed lines are hidden: a hairline, no colour. */
+const HIDDEN_ABOVE = "inset 0 1px 0 rgb(var(--fg) / 0.16)";
+const HIDDEN_BELOW = "inset 0 -1px 0 rgb(var(--fg) / 0.16)";
+const FOCUS_EDGE = "inset 2px 0 0 rgb(var(--accent))";
 
 function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; context: RowContext }) {
   const { line } = row;
-  const tone = LINE_TONE[line.kind];
+  const tone = LINE_TONE[row.applied ? "applied" : line.kind];
   const focused =
     row.hunk !== null && context.focus?.file === row.file && context.focus.hunk === row.hunk;
+  const shadows = [
+    focused && FOCUS_EDGE,
+    row.removedAbove && HIDDEN_ABOVE,
+    row.removedBelow && HIDDEN_BELOW,
+  ].filter(Boolean);
+  const style: CSSProperties | undefined =
+    shadows.length > 0 ? { boxShadow: shadows.join(", ") } : undefined;
   return (
     <Card>
       <div
-        className={clsx(
-          "flex min-h-5 font-mono text-[12px] leading-5",
-          tone.row,
-          focused && "shadow-[inset_2px_0_0_rgb(var(--accent))]",
-        )}
+        className={clsx("flex min-h-5 font-mono text-[12px] leading-5", tone.row)}
+        style={style}
+        title={
+          row.removedAbove || row.removedBelow
+            ? "Removed lines of an applied change are hidden here (hold ⌥ to show them)"
+            : undefined
+        }
       >
         <span className={clsx("w-11 shrink-0 select-none pr-2 text-right", tone.gutter)}>
           {line.oldLine ?? ""}

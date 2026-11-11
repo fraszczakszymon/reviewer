@@ -364,6 +364,24 @@ export interface DiffGap {
   lines: number;
 }
 
+/** A change block's identity: what applied state is keyed on. */
+export interface BlockId {
+  /** The file's path (new path; old path for a deletion). */
+  path: string;
+  /** Hex SHA-256 of the normalized block. */
+  hash: string;
+  /** Index among identical blocks (same path and hash) of the file. */
+  occurrence: number;
+}
+
+export type DiffBlockKind = "text" | "binary" | "pureRename" | "metadata" | "noise";
+
+/** One change block: the unit of applied state. */
+export interface DiffBlock {
+  id: BlockId;
+  kind: DiffBlockKind;
+}
+
 export interface DiffFile {
   /** New path, or the old one for a deletion. */
   path: string;
@@ -384,6 +402,11 @@ export interface DiffFile {
   /** `hunks.length + 1` gaps (gap i precedes hunk i) when context can be expanded; else empty. */
   gaps: DiffGap[];
   newLineCount: number | null;
+  /**
+   * Change blocks in diff order (`DiffHunk.blocks` and `DiffLine.block` index into it). A file
+   * shown as a single item (binary, pure rename, noise…) has exactly one.
+   */
+  blocks: DiffBlock[];
 }
 
 /**
@@ -434,6 +457,61 @@ export interface FullFileRequest {
   commit: string;
   path: string;
   gaps: DiffGap[];
+}
+
+// ─── Review state (mirror reviewer-core `review_state`) ─────────────────────
+
+/** A display hunk's or file's state, derived from its change blocks. */
+export type AppliedState = "unapplied" | "partiallyApplied" | "applied";
+
+/**
+ * Where a block's applied state came from ("applied in #4 · a1b2c3d": revisions are named by
+ * their short head commit, never by number).
+ */
+export interface AppliedSource {
+  /** The PR it was applied in. */
+  number: number;
+  /** That PR's pinned revision then: its number (internal only) and head commit. */
+  revision: number;
+  headOid: string;
+  appliedAt: string;
+}
+
+export interface AppliedBlock {
+  id: BlockId;
+  source: AppliedSource;
+}
+
+export interface FileProgress {
+  path: string;
+  state: AppliedState;
+  /** Per display hunk; empty for a file shown as a single item. */
+  hunks: AppliedState[];
+  /** A file shown as a single item counts as one hunk. */
+  appliedHunks: number;
+  totalHunks: number;
+  appliedBlocks: number;
+  totalBlocks: number;
+}
+
+export interface ReviewProgress {
+  files: FileProgress[];
+  appliedFiles: number;
+  totalFiles: number;
+  appliedHunks: number;
+  totalHunks: number;
+  appliedBlocks: number;
+  totalBlocks: number;
+}
+
+/** The applied state of one revision of a followed PR. Local only, never sent to GitHub. */
+export interface ReviewState {
+  repositoryId: RepositoryId;
+  number: number;
+  commits: DiffCommits;
+  /** The revision's applied blocks, in diff order. */
+  applied: AppliedBlock[];
+  progress: ReviewProgress;
 }
 
 // ─── Errors ─────────────────────────────────────────────────────────────────
@@ -538,6 +616,18 @@ export const core = {
   /** Null when the PR is on its newest revision. Works offline. */
   newerRevision: (repositoryId: RepositoryId, number: number) =>
     call<NewerRevision | null>("newer_revision", { repositoryId, number }),
+  /** Applied blocks and progress of a followed PR's pinned revision. */
+  reviewState: (repositoryId: RepositoryId, number: number) =>
+    call<ReviewState>("review_state", { repositoryId, number }),
+  /** Progress of a followed PR's pinned revision, per file and in total. */
+  reviewProgress: (repositoryId: RepositoryId, number: number) =>
+    call<ReviewProgress>("review_progress", { repositoryId, number }),
+  /** Applies change blocks of the pinned revision (a hunk's, or a file's). */
+  applyBlocks: (repositoryId: RepositoryId, number: number, blocks: BlockId[]) =>
+    call<ReviewState>("apply_blocks", { repositoryId, number, blocks }),
+  /** Un-applies change blocks, in this PR only. */
+  unapplyBlocks: (repositoryId: RepositoryId, number: number, blocks: BlockId[]) =>
+    call<ReviewState>("unapply_blocks", { repositoryId, number, blocks }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────

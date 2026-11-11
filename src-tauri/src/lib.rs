@@ -63,6 +63,10 @@ pub fn run() {
             commands::sync_now,
             commands::sync_progress,
             commands::newer_revision,
+            commands::review_state,
+            commands::review_progress,
+            commands::apply_blocks,
+            commands::unapply_blocks,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

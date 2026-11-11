@@ -9,19 +9,35 @@
  * here for as long as the viewer stays mounted; context and full files are read lazily, file by
  * file, as they're asked for or scroll into view.
  *
- * Keyboard: `j`/`k` move between hunks, `n`/`p` between files.
+ * With `review` (a followed PR), hunks and files can be **applied**: the eye in each hunk header
+ * and file header applies or un-applies it, applied blocks render as resulting code, holding ⌥
+ * shows them as diffs again (peek), and progress shows per file and for the PR. Applied state is
+ * loaded with the diff and changed optimistically (see `review.ts`).
+ *
+ * Keyboard: `j`/`k` move between hunks, `n`/`p` between files, `v` applies the current hunk and
+ * moves to the next unapplied one, `⌥` (held) peeks.
  */
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   core,
   errorMessage,
+  type AppliedState,
   type DiffCommits,
   type DiffFile,
   type DiffLine,
   type DiffOptions,
   type DiffView,
   type RepositoryId,
+  type ReviewState,
 } from "../../lib/core";
 import { Button, IconButton, Kbd } from "../ui";
 import "./diff.css";
@@ -39,7 +55,17 @@ import {
   type Stop,
 } from "./model";
 import { FULL_FILES_BY_DEFAULT, usePreference } from "./preferences";
-import { Counts, type ExpandDirection, type RowContext } from "./rows";
+import {
+  fileProgress,
+  fileState,
+  reviewProgress,
+  stateOf,
+  useReview,
+  type AppliedFlags,
+  type ReviewProgressSummary,
+  type ReviewTarget,
+} from "./review";
+import { Counts, type ExpandDirection, type RowContext, type RowReview } from "./rows";
 
 /** What to diff. */
 export type DiffSource =
@@ -56,7 +82,7 @@ export const HIDE_WHITESPACE = "viewer.hideWhitespace";
 
 type Load =
   | { state: "loading" }
-  | { state: "ready"; view: DiffView }
+  | { state: "ready"; view: DiffView; review: ReviewState | null }
   | { state: "error"; message: string };
 
 function loadDiff(
@@ -75,6 +101,7 @@ export function DiffViewer({
   active,
   toolbarExtras,
   onViewChange,
+  review,
   hunkActions,
   fileActions,
 }: {
@@ -82,31 +109,43 @@ export function DiffViewer({
   source: DiffSource;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
-  /** Extra toolbar content, on its left (e.g. review progress). */
+  /** Extra toolbar content, on its left after the review progress. */
   toolbarExtras?: ReactNode;
   /** Told about each loaded view, and null while loading or after an error (e.g. tab counts). */
   onViewChange?: (view: DiffView | null) => void;
+  /** The followed PR whose pinned revision `source` is: enables applying. */
+  review?: ReviewTarget;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [hideWhitespace, setHideWhitespace] = usePreference(HIDE_WHITESPACE, false);
+  const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
   const sourceKey = JSON.stringify(source);
+  const reviewNumber = review?.number ?? null;
 
   useEffect(() => {
     let cancelled = false;
     setLoad({ state: "loading" });
+    setProgress(null);
+    // The diff first: the review state is matched against the same (cached) diff in the core.
+    // Hiding whitespace changes the hunks, never the blocks, so the review state is the same.
     loadDiff(repositoryId, JSON.parse(sourceKey) as DiffSource, {
       ignoreWhitespace: hideWhitespace,
-    }).then(
-      (view) => !cancelled && setLoad({ state: "ready", view }),
-      (error) => !cancelled && setLoad({ state: "error", message: errorMessage(error) }),
-    );
+    })
+      .then(async (view) => ({
+        view,
+        review: reviewNumber === null ? null : await core.reviewState(repositoryId, reviewNumber),
+      }))
+      .then(
+        ({ view, review }) => !cancelled && setLoad({ state: "ready", view, review }),
+        (error) => !cancelled && setLoad({ state: "error", message: errorMessage(error) }),
+      );
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sourceKey, hideWhitespace, attempt]);
+  }, [repositoryId, sourceKey, hideWhitespace, reviewNumber, attempt]);
 
   const [treeOpen, setTreeOpen] = usePreference("viewer.fileTreeOpen", true);
   const view = load.state === "ready" ? load.view : null;
@@ -120,6 +159,7 @@ export function DiffViewer({
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-9 shrink-0 items-center gap-3 border-b border-separator px-4">
+        {view && progress && <ReviewMeter progress={progress} />}
         {toolbarExtras}
         <div className="ml-auto flex shrink-0 items-center gap-3">
           {view && (
@@ -171,8 +211,10 @@ export function DiffViewer({
           key={`${sourceKey}:${load.view.options.ignoreWhitespace}`}
           repositoryId={repositoryId}
           view={load.view}
+          review={review && load.review ? { target: review, initial: load.review } : null}
           active={active}
           treeOpen={treeOpen}
+          onProgress={setProgress}
           hunkActions={hunkActions}
           fileActions={fileActions}
         />
@@ -189,18 +231,55 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
+/** The PR's progress in the toolbar: a slim bar and "12/40 hunks". */
+function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
+  const { hunks, files } = progress;
+  const done = hunks.total > 0 && hunks.applied === hunks.total;
+  return (
+    <span
+      className="flex shrink-0 select-none items-center gap-1.5 text-xs tabular-nums text-muted"
+      title={`${hunks.applied} of ${hunks.total} hunks applied · ${files.applied} of ${files.total} files`}
+    >
+      <span className="h-1 w-14 overflow-hidden rounded-full bg-fg/10">
+        <span
+          className={clsx(
+            "block h-full rounded-full transition-[width] duration-200",
+            done ? "bg-success" : "bg-accent/70",
+          )}
+          style={{ width: `${hunks.total ? (hunks.applied / hunks.total) * 100 : 0}%` }}
+        />
+      </span>
+      <span className={clsx(done && "text-success")}>
+        {hunks.applied}/{hunks.total} hunks
+      </span>
+    </span>
+  );
+}
+
+/** `flags` with `blocks` of one file applied, to look ahead before the state updates. */
+function withApplied(flags: AppliedFlags, file: number, blocks: readonly number[]): AppliedFlags {
+  const next = [...flags];
+  next[file] = [...flags[file]];
+  for (const block of blocks) next[file][block] = true;
+  return next;
+}
+
 function LoadedDiff({
   repositoryId,
   view,
+  review: reviewSource,
   active,
   treeOpen,
+  onProgress,
   hunkActions,
   fileActions,
 }: {
   repositoryId: RepositoryId;
   view: DiffView;
+  review: { target: ReviewTarget; initial: ReviewState } | null;
   active: boolean;
   treeOpen: boolean;
+  onProgress: (progress: ReviewProgressSummary | null) => void;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
 }) {
@@ -208,12 +287,26 @@ function LoadedDiff({
   const [states, setStates] = useState<Record<number, FileState>>({});
   const [activeFile, setActiveFile] = useState(0);
   const [focus, setFocus] = useState<{ file: number; hunk: number | null } | null>(null);
+  /** Where `v` moves to, once the stream shows the hunk it just applied. */
+  const [scrollTarget, setScrollTarget] = useState<{ file: number; hunk: number | null } | null>(
+    null,
+  );
   const streamRef = useRef<StreamHandle>(null);
   const highlighter = useMemo(() => new Highlighter(), []);
 
+  const review = useReview(
+    repositoryId,
+    reviewSource?.target ?? null,
+    view.files,
+    reviewSource?.initial ?? null,
+  );
+  const peek = usePeek(active && review !== null);
+  const flags = review?.flags ?? null;
+  const anyApplied = useMemo(() => !!flags?.some((file) => file.some(Boolean)), [flags]);
+
   // Latest values for callbacks that must stay stable (rows are memoized on them).
-  const latest = useRef({ view, states, fullByDefault });
-  latest.current = { view, states, fullByDefault };
+  const latest = useRef({ view, states, fullByDefault, review });
+  latest.current = { view, states, fullByDefault, review };
   const inFlight = useRef(new Set<number>());
 
   const files = useMemo(
@@ -221,8 +314,14 @@ function LoadedDiff({
     [view, states],
   );
   const model = useMemo(
-    () => buildModel(view.files, states, fullByDefault),
-    [view, states, fullByDefault],
+    () =>
+      buildModel(
+        view.files,
+        states,
+        fullByDefault,
+        flags ? { flags, peek: peek && anyApplied } : null,
+      ),
+    [view, states, fullByDefault, flags, peek, anyApplied],
   );
   const languages = useMemo(() => view.files.map((file) => languageOf(file.path)), [view]);
   const fullFile = useMemo(
@@ -360,6 +459,43 @@ function LoadedDiff({
 
   const onFocus = useCallback((file: number, hunk: number | null) => setFocus({ file, hunk }), []);
 
+  /** The blocks of a display hunk (as the file is shown), or of the whole file. */
+  const blocksOf = useCallback((fileIndex: number, hunk: number | null): readonly number[] => {
+    const { view, states } = latest.current;
+    const file = view.files[fileIndex];
+    if (hunk === null) return file.blocks.map((_, index) => index);
+    return shownFile(file, states[fileIndex]).hunks[hunk]?.blocks ?? [];
+  }, []);
+
+  /** Clicking an eye: applies the hunk or file unless it's fully applied, then un-applies it. */
+  const onToggleApplied = useCallback(
+    (fileIndex: number, hunk: number | null) => {
+      const review = latest.current.review;
+      if (!review) return;
+      const blocks = blocksOf(fileIndex, hunk);
+      review.setApplied(fileIndex, blocks, stateOf(review.flags[fileIndex], blocks) !== "applied");
+    },
+    [blocksOf],
+  );
+
+  const fileStates = useMemo(() => flags?.map(fileState) ?? null, [flags]);
+  const progress = useMemo(
+    () => (flags ? view.files.map((file, index) => fileProgress(file, flags[index])) : null),
+    [view, flags],
+  );
+  const rowReview: RowReview | null = useMemo(
+    () =>
+      flags && fileStates && progress
+        ? { flags, fileStates, progress, onToggle: onToggleApplied }
+        : null,
+    [flags, fileStates, progress, onToggleApplied],
+  );
+
+  // The PR's progress, for the header.
+  useLayoutEffect(() => {
+    onProgress(flags ? reviewProgress(view.files, flags) : null);
+  }, [view, flags, onProgress]);
+
   const context: RowContext = useMemo(
     () => ({
       files,
@@ -374,6 +510,7 @@ function LoadedDiff({
       onNeedFullFile,
       onShowNoise,
       onFocus,
+      review: rowReview,
       hunkActions,
       fileActions,
     }),
@@ -390,10 +527,25 @@ function LoadedDiff({
       onNeedFullFile,
       onShowNoise,
       onFocus,
+      rowReview,
       hunkActions,
       fileActions,
     ],
   );
+
+  // `v` applied a hunk and picked the next one: scroll there once the stream shows the change.
+  useEffect(() => {
+    if (!scrollTarget) return;
+    const stream = streamRef.current;
+    const stop = model.stops.find(
+      (stop) => stop.file === scrollTarget.file && stop.hunk === scrollTarget.hunk,
+    );
+    if (stream && stop) {
+      if (stop.hunk === null) stream.scrollToFile(model.fileRows[stop.file]);
+      else stream.scrollToRow(stop.row);
+    }
+    setScrollTarget(null);
+  }, [model, scrollTarget]);
 
   const jumpToFile = useCallback(
     (file: number) => {
@@ -403,14 +555,15 @@ function LoadedDiff({
     [model],
   );
 
-  // j/k: hunks (and files shown as a single item); n/p: files.
+  // j/k: hunks (and files shown as a single item); n/p: files; v: apply and move on.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
       const stream = streamRef.current;
-      if (!stream || !["j", "k", "n", "p"].includes(event.key)) return;
+      const keys = flags ? ["j", "k", "n", "p", "v"] : ["j", "k", "n", "p"];
+      if (!stream || !keys.includes(event.key)) return;
       event.preventDefault();
       const { stops, fileRows, rows } = model;
       const fileEnd = (file: number) => (fileRows[file + 1] ?? rows.length) - 1;
@@ -441,6 +594,39 @@ function LoadedDiff({
         setFocus({ file: target.file, hunk: target.hunk });
         if (target.hunk === null) stream.scrollToFile(fileRows[target.file]);
         else stream.scrollToRow(target.row);
+      } else if (event.key === "v") {
+        if (!flags) return;
+        // The current hunk: the focus while it's in view, else the one at the top of the view
+        // (or the next one, between files).
+        let at = current && visible ? index : -1;
+        if (at < 0) {
+          const top = stream.topRow();
+          const above = stops.findLastIndex((stop) => stop.row <= top);
+          at =
+            above >= 0 && rows[top]?.file === stops[above].file
+              ? above
+              : stops.findIndex((stop) => stop.row >= top);
+        }
+        const target = stops[at];
+        if (!target) return;
+        // A hunk without blocks (whitespace hidden, its lines aligned differently than in the
+        // normal diff) has nothing to apply: never stop on it.
+        const stateIn = (flags: AppliedFlags, stop: Stop): AppliedState => {
+          const blocks = blocksOf(stop.file, stop.hunk);
+          return blocks.length === 0 ? "applied" : stateOf(flags[stop.file], blocks);
+        };
+        const blocks = blocksOf(target.file, target.hunk);
+        if (stateIn(flags, target) !== "applied") onToggleApplied(target.file, target.hunk);
+        // The next unapplied hunk after it, wrapping around; judged with the hunk applied.
+        const after = withApplied(flags, target.file, blocks);
+        let next: Stop | undefined;
+        for (let step = 1; step < stops.length && !next; step++) {
+          const stop = stops[(at + step) % stops.length];
+          if (stateIn(after, stop) !== "applied") next = stop;
+        }
+        const goal = next ?? target;
+        setFocus({ file: goal.file, hunk: goal.hunk });
+        if (next) setScrollTarget({ file: next.file, hunk: next.hunk });
       } else {
         const focusedFile = focus?.file;
         const base =
@@ -454,32 +640,98 @@ function LoadedDiff({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, model, focus, activeFile, jumpToFile]);
+  }, [active, model, focus, activeFile, jumpToFile, flags, blocksOf, onToggleApplied]);
 
   return (
     <div className="flex min-h-0 flex-1">
       {treeOpen && (
         <aside className="flex w-72 shrink-0 flex-col border-r border-separator bg-sidebar/60">
           <div className="min-h-0 flex-1">
-            <FileTree files={files} active={activeFile} onSelect={jumpToFile} />
+            <FileTree
+              files={files}
+              active={activeFile}
+              applied={fileStates}
+              onSelect={jumpToFile}
+            />
           </div>
           <p className="flex flex-wrap items-center gap-1 border-t border-separator px-3 py-2 text-xs text-subtle">
             <Kbd>j</Kbd>
             <Kbd>k</Kbd> hunks <span className="mx-1" /> <Kbd>n</Kbd>
             <Kbd>p</Kbd> files
+            {flags && (
+              <>
+                <span className="mx-1" /> <Kbd>v</Kbd> apply <span className="mx-1" />
+                <Kbd>⌥</Kbd> peek
+              </>
+            )}
           </p>
         </aside>
       )}
-      <div className="min-w-0 flex-1">
-        <DiffStream
-          ref={streamRef}
-          model={model}
-          context={context}
-          onActiveFileChange={setActiveFile}
-        />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {review?.error && (
+          <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-danger/10 px-4 py-1.5 text-sm text-danger">
+            <span className="selectable min-w-0 flex-1">
+              Couldn't update the applied state, so it was reloaded: {review.error}
+            </span>
+            <Button onClick={review.dismissError}>Dismiss</Button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1">
+          <DiffStream
+            ref={streamRef}
+            model={model}
+            context={context}
+            onActiveFileChange={setActiveFile}
+          />
+        </div>
       </div>
     </div>
   );
+}
+
+/**
+ * Whether ⌥ is held while the viewer is active: applied blocks then show as diffs. Released
+ * keys can go unseen (the window lost focus mid-press), so blur and any pointer move without ⌥
+ * end the peek too.
+ */
+function usePeek(enabled: boolean): boolean {
+  const [peek, setPeek] = useState(false);
+  const current = useRef(false);
+  useEffect(() => {
+    const set = (value: boolean) => {
+      if (current.current === value) return;
+      current.current = value;
+      setPeek(value);
+    };
+    if (!enabled) {
+      set(false);
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Alt") set(true);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === "Alt" || !event.altKey) set(false);
+    };
+    const onPointer = (event: MouseEvent) => {
+      if (!event.altKey) set(false);
+    };
+    const off = () => set(false);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("mousemove", onPointer);
+    window.addEventListener("blur", off);
+    document.addEventListener("visibilitychange", off);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("mousemove", onPointer);
+      window.removeEventListener("blur", off);
+      document.removeEventListener("visibilitychange", off);
+      off();
+    };
+  }, [enabled]);
+  return peek;
 }
 
 function isEditable(target: EventTarget | null): boolean {

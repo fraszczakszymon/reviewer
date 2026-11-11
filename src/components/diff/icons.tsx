@@ -1,4 +1,6 @@
+import { EyeClosedIcon, EyeIcon } from "@primer/octicons-react";
 import type { ReactNode, SVGProps } from "react";
+import type { AppliedState } from "../../lib/core";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -64,3 +66,22 @@ export const BackIcon = (props: IconProps) => (
     <path d="M10 3.5 5.5 8l4.5 4.5" />
   </Icon>
 );
+
+/**
+ * The apply toggle's icon, as GitHub's Octicons: an open eye while a hunk (or file) still shows
+ * as a diff, a crossed eye once applied, and half of each when only some of its blocks are.
+ */
+export function AppliedIcon({ state, size = 16 }: { state: AppliedState; size?: number }) {
+  if (state === "unapplied") return <EyeIcon size={size} />;
+  if (state === "applied") return <EyeClosedIcon size={size} />;
+  return (
+    <span className="relative inline-block shrink-0" style={{ width: size, height: size }}>
+      <span className="absolute inset-0 flex" style={{ clipPath: "inset(0 50% 0 0)" }}>
+        <EyeIcon size={size} />
+      </span>
+      <span className="absolute inset-0 flex" style={{ clipPath: "inset(0 0 0 50%)" }}>
+        <EyeClosedIcon size={size} />
+      </span>
+    </span>
+  );
+}

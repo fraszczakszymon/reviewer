@@ -244,6 +244,38 @@ export default function App() {
     [reloadFollowed, showError, showNotice],
   );
 
+  // Follows a whole stack one PR after another; failures are collected into one notice.
+  const followPrs = useCallback(
+    async (
+      repositoryId: RepositoryId,
+      numbers: number[],
+      onProgress: (done: number, total: number) => void,
+    ) => {
+      const failures: string[] = [];
+      let done = 0;
+      onProgress(0, numbers.length);
+      for (const number of numbers) {
+        try {
+          await core.followPullRequest(repositoryId, number);
+        } catch (error) {
+          failures.push(`#${number}: ${errorMessage(error)}`);
+        }
+        onProgress(++done, numbers.length);
+      }
+      await reloadFollowed();
+      const followedCount = numbers.length - failures.length;
+      if (failures.length === 0) {
+        showNotice("info", `Following ${followedCount} PRs of the stack, ready offline.`);
+      } else {
+        showNotice(
+          "error",
+          `Followed ${followedCount} of ${numbers.length} PRs. Couldn't follow ${failures.join("; ")}`,
+        );
+      }
+    },
+    [reloadFollowed, showNotice],
+  );
+
   const unfollowPr = useCallback(
     async (pr: FollowedPr) => {
       try {
@@ -379,6 +411,7 @@ export default function App() {
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
         onSelectPr={selectPr}
+        onFollowPr={(pr) => followPr(pr.repositoryId, pr.number)}
         sync={syncProgress}
         githubStatus={githubStatus}
         onSyncNow={syncNow}
@@ -415,6 +448,8 @@ export default function App() {
                     followedNumbers: followedNumbersOf(pr.repositoryId),
                     onOpen: (number) => selectPr({ repositoryId: pr.repositoryId, number }),
                     onFollow: (number) => followPr(pr.repositoryId, number),
+                    onFollowMany: (numbers, onProgress) =>
+                      followPrs(pr.repositoryId, numbers, onProgress),
                   }}
                 />
               </div>
@@ -437,6 +472,7 @@ export default function App() {
               onError={showError}
               followedNumbers={followedNumbers}
               onFollow={(number) => followPr(selected.id, number)}
+              onFollowMany={(numbers, onProgress) => followPrs(selected.id, numbers, onProgress)}
               onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
               onListLoaded={reloadRepositoriesQuietly}
             />

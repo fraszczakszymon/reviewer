@@ -5,10 +5,15 @@
  * One file renders as: header, then for each display hunk the gap before it and the hunk
  * (header + lines), then the gap after the last hunk, then an end cap. Files without hunks
  * (binary, pure renames, collapsed noise…) render as a single notice. The full-file view is the
- * same layout with every gap expanded, so hunk headers (and, later, their apply toggles) stay.
+ * same layout with every gap expanded, so hunk headers (and their apply toggles) stay.
+ *
+ * Applied change blocks render as the resulting code: their removed lines are left out and their
+ * added lines read as plain code, unless ⌥ is held (peek). Line rows keep their keys either way,
+ * so the virtualized stream keeps measured heights and the row at the top stays put.
  */
 import type { DiffFile, DiffHunk, DiffLine } from "../../lib/core";
 import type { LineRef, Segment } from "./highlight";
+import type { AppliedFlags } from "./review";
 
 /** Lines revealed by one click on an expander. */
 export const EXPAND_STEP = 20;
@@ -57,6 +62,12 @@ export type Row =
       hunk: number | null;
       line: DiffLine;
       highlight: LineRef;
+      /** An added line of an applied block, shown as resulting code. */
+      applied?: boolean;
+      /** Removed lines of an applied block (a deletion, nothing added in their place) are hidden
+       * just above (or below) this line. */
+      removedAbove?: boolean;
+      removedBelow?: boolean;
     }
   | { type: "expander"; key: string; file: number; gap: number; hidden: number; edge: GapEdge }
   | { type: "loading"; key: string; file: number; lines: number }
@@ -122,10 +133,18 @@ function hunkLayout(file: number, hunkIndex: number, hunk: DiffHunk): HunkLayout
   return layout;
 }
 
+/** How applied blocks render. */
+export interface AppliedRender {
+  flags: AppliedFlags;
+  /** ⌥ is held: show applied blocks as diffs, without changing state. */
+  peek: boolean;
+}
+
 export function buildModel(
   files: DiffFile[],
   states: Record<number, FileState>,
   fullByDefault: boolean,
+  applied: AppliedRender | null = null,
 ): StreamModel {
   const rows: Row[] = [];
   const fileRows: number[] = [];
@@ -217,16 +236,33 @@ export function buildModel(
         hunk: hunkIndex,
       });
       const { refs } = hunkLayout(fileIndex, hunkIndex, hunk);
-      hunk.lines.forEach((line, lineIndex) =>
-        rows.push({
+      const flags = applied && !applied.peek ? applied.flags[fileIndex] : undefined;
+      let hidden = false;
+      let last: Extract<Row, { type: "line" }> | null = null;
+      for (let lineIndex = 0; lineIndex < hunk.lines.length; lineIndex++) {
+        const line = hunk.lines[lineIndex];
+        const resulting = !!flags && line.block !== null && !!flags[line.block];
+        if (resulting && line.kind === "removed") {
+          hidden = true;
+          continue;
+        }
+        const appliedLine = resulting && line.kind === "added";
+        last = {
           type: "line",
           key: `${fileIndex}h${hunkIndex}l${lineIndex}`,
           file: fileIndex,
           hunk: hunkIndex,
           line,
           highlight: refs[lineIndex],
-        }),
-      );
+          applied: appliedLine,
+          // Replaced lines already show as tinted code; only a pure deletion needs a mark.
+          removedAbove: hidden && !appliedLine,
+        };
+        rows.push(last);
+        hidden = false;
+      }
+      // A deletion at the end of the hunk is marked on the line before it.
+      if (hidden && last) last.removedBelow = true;
     });
     pushGap(file.hunks.length);
     rows.push({ type: "end", key: `${fileIndex}z`, file: fileIndex });

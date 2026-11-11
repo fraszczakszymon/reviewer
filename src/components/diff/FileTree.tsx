@@ -3,9 +3,10 @@
  * order), single-child directory chains merged (`src/components`), ± counts per file. Clicking a
  * file jumps to it; the file at the top of the stream is highlighted and kept in view.
  */
+import { EyeClosedIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { DiffFile } from "../../lib/core";
+import type { AppliedState, DiffFile } from "../../lib/core";
 import { ChevronIcon } from "./icons";
 import { Counts, StatusLetter } from "./rows";
 
@@ -59,11 +60,14 @@ function compress(node: TreeNode): TreeNode {
 export const FileTree = memo(function FileTree({
   files,
   active,
+  applied,
   onSelect,
 }: {
   files: DiffFile[];
   /** The file at the top of the stream. */
   active: number;
+  /** Per file, when reviewing: fully applied files fade back. */
+  applied?: AppliedState[] | null;
   onSelect: (file: number) => void;
 }) {
   const tree = useMemo(() => buildTree(files), [files]);
@@ -118,9 +122,28 @@ export const FileTree = memo(function FileTree({
             onClick={() => onSelect(node.file)}
             title={files[node.file].path}
           >
-            <StatusLetter status={files[node.file].status} />
-            <span className="min-w-0 flex-1 truncate">{node.name}</span>
-            <Counts additions={files[node.file].additions} deletions={files[node.file].deletions} />
+            <StatusLetter
+              status={files[node.file].status}
+              className={clsx(applied?.[node.file] === "applied" && "opacity-50")}
+            />
+            <span
+              className={clsx(
+                "min-w-0 flex-1 truncate",
+                applied?.[node.file] === "applied" && "text-subtle",
+              )}
+            >
+              {node.name}
+            </span>
+            {applied?.[node.file] === "applied" ? (
+              <span className="shrink-0 text-subtle" title="Applied">
+                <EyeClosedIcon size={12} />
+              </span>
+            ) : (
+              <Counts
+                additions={files[node.file].additions}
+                deletions={files[node.file].deletions}
+              />
+            )}
           </button>
         </li>
       ),

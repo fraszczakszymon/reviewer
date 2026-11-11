@@ -117,6 +117,7 @@ export function FollowedPrView({
             repositoryId={pr.repositoryId}
             source={source}
             active={active && tab === "changes"}
+            review={{ number: pr.number }}
             onViewChange={setDiff}
           />
         );

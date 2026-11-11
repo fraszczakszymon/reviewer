@@ -8,6 +8,7 @@ import {
   PlusIcon,
   RepoIcon,
 } from "./icons";
+import type { FollowMany } from "./prs/followStack";
 import { PullRequestList } from "./prs/PullRequestList";
 import { Badge, Button, Kbd } from "./ui";
 
@@ -19,6 +20,7 @@ export function RepositoryView({
   onError,
   followedNumbers,
   onFollow,
+  onFollowMany,
   onOpenPr,
   onListLoaded,
 }: {
@@ -29,6 +31,7 @@ export function RepositoryView({
   /** PRs of this repository that are followed. */
   followedNumbers: ReadonlySet<number>;
   onFollow: (number: number) => Promise<void>;
+  onFollowMany: FollowMany;
   onOpenPr: (number: number) => void;
   onListLoaded?: () => void;
 }) {
@@ -72,6 +75,7 @@ export function RepositoryView({
             repository={repository}
             followedNumbers={followedNumbers}
             onFollow={onFollow}
+            onFollowMany={onFollowMany}
             onOpen={onOpenPr}
             onLoaded={onListLoaded}
           />
