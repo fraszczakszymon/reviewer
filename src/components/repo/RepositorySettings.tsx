@@ -12,6 +12,7 @@ import {
 import { bumpNoiseVersion } from "../../lib/noiseVersion";
 import { useFollowedPrsOf } from "../prs/sync";
 import { Badge, Button, focusRing } from "../ui";
+import { LayersSection } from "./LayersSection";
 
 /** The repository's Settings tab: noise files and how applied state matches across PRs. */
 export function RepositorySettings({
@@ -24,6 +25,7 @@ export function RepositorySettings({
   return (
     <div className="space-y-8">
       <NoiseSection repository={repository} onError={onError} />
+      <LayersSection repository={repository} onError={onError} />
       <AppliedStateSection repository={repository} onError={onError} />
     </div>
   );

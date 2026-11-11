@@ -74,6 +74,16 @@ const MIGRATIONS: &[Migration] = &[
         version: 15,
         sql: include_str!("migrations/0015_outbox.sql"),
     },
+    // PLACEHOLDER for the pending-reviews migration (0016) developed in parallel; on merge keep
+    // that agent's entry here and delete 0016_placeholder.sql.
+    Migration {
+        version: 16,
+        sql: include_str!("migrations/0016_placeholder.sql"),
+    },
+    Migration {
+        version: 17,
+        sql: include_str!("migrations/0017_layer_rules.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {

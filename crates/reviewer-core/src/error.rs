@@ -99,6 +99,10 @@ pub enum CoreError {
     #[error("Couldn't lay out this PR top to bottom: {message}")]
     Structure { message: String },
 
+    /// Layer rules that can't be saved (an invalid glob, an unnamed layer…), phrased for the user.
+    #[error("{message}")]
+    InvalidLayerRules { message: String },
+
     #[error("That draft doesn't exist any more (it was published or deleted).")]
     DraftNotFound { id: i64 },
 
@@ -157,6 +161,7 @@ impl CoreError {
             Self::GitStore { .. } => "git_store",
             Self::RevisionNotFound { .. } => "revision_not_found",
             Self::Structure { .. } => "structure",
+            Self::InvalidLayerRules { .. } => "invalid_layer_rules",
             Self::DraftNotFound { .. } => "draft_not_found",
             Self::InvalidDraft { .. } => "invalid_draft",
             Self::Editor { .. } => "editor",

@@ -1040,6 +1040,27 @@ export interface NoiseFile {
   neverNoise: NoiseSource | null;
 }
 
+/** One layer of a repository's layer rules. */
+export interface LayerEntry {
+  name: string;
+  globs: string[];
+}
+
+/** The layer rules in use: top = read first when reading dependencies first. */
+export interface LayerRulesView {
+  layers: LayerEntry[];
+  /** False while the detected preset is in use. */
+  customised: boolean;
+  /** The detected preset's name, when one was detected. */
+  preset: string | null;
+}
+
+export interface LayerFile {
+  path: string;
+  /** Null when no rule matches: the file is placed by dependency depth. */
+  layer: string | null;
+}
+
 /** How a line of a diff of diffs relates what was applied to what the block says now. */
 export type DiffOfDiffsChange = "unchanged" | "removed" | "added";
 
@@ -1425,6 +1446,17 @@ export const core = {
   /** Which files of a followed PR are noise and why, optionally under unsaved settings. */
   noisePreview: (repositoryId: RepositoryId, number: number, settings?: NoiseSettings) =>
     call<NoiseFile[]>("noise_preview", { repositoryId, number, settings: settings ?? null }),
+  /** The layer rules in use (stored, or the detected preset). */
+  layerRules: (repositoryId: RepositoryId) => call<LayerRulesView>("layer_rules", { repositoryId }),
+  /** Saves layer rules; an invalid glob is refused with a message naming it. */
+  setLayerRules: (repositoryId: RepositoryId, layers: LayerEntry[]) =>
+    call<LayerRulesView>("set_layer_rules", { repositoryId, layers }),
+  /** Back to the detected preset. */
+  resetLayerRules: (repositoryId: RepositoryId) =>
+    call<LayerRulesView>("reset_layer_rules", { repositoryId }),
+  /** The layer of each changed file of a followed PR, optionally under unsaved rules. */
+  layerPreview: (repositoryId: RepositoryId, number: number, layers?: LayerEntry[]) =>
+    call<LayerFile[]>("layer_preview", { repositoryId, number, layers: layers ?? null }),
   /** Moves the review to revision `revision` and re-checks applied state. Works offline. */
   moveToRevision: (repositoryId: RepositoryId, number: number, revision: number) =>
     call<MoveReport>("move_to_revision", { repositoryId, number, revision }),

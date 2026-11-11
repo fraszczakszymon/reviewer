@@ -42,6 +42,7 @@ pub mod environment;
 pub mod error;
 pub mod follow;
 pub mod github;
+pub mod layer_settings;
 pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
@@ -78,6 +79,7 @@ pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
+pub use layer_settings::{LayerEntry, LayerFile, LayerRulesView};
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
     PullRequestOutbox, SentNow, ThreadAction,
