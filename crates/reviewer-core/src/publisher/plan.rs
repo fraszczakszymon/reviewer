@@ -4,9 +4,11 @@
 use reviewer_anchor::{Anchor, DiffSide, LineAnchor};
 use reviewer_github::{LineStart, RepoRef, ThreadAnchor};
 
-use super::{PreviewComment, PreviewPlacement, PublishRequest};
+use super::outbox::{self, OutboxPlan};
+use super::{PreviewComment, PreviewPlacement, PublishRequest, ReviewEvent};
 use crate::drafts::Draft;
 use crate::follow::RevisionInfo;
+use crate::outbox::OutboxItem;
 
 /// Everything a publish sends, in order.
 pub(super) struct Plan {
@@ -20,6 +22,11 @@ pub(super) struct Plan {
     pub comments: Vec<PreviewComment>,
     /// The drafts this publish sends (and deletes once it's done).
     pub drafts: Vec<Draft>,
+    /// Queued replies (W3), resolve actions (W7) and comments (W8) (ticket 18).
+    pub outbox: OutboxPlan,
+    /// A review is started and submitted (W1, W4): it has threads, replies or a summary, or it
+    /// approves. Without one only queued resolve actions and comments go out.
+    pub review: bool,
 }
 
 pub(super) struct PlannedThread {
@@ -36,6 +43,7 @@ pub(super) fn plan(
     pinned: &RevisionInfo,
     revisions: &[RevisionInfo],
     drafts: Vec<Draft>,
+    outbox_items: Vec<OutboxItem>,
     request: &PublishRequest,
 ) -> Plan {
     let mut threads = Vec::new();
@@ -106,12 +114,19 @@ pub(super) fn plan(
         body.push_str(&text);
         comments.push(preview(draft, PreviewPlacement::Summary, &text));
     }
+    let outbox = outbox::plan(outbox_items);
+    let review = !threads.is_empty()
+        || !outbox.replies.is_empty()
+        || !body.trim().is_empty()
+        || request.event == ReviewEvent::Approve;
     Plan {
         commit_oid: pinned.head_oid.clone(),
         threads,
         body,
         comments,
         drafts,
+        outbox,
+        review,
     }
 }
 

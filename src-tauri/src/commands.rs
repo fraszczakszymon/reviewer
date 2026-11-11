@@ -15,6 +15,9 @@ use reviewer_core::{
 };
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use reviewer_core::{DraftTriage, TriageAction};
+use reviewer_core::{
+    NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
+};
 use reviewer_core::{NoiseFile, NoiseSettings};
 use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
@@ -758,4 +761,72 @@ pub async fn audit_log(
     limit: Option<usize>,
 ) -> Result<Vec<AuditEntry>, ErrorMessage> {
     with_core(app, move |core| core.audit_log(limit.unwrap_or(200))).await
+}
+
+// ─── Outbox (ticket 18): queued replies, resolve actions and top-level comments ─
+
+/// Queues a reply, resolve action or top-level comment (works offline).
+#[tauri::command]
+pub async fn queue_outbox_item(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    item: NewOutboxItem,
+) -> Result<OutboxItem, ErrorMessage> {
+    with_core(app, move |core| {
+        core.queue_outbox_item(repository_id, number, &item)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn update_outbox_item(
+    app: AppHandle,
+    id: OutboxItemId,
+    edit: OutboxEdit,
+) -> Result<OutboxItem, ErrorMessage> {
+    with_core(app, move |core| core.update_outbox_item(id, &edit)).await
+}
+
+#[tauri::command]
+pub async fn delete_outbox_item(app: AppHandle, id: OutboxItemId) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| core.delete_outbox_item(id)).await
+}
+
+#[tauri::command]
+pub async fn pull_request_outbox(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Vec<OutboxItem>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pull_request_outbox(repository_id, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_outbox(app: AppHandle) -> Result<Vec<PullRequestOutbox>, ErrorMessage> {
+    with_core(app, |core| core.list_outbox()).await
+}
+
+/// "Send now" for what's in a reply or comment box (or ⌥-click resolve): posted right away,
+/// refused while offline.
+#[tauri::command]
+pub async fn send_now(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    item: NewOutboxItem,
+) -> Result<SentNow, ErrorMessage> {
+    with_core(app, move |core| core.send_now(repository_id, number, &item)).await
+}
+
+/// "Send now" for a queued item; it leaves the outbox once it's on GitHub.
+#[tauri::command]
+pub async fn send_outbox_item_now(
+    app: AppHandle,
+    id: OutboxItemId,
+) -> Result<SentNow, ErrorMessage> {
+    with_core(app, move |core| core.send_outbox_item_now(id)).await
 }

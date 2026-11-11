@@ -22,8 +22,14 @@ export function progressText(progress: PublishProgress): string {
       return "Starting the review…";
     case "posting":
       return `Posting ${progress.index}/${progress.total} ${progress.total === 1 ? "comment" : "comments"}…`;
+    case "replying":
+      return `Posting ${progress.index}/${progress.total} ${progress.total === 1 ? "reply" : "replies"}…`;
     case "submitting":
       return "Submitting the review…";
+    case "resolving":
+      return `Resolving ${progress.index}/${progress.total} ${progress.total === 1 ? "thread" : "threads"}…`;
+    case "commenting":
+      return `Posting ${progress.index}/${progress.total} PR ${progress.total === 1 ? "comment" : "comments"}…`;
     case "rollingBack":
       return "Something failed: removing the half-made review…";
   }

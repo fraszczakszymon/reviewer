@@ -3,8 +3,15 @@
  * new-replies badge. Threads live in the core (cached from GitHub, placed on the pinned
  * revision); the UI only keeps what it last loaded.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { core, errorMessage, type FollowedPr, type PullRequestThreads } from "../../lib/core";
+
+const CHANGED = "reviewer:threads-changed";
+
+/** The core refreshed threads outside a sync (after "Send now", ticket 18): reload them. */
+export function notifyThreadsChanged() {
+  window.dispatchEvent(new Event(CHANGED));
+}
 
 export interface PrThreads {
   /** Null until loaded. */
@@ -22,6 +29,12 @@ export function usePrThreads(pr: FollowedPr): PrThreads {
   const [state, setState] = useState<PrThreads>({ threads: null, error: null, generation: 0 });
   const { repositoryId, number, lastSyncedAt, updatedAt } = pr;
   const pinned = pr.pinnedRevision.number;
+  const [reloads, setReloads] = useState(0);
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
+  useEffect(() => {
+    window.addEventListener(CHANGED, reload);
+    return () => window.removeEventListener(CHANGED, reload);
+  }, [reload]);
   useEffect(() => {
     let cancelled = false;
     core.pullRequestThreads(repositoryId, number).then(
@@ -38,7 +51,7 @@ export function usePrThreads(pr: FollowedPr): PrThreads {
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, number, pinned, lastSyncedAt, updatedAt]);
+  }, [repositoryId, number, pinned, lastSyncedAt, updatedAt, reloads]);
   return state;
 }
 

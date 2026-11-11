@@ -91,6 +91,13 @@ pub fn run() {
             commands::publish_preview,
             commands::publish_review,
             commands::audit_log,
+            commands::queue_outbox_item,
+            commands::update_outbox_item,
+            commands::delete_outbox_item,
+            commands::pull_request_outbox,
+            commands::list_outbox,
+            commands::send_now,
+            commands::send_outbox_item_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

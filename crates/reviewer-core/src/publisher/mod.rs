@@ -44,10 +44,20 @@
 //! **Success** deletes the published drafts (a draft edited while publishing is kept), and the
 //! caller syncs the PR so the new threads show (the app wakes its background sync).
 //!
-//! Later tickets slot in here: ticket 18 adds queued replies (W3 after the threads, before W4) and resolves (W7 after W4)
-//! to [`plan::Plan`]; ticket 19 adopts a pending review instead of refusing it.
+//! **The outbox** (ticket 18, [`crate::outbox`], `outbox.rs` here) goes out with the review:
+//! queued replies inside it with W3 after the threads (so the order is W1, W2…, W3…, W4), then
+//! queued resolve actions with W7 and top-level comments with W8 once it's submitted. Queued
+//! replies make a review even without drafts or a summary; resolve actions and comments alone
+//! go out without one (no W1/W4, no revision check). A W7 or W8 failing after W4 can't take the
+//! review back: [`PublishedReview::partial`] says so, and those items stay queued. Drafts that
+//! need triage still refuse the whole publish, outbox included.
+//!
+//! Later tickets slot in here: ticket 19 adopts a pending review instead of refusing it.
 
+mod outbox;
 mod plan;
+
+pub use outbox::PreviewResolution;
 
 use reviewer_github::{
     AddReviewThread, DeleteReview, Error as GitHubError, GitHub, PendingReview, PrRef, PrSnapshot,
@@ -61,6 +71,7 @@ use crate::audit;
 use crate::drafts::{DiffSide, Draft, DraftId, DraftKind};
 use crate::error::{CoreError, ErrorMessage};
 use crate::follow::{FollowedPr, RevisionInfo};
+use crate::outbox::OutboxItem;
 use crate::registry::{Repository, RepositoryId};
 
 use plan::Plan;
@@ -146,6 +157,15 @@ pub struct PublishPreview {
     /// Why publishing would be refused, as far as this machine can tell (drafts waiting for
     /// triage, nothing to send, approving your own PR). GitHub is checked when publishing.
     pub blocked: Option<PublishFailure>,
+    /// A review is started and submitted (W1…W4). False when only queued resolve actions and
+    /// top-level comments go out.
+    pub starts_review: bool,
+    /// Queued replies, sent inside the review after its threads (W3), oldest first.
+    pub replies: Vec<OutboxItem>,
+    /// Queued resolve and unresolve actions, applied once the review is submitted (W7).
+    pub resolutions: Vec<PreviewResolution>,
+    /// Queued top-level comments, posted once the review is submitted (W8).
+    pub top_level_comments: Vec<OutboxItem>,
 }
 
 /// A published review.
@@ -154,8 +174,9 @@ pub struct PublishPreview {
 pub struct PublishedReview {
     pub repository_id: RepositoryId,
     pub number: u64,
-    pub review_id: String,
-    /// The review on GitHub, when GitHub said where.
+    /// The submitted review; `None` when only queued resolve actions and comments went out.
+    pub review_id: Option<String>,
+    /// The review on GitHub, when GitHub said where (without a review: the last comment posted).
     pub url: Option<String>,
     pub event: ReviewEvent,
     /// Threads posted (W2).
@@ -165,6 +186,16 @@ pub struct PublishedReview {
     /// Published drafts kept on this machine: edited while publishing (what they say now wasn't
     /// sent), or local storage failed to delete them.
     pub drafts_kept: usize,
+    /// Queued replies sent inside the review (W3).
+    pub replies: usize,
+    /// Queued resolve actions applied (W7) and top-level comments posted (W8) after it.
+    pub resolutions: usize,
+    pub top_level_comments: usize,
+    /// Outbox items that left the outbox because they were sent.
+    pub outbox_sent: usize,
+    /// What couldn't be sent after the review was submitted (W7, W8), for the user; those items
+    /// stay in the outbox.
+    pub partial: Option<String>,
 }
 
 /// Where a publish is, for "Posting 2/5 comments…".
@@ -177,8 +208,14 @@ pub enum PublishProgress {
     Starting,
     /// Posting comment `index` of `total` (W2), 1-based.
     Posting { index: usize, total: usize },
+    /// Posting queued reply `index` of `total` inside the review (W3), 1-based.
+    Replying { index: usize, total: usize },
     /// Submitting the review (W4).
     Submitting,
+    /// Applying queued resolve action `index` of `total` (W7), 1-based.
+    Resolving { index: usize, total: usize },
+    /// Posting queued top-level comment `index` of `total` (W8), 1-based.
+    Commenting { index: usize, total: usize },
     /// Deleting the pending review after a failure (W5).
     RollingBack,
 }
@@ -315,6 +352,8 @@ struct Target {
     drafts: Vec<Draft>,
     /// Every recorded revision: general comments link the one they were written on.
     revisions: Vec<RevisionInfo>,
+    /// Queued replies, resolve actions and comments (ticket 18).
+    outbox: Vec<OutboxItem>,
 }
 
 impl Target {
@@ -332,6 +371,7 @@ impl Target {
             &self.pr.pinned_revision,
             &self.revisions,
             self.drafts.clone(),
+            self.outbox.clone(),
             request,
         )
     }
@@ -368,6 +408,10 @@ impl Core {
             comments: plan.comments,
             own_pull_request,
             blocked,
+            starts_review: plan.review,
+            replies: plan.outbox.replies,
+            resolutions: plan.outbox.resolutions,
+            top_level_comments: plan.outbox.comments,
         })
     }
 
@@ -411,40 +455,70 @@ impl Core {
         let _audit = audit::scope(&target.repository.full_name, number);
         progress(PublishProgress::Checking);
         let snapshot = self.remote_snapshot(&pr)?;
-        self.check_revision(&target, &snapshot)?;
-        if stored_login.is_none() && request.event != ReviewEvent::Comment {
-            // Never asked yet (R1): ask now, since GitHub refuses these on your own PR.
-            let viewer = self
-                .github
-                .viewer()
-                .map_err(|error| refused("check your GitHub login", &error))?;
-            let _ = self.remember_viewer_login(&viewer.login);
-            if target.is_own(Some(&viewer.login)) {
-                return Err(PublishError::OwnPullRequest);
-            }
-        }
-        self.clear_leftover_review(&pr, number)?;
+        // Sends queued resolve actions and comments after the review (ticket 18).
+        let mut sender = self.outbox_sender(repository_id, number, &pr)?;
 
-        let mut run = Run {
-            github: self.github.as_ref(),
-            pr: &pr,
-            review_id: None,
-            threads_posted: Vec::new(),
-            progress,
-        };
-        let submitted = run.publish(&snapshot.id, &plan, request)?;
+        // Only queued resolve actions and comments: no review to start, so neither the pinned
+        // revision nor a pending review matters.
+        let mut submitted = None;
+        if plan.review {
+            self.check_revision(&target, &snapshot)?;
+            if stored_login.is_none() && request.event != ReviewEvent::Comment {
+                // Never asked yet (R1): ask now, since GitHub refuses these on your own PR.
+                let viewer = self
+                    .github
+                    .viewer()
+                    .map_err(|error| refused("check your GitHub login", &error))?;
+                let _ = self.remember_viewer_login(&viewer.login);
+                if target.is_own(Some(&viewer.login)) {
+                    return Err(PublishError::OwnPullRequest);
+                }
+            }
+            self.clear_leftover_review(&pr, number)?;
+
+            let mut run = Run {
+                github: self.github.as_ref(),
+                pr: &pr,
+                review_id: None,
+                threads_posted: Vec::new(),
+                replies_posted: Vec::new(),
+                progress: &mut *progress,
+            };
+            submitted = Some(run.publish(&snapshot.id, &plan, request)?);
+        }
 
         let published: Vec<&Draft> = plan.drafts.iter().collect();
         let drafts_deleted = self.delete_published_drafts(&published).unwrap_or(0);
+
+        // What can only follow the review: queued resolve actions (W7) and comments (W8).
+        let after = outbox::send_after_review(&mut sender, &snapshot.id, &plan.outbox, progress);
+        if submitted.is_none()
+            && let Some(message) = outbox::nothing_sent(number, &after)
+        {
+            return Err(PublishError::Failed { message });
+        }
+        let outbox_sent = self
+            .settle_outbox(&outbox::settled(&plan.outbox, &after))
+            .unwrap_or(0);
+        let review = submitted.is_some();
+        let (review_id, url) = match submitted {
+            Some(submitted) => (Some(submitted.review_id), submitted.url),
+            None => (None, after.url.clone()),
+        };
         Ok(PublishedReview {
             repository_id,
             number,
-            review_id: submitted.review_id,
-            url: submitted.url,
+            review_id,
+            url,
             event: request.event,
             threads: plan.threads.len(),
             drafts_deleted,
             drafts_kept: published.len() - drafts_deleted,
+            replies: if review { plan.outbox.replies.len() } else { 0 },
+            resolutions: after.resolved,
+            top_level_comments: after.commented,
+            outbox_sent,
+            partial: outbox::partial(review, &after),
         })
     }
 
@@ -453,11 +527,13 @@ impl Core {
         let repository = self.repository(repository_id)?;
         let drafts = self.pull_request_drafts(repository_id, number)?;
         let revisions = self.pull_request_revisions(repository_id, number)?;
+        let outbox = self.pull_request_outbox(repository_id, number)?;
         Ok(Target {
             repository,
             pr,
             drafts,
             revisions,
+            outbox,
         })
     }
 
@@ -590,9 +666,13 @@ fn local_refusal(
     if own_pull_request && request.event != ReviewEvent::Comment {
         return Some(PublishError::OwnPullRequest);
     }
-    if plan.threads.is_empty()
-        && plan.body.trim().is_empty()
+    // A review needs something in it unless it approves; without one, queued resolve actions
+    // and comments still go out on their own (but Request changes needs a review).
+    let review_content =
+        !plan.threads.is_empty() || !plan.outbox.replies.is_empty() || !plan.body.trim().is_empty();
+    if !review_content
         && request.event != ReviewEvent::Approve
+        && (request.event == ReviewEvent::RequestChanges || !plan.outbox.after_review())
     {
         return Some(PublishError::EmptyReview);
     }
@@ -607,6 +687,8 @@ struct Run<'a> {
     review_id: Option<String>,
     /// Threads created so far, so a reconciliation never takes one for another.
     threads_posted: Vec<String>,
+    /// Queued replies posted so far (W3), likewise.
+    replies_posted: Vec<String>,
     progress: &'a mut dyn FnMut(PublishProgress),
 }
 
@@ -663,6 +745,9 @@ impl Run<'_> {
             let thread_id = self.add_thread(&input, &step)?;
             self.threads_posted.push(thread_id);
         }
+
+        // Queued replies (ticket 18), inside the review after its threads.
+        self.add_replies(&review_id, &plan.outbox.replies)?;
 
         (self.progress)(PublishProgress::Submitting);
         self.submit(&SubmitReview {

@@ -27,9 +27,9 @@
 //!   marks them.
 //!
 //! Integration points:
-//! - Replies and resolves (ticket 18) address [`Thread::id`], gated by
+//! - Replies and resolves ([`crate::outbox`], ticket 18) address [`Thread::id`], gated by
 //!   [`Thread::viewer_can_reply`], [`Thread::viewer_can_resolve`] and
-//!   [`Thread::viewer_can_unresolve`].
+//!   [`Thread::viewer_can_unresolve`]. "Send now" refreshes the cached threads right after.
 //! - Re-anchoring drafts (ticket 16) uses the same engine (`reviewer_anchor::reanchor`); a placed
 //!   thread's anchor on the pinned revision is [`Thread::anchor`].
 //! - Published drafts (ticket 17) come back as threads with the next sync.
@@ -455,8 +455,8 @@ fn thread_view(
 
 /// Where GitHub says the thread was written: its original lines (one side; a range whose start
 /// is on the other side counts from its last line), or its current ones if GitHub sends no
-/// original.
-fn origin(thread: &ReviewThread) -> ThreadOrigin {
+/// original. The outbox ([`crate::outbox`]) names the threads it replies to by it.
+pub(crate) fn origin(thread: &ReviewThread) -> ThreadOrigin {
     let (start, end) = match (thread.original_line, thread.line) {
         (Some(end), _) => (thread.original_start_line, Some(end)),
         (None, end) => (thread.start_line, end),

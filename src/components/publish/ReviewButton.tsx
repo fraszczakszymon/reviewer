@@ -24,7 +24,7 @@ export function useReviewDialog({
   onMoved,
 }: {
   pr: FollowedPr;
-  /** Null while loading. */
+  /** Drafts plus queued outbox items (ticket 18); null while loading. */
   draftCount: number | null;
   /** The PR view is visible and takes keyboard shortcuts. */
   active: boolean;
@@ -64,9 +64,9 @@ export function useReviewDialog({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active, open]);
 
-  // The toast fades on its own.
+  // The toast fades on its own (a partial publish's stays until dismissed).
   useEffect(() => {
-    if (!published) return;
+    if (!published || published.partial) return;
     const timer = window.setTimeout(() => setPublished(null), TOAST_MS);
     return () => window.clearTimeout(timer);
   }, [published]);
@@ -75,7 +75,7 @@ export function useReviewDialog({
     <button
       type="button"
       onClick={() => setOpen(true)}
-      title="Publish your drafts as one review on GitHub (⌘↵)"
+      title="Publish your drafts and outbox as one review on GitHub (⌘↵)"
       className={clsx(
         "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
         draftCount
@@ -135,7 +135,12 @@ function PublishedToast({
         className="pointer-events-auto flex max-w-xl items-center gap-2 rounded-lg border border-separator bg-raised px-3 py-2 text-sm shadow-lg"
       >
         <p className="flex-1">
-          <span className="font-medium">Review published on #{review.number}.</span>
+          <span className="font-medium">
+            {review.reviewId === null
+              ? `Outbox sent on #${review.number}.`
+              : `Review published on #${review.number}.`}
+          </span>
+          {review.partial && <span className="selectable text-warning"> {review.partial}</span>}
           {review.draftsKept > 0 && (
             <span className="text-muted">
               {" "}

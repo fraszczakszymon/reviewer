@@ -20,7 +20,8 @@
 //!   (where to open a file in an editor: your worktree at the pinned head, or a managed one),
 //!   [`threads`] (existing review threads placed on the pinned revision, and the new-replies
 //!   badge), [`publisher`] (publishing drafts as one GitHub review), [`audit`] (the local log of
-//!   every GitHub write).
+//!   every GitHub write), [`outbox`] (queued replies, resolve actions and top-level comments,
+//!   sent with the review or right away).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -41,6 +42,7 @@ pub mod environment;
 pub mod error;
 pub mod follow;
 pub mod github;
+pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
 pub mod registry;
@@ -76,9 +78,13 @@ pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
+pub use outbox::{
+    NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
+    PullRequestOutbox, SentNow, ThreadAction,
+};
 pub use publisher::{
-    MovedTo, PreviewComment, PreviewPlacement, PublishError, PublishFailure, PublishPreview,
-    PublishProgress, PublishRequest, PublishedReview, ReviewEvent,
+    MovedTo, PreviewComment, PreviewPlacement, PreviewResolution, PublishError, PublishFailure,
+    PublishPreview, PublishProgress, PublishRequest, PublishedReview, ReviewEvent,
 };
 pub use pull_requests::{
     CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList,
@@ -179,7 +185,7 @@ pub struct Core {
     avatars: avatars::AvatarCache,
     /// Recent PR structures for the top-to-bottom view (see [`structure`]).
     structures: structure::StructureCache,
-    /// Keeps publishes from overlapping (see [`publisher`]).
+    /// Keeps publishes and "Send now" from overlapping (see [`publisher`], [`outbox`]).
     publish_lock: Mutex<()>,
 }
 
