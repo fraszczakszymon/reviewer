@@ -23,6 +23,8 @@ mod newer;
 mod store;
 mod time;
 
+pub(crate) use time::rfc3339;
+
 pub use newer::NewerRevision;
 
 use std::time::SystemTime;
@@ -203,6 +205,8 @@ impl Core {
             .github
             .pull_request_details(&target.pr_ref())
             .map_err(|error| github_failure(&format!("sync PR #{number}"), &error))?;
+        // The PR changed, so its conversation may have (R8, R9).
+        let conversation = self.fetch_conversation(&target.pr_ref())?;
         let state = PrState::from(&details);
         let base_ref_name = details.summary.base_ref_name.as_str();
 
@@ -242,6 +246,8 @@ impl Core {
             revision,
             base_ref_name,
         });
+        // Stored first: if recording fails, the next poll still sees the PR as changed.
+        self.save_conversation(target.repository_id, number, &conversation, now)?;
         self.store
             .with(|conn| store::record(conn, target.followed_pr_id, &details, new, now))?;
         Ok(Some(SyncedPr {

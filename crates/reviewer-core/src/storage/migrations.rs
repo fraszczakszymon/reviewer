@@ -34,6 +34,11 @@ const MIGRATIONS: &[Migration] = &[
         version: 5,
         sql: include_str!("migrations/0005_sync.sql"),
     },
+    // 0006 is reserved for applied state (ticket 07).
+    Migration {
+        version: 6,
+        sql: include_str!("migrations/0006_conversation.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {
@@ -60,6 +65,8 @@ mod tests {
 
     #[test]
     fn versions_are_contiguous_from_one() {
+        // A database at version N never runs a lower-numbered migration added later, so numbers
+        // must be contiguous: no gaps reserved for parallel work.
         for (index, migration) in MIGRATIONS.iter().enumerate() {
             assert_eq!(migration.version as usize, index + 1);
         }
