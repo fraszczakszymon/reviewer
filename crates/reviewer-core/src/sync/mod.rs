@@ -4,13 +4,15 @@
 //! One sync:
 //! 1. polls every followed PR whose refs are still kept with **one** aliased GraphQL query (R5);
 //! 2. for each PR whose head, base, base branch, state or `updatedAt` differ from what is stored,
-//!    reloads its details (R6). When the head, base or base branch of an open PR moved, it also
-//!    fetches the PR into `refs/reviewer/pr/<N>/` and records the next revision
-//!    (`refs/reviewer/pr/<N>/rev/<n>`), so earlier revisions stay readable after a force-push;
+//!    reloads its details (R6), conversation (R8, R9) and review threads (R7). When the head,
+//!    base or base branch of an open PR moved, it also fetches the PR into
+//!    `refs/reviewer/pr/<N>/` and records the next revision (`refs/reviewer/pr/<N>/rev/<n>`), so
+//!    earlier revisions stay readable after a force-push;
 //! 3. deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days ago, keeping
 //!    their stored data, marked ([`crate::FollowedPr::refs_deleted_at`]).
 //!
-//! Nothing else is fetched: a PR the poll shows unchanged costs nothing but its alias.
+//! Nothing else is fetched: a PR the poll shows unchanged costs nothing but its alias (once, a
+//! PR followed before review threads were cached also gets its threads).
 //!
 //! Being offline is a normal state, not an error: the sync reports [`SyncStatus::Offline`] and
 //! changes nothing. The pinned revision never changes here; moving to a newer revision is the
@@ -156,6 +158,10 @@ impl Core {
             report.checked = targets.len();
 
             let mut unchanged = Vec::new();
+            // PRs followed before review threads were cached get theirs now, changed or not.
+            let without_threads = self
+                .store
+                .with(|conn| crate::threads::never_fetched(conn))?;
             // Results come back in request order.
             for (target, poll) in targets.iter().zip(polls) {
                 let Some(snapshot) = poll.snapshot else {
@@ -171,6 +177,23 @@ impl Core {
                 };
                 if target.seen.matches(&snapshot) {
                     unchanged.push(target.followed_pr_id);
+                    if without_threads.contains(&target.followed_pr_id)
+                        && let Err(error) =
+                            self.fetch_threads(&target.pr_ref()).and_then(|threads| {
+                                self.save_threads(
+                                    target.repository_id,
+                                    target.number,
+                                    &threads,
+                                    &now,
+                                )
+                            })
+                    {
+                        report.problems.push(problem(
+                            target.repository_id,
+                            target.number,
+                            error.to_string(),
+                        ));
+                    }
                     continue;
                 }
                 match self.sync_changed(target, &snapshot, &now) {
@@ -205,8 +228,9 @@ impl Core {
             .github
             .pull_request_details(&target.pr_ref())
             .map_err(|error| github_failure(&format!("sync PR #{number}"), &error))?;
-        // The PR changed, so its conversation may have (R8, R9).
+        // The PR changed, so its conversation (R8, R9) and review threads (R7) may have.
         let conversation = self.fetch_conversation(&target.pr_ref())?;
+        let threads = self.fetch_threads(&target.pr_ref())?;
         let state = PrState::from(&details);
         let base_ref_name = details.summary.base_ref_name.as_str();
 
@@ -248,6 +272,7 @@ impl Core {
         });
         // Stored first: if recording fails, the next poll still sees the PR as changed.
         self.save_conversation(target.repository_id, number, &conversation, now)?;
+        self.save_threads(target.repository_id, number, &threads, now)?;
         self.store
             .with(|conn| store::record(conn, target.followed_pr_id, &details, new, now))?;
         Ok(Some(SyncedPr {
