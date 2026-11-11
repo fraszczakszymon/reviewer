@@ -16,7 +16,8 @@
 //!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks,
 //!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
 //!   offline use), [`structure`] (the top-to-bottom view's layers and nodes, from
-//!   `reviewer-structure`), [`drafts`] (local review comments and their anchors).
+//!   `reviewer-structure`), [`drafts`] (local review comments and their anchors), [`editor`]
+//!   (where to open a file in an editor: your worktree at the pinned head, or a managed one).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -31,6 +32,7 @@ pub mod commits;
 pub mod conversation;
 pub mod diff;
 pub mod drafts;
+pub mod editor;
 pub mod environment;
 pub mod error;
 pub mod follow;
@@ -58,6 +60,7 @@ pub use diff::{
     DiffHunk, DiffLine, DiffLineKind, DiffOptions, DiffView, FullFileRequest,
 };
 pub use drafts::{Draft, DraftId, DraftKind, DraftTarget, NewDraft, PullRequestDrafts};
+pub use editor::{EditorLocation, WorktreeKind};
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};

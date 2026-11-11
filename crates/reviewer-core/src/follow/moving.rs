@@ -118,16 +118,17 @@ impl Core {
     /// move to the same revision), once the new pinned revision and applied state are stored.
     /// Called with the follow lock held, so it never interleaves with follow, unfollow or sync.
     ///
-    /// - Ticket 13 (editor launcher) moves the PR's managed worktree to `to.head_oid` here
-    ///   (`reviewer_git::Repo::move_managed_worktree`), if the PR has one.
+    /// - Ticket 13 (editor launcher): the PR's managed worktree, if it has one, moves to
+    ///   `to.head_oid` (best effort; see `crate::editor`).
     /// - Ticket 16 (re-anchoring) re-anchors the PR's drafts onto `to` here.
     fn pinned_revision_moved(
         &self,
-        _repository_id: RepositoryId,
-        _number: u64,
+        repository_id: RepositoryId,
+        number: u64,
         _from: &RevisionInfo,
-        _to: &RevisionInfo,
+        to: &RevisionInfo,
     ) -> Result<()> {
+        self.managed_worktree_follows(repository_id, number, &to.head_oid);
         Ok(())
     }
 }

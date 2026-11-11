@@ -3,6 +3,7 @@
 //!
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
+use reviewer_core::EditorLocation;
 use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
@@ -16,6 +17,7 @@ use reviewer_core::{PrStructure, ReadingDirection};
 use tauri::{AppHandle, Manager};
 
 use crate::editors::{self, Editors};
+use crate::shell_path;
 use crate::state::AppState;
 use crate::sync::{SyncProgress, SyncWorker};
 use crate::terminals::{self, Terminals};
@@ -577,4 +579,62 @@ pub async fn pull_request_drafts(
 #[tauri::command]
 pub async fn list_drafts(app: AppHandle) -> Result<Vec<PullRequestDrafts>, ErrorMessage> {
     with_core(app, |core| core.list_drafts()).await
+}
+
+// ─── Editor launcher (ticket 13) ────────────────────────────────────────────
+
+/// Where a file of a followed PR opens: your worktree at the pinned head, or Reviewer's managed
+/// worktree (created on demand).
+#[tauri::command]
+pub async fn editor_location(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    path: String,
+    line: Option<u32>,
+) -> Result<EditorLocation, ErrorMessage> {
+    with_core(app, move |core| {
+        core.editor_location(repository_id, number, &path, line)
+    })
+    .await
+}
+
+/// What "Open in <editor>" did: which editor, and where.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedInEditor {
+    /// The editor's name.
+    pub editor: String,
+    pub location: EditorLocation,
+}
+
+/// Opens a file of a followed PR at `line` in the editor `choice` (an id from [`list_editors`],
+/// or `None` for the automatic choice), in the folder [`editor_location`] picks.
+#[tauri::command]
+pub async fn open_in_editor(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    path: String,
+    line: Option<u32>,
+    choice: Option<String>,
+) -> Result<OpenedInEditor, ErrorMessage> {
+    let location = with_core(app, move |core| {
+        core.editor_location(repository_id, number, &path, line)
+    })
+    .await?;
+    let target = location.clone();
+    let editor = tauri::async_runtime::spawn_blocking(move || {
+        editors::open_file(
+            &target.folder,
+            &target.file,
+            target.line,
+            choice.as_deref(),
+            &shell_path::enriched_path(),
+        )
+    })
+    .await
+    .map_err(|error| ErrorMessage::new("internal", error.to_string()))?
+    .map_err(|message| ErrorMessage::new("open_failed", message))?;
+    Ok(OpenedInEditor { editor, location })
 }

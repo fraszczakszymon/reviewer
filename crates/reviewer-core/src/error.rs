@@ -106,6 +106,11 @@ pub enum CoreError {
     /// aren't in the file…), phrased for the user.
     #[error("{message}")]
     InvalidDraft { message: String },
+
+    /// A file can't be opened in an editor (a path outside the repository, a file that isn't at
+    /// the pinned head, Reviewer's worktree in an unexpected state…), phrased for the user.
+    #[error("{message}")]
+    Editor { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -146,6 +151,7 @@ impl CoreError {
             Self::Structure { .. } => "structure",
             Self::DraftNotFound { .. } => "draft_not_found",
             Self::InvalidDraft { .. } => "invalid_draft",
+            Self::Editor { .. } => "editor",
         }
     }
 

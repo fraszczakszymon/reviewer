@@ -105,6 +105,8 @@ impl Core {
         repository.folders = local::worktrees(&self.tools, &repository.common_git_dir)
             .unwrap_or_default()
             .into_iter()
+            // Reviewer's own worktrees (see `crate::editor`) aren't the user's folders.
+            .filter(|worktree| !self.is_managed_worktree(Path::new(&worktree.path)))
             .map(|worktree| RepositoryFolder {
                 path: worktree.path,
                 branch: worktree.branch,
@@ -144,10 +146,12 @@ impl Core {
     }
 
     /// Forgets a repository. Its folders, branches and worktrees are not touched; its followed
-    /// PRs are unfollowed (their refs under `refs/reviewer/` deleted, their data with the row).
+    /// PRs are unfollowed (their refs under `refs/reviewer/` deleted, their data with the row) and
+    /// Reviewer's managed worktrees of it are removed.
     pub fn remove_repository(&self, id: RepositoryId) -> Result<()> {
         if let Ok(repository) = self.repository(id) {
             self.forget_followed_pull_requests(&repository);
+            self.remove_managed_worktrees(&repository);
         }
         self.store.with(|conn| store::remove(conn, id))
     }
