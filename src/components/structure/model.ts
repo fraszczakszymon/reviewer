@@ -34,13 +34,9 @@ import type {
   StructureNode,
 } from "../../lib/core";
 import type { Row, Stop, StreamModel } from "../diff/model";
-import { blockKey } from "../diff/review";
+import { blockKey, type BlockAt } from "../diff/review";
 
-/** A change block of the view: indexes into its files, and into that file's blocks. */
-export interface BlockAt {
-  file: number;
-  block: number;
-}
+export type { BlockAt };
 
 export interface Section {
   /** Index into the view's files. */
@@ -304,10 +300,15 @@ export const OVERLAY_ROW_ESTIMATE: Record<OverlayRow["type"], number> = {
 
 export interface StructureModel {
   rows: StructureRow[];
-  /** Row index of each section's file header. */
+  /** Row index of each section's file header; a section of a collapsed layer has its layer's
+   * header row (and an empty span: its end is that row too). */
   fileRows: number[];
   /** Row index after each section's last row. */
   sectionEnds: number[];
+  /** The same as `sectionEnds`, for the stream. */
+  fileEnds: number[];
+  /** Per row of the diff model: its row here (a collapsed layer's rows: its header). */
+  fromStream: number[];
   /** Row index of each layer's header; -1 for a layer without sections. */
   layerRows: number[];
   /** Per stream node: its label row, or its section's file header when it shows no label
@@ -320,13 +321,15 @@ export interface StructureModel {
 /**
  * The stream: `model` is the diff viewer's model of the sections (one "file" per section, in
  * order), interleaved with layer and module headers, and with each node's label before its first
- * hunk.
+ * hunk. A collapsed layer (`collapsed`) is just its header: its sections, notes and stops are
+ * left out (the hook builds their sections collapsed, so they're only a header and an end cap).
  */
 export function layoutStream(
   layout: StreamLayout,
   layers: StructureLayer[],
   model: StreamModel,
   overlay: StreamOverlayRows | null = null,
+  collapsed: (layer: number) => boolean = () => false,
 ): StructureModel {
   const { sections, nodes } = layout;
   const rows: StructureRow[] = [];
@@ -334,11 +337,11 @@ export function layoutStream(
   const sectionEnds: number[] = [];
   const layerRows = layers.map(() => -1);
   const nodeRows = new Array<number>(nodes.length);
-  const moved = new Map<number, number>();
+  const fromStream = new Array<number>(model.rows.length);
   let previous: Section | null = null;
   /** A layer's transition note, after its last section (`last` indexes the sections). */
   const transitionAfter = (layer: number, last: number) => {
-    if (overlay?.transition(layer)) {
+    if (overlay?.transition(layer) && !collapsed(layer)) {
       rows.push({ type: "transition", key: `llm:t${layer}`, file: last, layer });
     }
   };
@@ -348,7 +351,7 @@ export function layoutStream(
       if (previous) transitionAfter(previous.layer, index - 1);
       layerRows[section.layer] = rows.length;
       rows.push({ type: "layer", key: `L${section.layer}`, file: index, layer: section.layer });
-      if (overlay?.layerIntro(section.layer)) {
+      if (overlay?.layerIntro(section.layer) && !collapsed(section.layer)) {
         rows.push({
           type: "layerIntro",
           key: `llm:i${section.layer}`,
@@ -356,6 +359,20 @@ export function layoutStream(
           layer: section.layer,
         });
       }
+    }
+    if (collapsed(section.layer)) {
+      // Folded into its layer's header: no rows of its own.
+      const header = layerRows[section.layer];
+      fileRows.push(header);
+      sectionEnds.push(header);
+      for (let node = section.firstNode; node < section.firstNode + section.nodes.length; node++) {
+        nodeRows[node] = header;
+      }
+      const from = model.fileRows[index];
+      const to = model.fileRows[index + 1] ?? model.rows.length;
+      for (let row = from; row < to; row++) fromStream[row] = header;
+      previous = section;
+      return;
     }
     if (!previous || previous.layer !== section.layer || previous.module !== section.module) {
       rows.push({
@@ -423,7 +440,7 @@ export function layoutStream(
         // Every node gets its label, whatever it shows.
         while (next < end) label(next++);
       }
-      moved.set(row, rows.length);
+      fromStream[row] = rows.length;
       rows.push(current);
       // Whole-file nodes have no label: their notes go under the file header, unless the file
       // is collapsed (then its header is all it shows).
@@ -437,8 +454,19 @@ export function layoutStream(
   });
   const last = sections[sections.length - 1];
   if (last) transitionAfter(last.layer, sections.length - 1);
-  const stops = model.stops.map((stop) => ({ ...stop, row: moved.get(stop.row) ?? stop.row }));
-  return { rows, fileRows, sectionEnds, layerRows, nodeRows, stops };
+  const stops = model.stops
+    .filter((stop) => !collapsed(sections[stop.file]?.layer ?? -1))
+    .map((stop) => ({ ...stop, row: fromStream[stop.row] ?? stop.row }));
+  return {
+    rows,
+    fileRows,
+    sectionEnds,
+    fileEnds: sectionEnds,
+    fromStream,
+    layerRows,
+    nodeRows,
+    stops,
+  };
 }
 
 /** A row of a file's hunks and gaps (not its header, error, notice or end cap). */

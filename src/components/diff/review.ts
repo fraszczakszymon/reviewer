@@ -36,6 +36,12 @@ export interface ReviewTarget {
 /** Per file of the view, per change block: applied or not. */
 export type AppliedFlags = boolean[][];
 
+/** A change block of the view: indexes into its files, and into that file's blocks. */
+export interface BlockAt {
+  file: number;
+  block: number;
+}
+
 export interface Progress {
   applied: number;
   total: number;
@@ -139,6 +145,8 @@ export interface Review {
   reopened: PerBlock<ReopenedBlock>;
   /** Applies (or un-applies) blocks of a file: indexes into the file's blocks. */
   setApplied: (file: number, blocks: readonly number[], applied: boolean) => void;
+  /** Applies (or un-applies) blocks of any files at once, in one call to the core (a layer). */
+  setBlocksApplied: (blocks: readonly BlockAt[], applied: boolean) => void;
   /** The last failure, until dismissed. */
   error: string | null;
   dismissError: () => void;
@@ -182,12 +190,15 @@ export function useReview(
   const latest = useRef({ files, repositoryId, number: target?.number ?? null });
   latest.current = { files, repositoryId, number: target?.number ?? null };
 
-  const setApplied = useCallback(
-    (fileIndex: number, blocks: readonly number[], value: boolean) => {
+  const setBlocksApplied = useCallback(
+    (blocks: readonly BlockAt[], value: boolean) => {
       const { files, repositoryId, number } = latest.current;
-      const file = files[fileIndex];
-      if (number === null || !file || blocks.length === 0) return;
-      const ids = blocks.map((index) => file.blocks[index].id);
+      if (number === null) return;
+      const ids = blocks.flatMap((at) => {
+        const block = files[at.file]?.blocks[at.block];
+        return block ? [block.id] : [];
+      });
+      if (ids.length === 0) return;
 
       setAppliedKeys((current) => {
         const next = new Set(current);
@@ -243,6 +254,14 @@ export function useReview(
     },
     [],
   );
+  const setApplied = useCallback(
+    (file: number, blocks: readonly number[], value: boolean) =>
+      setBlocksApplied(
+        blocks.map((block) => ({ file, block })),
+        value,
+      ),
+    [setBlocksApplied],
+  );
 
   const flags = useMemo(() => appliedFlags(files, applied), [files, applied]);
   const number = target?.number ?? null;
@@ -273,10 +292,11 @@ export function useReview(
             inherited,
             reopened: reopenedBlocks,
             setApplied,
+            setBlocksApplied,
             error,
             dismissError,
           }
         : null,
-    [enabled, flags, inherited, reopenedBlocks, setApplied, error, dismissError],
+    [enabled, flags, inherited, reopenedBlocks, setApplied, setBlocksApplied, error, dismissError],
   );
 }

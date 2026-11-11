@@ -1,14 +1,23 @@
 /**
- * The continuous, virtualized stream of every file of a diff.
+ * The continuous, virtualized stream of a diff: the one stream both Changes views use. The tree
+ * view gives it every file in path order; the top-to-bottom view gives it sections (a file within
+ * a layer) with rows of its own between them (layer and module headers, node labels, the ordering
+ * run's notes), which it draws through `renderHost`.
  *
  * Only the rows in view (plus overscan) are in the DOM. Rows have known heights except code
- * lines, which wrap and are measured; estimates are exact for unwrapped lines, so jumps stay
- * accurate on long diffs. The header of the file at the top is kept in the DOM and pinned with
- * `position: sticky`, and the next file's header pushes it out. The header of the display hunk the
- * top row belongs to is pinned right below it the same way (so its eye stays in reach through a
- * long hunk), and whatever follows the hunk pushes it out. When rows are inserted or removed
- * above the viewport (a full-file toggle, a collapsed file, context arriving, a hunk applied or
- * peeked at), the row at the top stays where it was.
+ * lines (and host rows), which wrap and are measured; estimates are exact for unwrapped lines, so
+ * jumps stay accurate on long diffs. Up to three headers stay pinned at the top with
+ * `position: sticky`, each right below the previous one:
+ *
+ * - the **band**, when the host has one: the top-to-bottom view's current layer header, pushed
+ *   out by the next one;
+ * - the header of the **file** the top row belongs to, pushed out once its file ends;
+ * - the header of the **display hunk** the top row belongs to (so its eye stays in reach through
+ *   a long hunk), pushed out by whatever follows the hunk.
+ *
+ * When rows are inserted or removed above the viewport (a full-file toggle, a collapsed file,
+ * context arriving, a hunk applied or peeked at, drafts and threads), the row at the top stays
+ * where it was.
  */
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import clsx from "clsx";
@@ -20,19 +29,59 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
 } from "react";
-import type { Row, StreamModel } from "./model";
+import type { Row } from "./model";
 import { ROW_HEIGHT, RowView, type RowContext } from "./rows";
 
+/** A row the diff rows don't know, drawn by the host (`renderHost`). */
+export interface HostRow {
+  type: string;
+  key: string;
+  /** The file (stream item) it sits before or in, for keeping the scroll position. */
+  file: number;
+}
+
+export type StreamRow = Row | HostRow;
+
+/** What the stream shows. */
+export interface StreamLayout {
+  rows: readonly StreamRow[];
+  /** Row index of each file's header. */
+  fileRows: readonly number[];
+  /** Per file: the row after its last one, when host rows come between files (otherwise the
+   * next file's header). */
+  fileEnds?: readonly number[];
+}
+
+/** Where `scrollToRow` puts a row: below every pinned header (content), below the band (a file
+ * header), or at the very top (a band row). */
+export type RowAlign = "content" | "file" | "top";
+
 export interface StreamHandle {
-  /** Scroll so a file's header is at the top. */
-  scrollToFile(fileRow: number): void;
-  /** Scroll so a row sits just below the pinned file header. */
-  scrollToRow(row: number): void;
-  /** The row just below the pinned file header. */
+  /** Scroll so a file's header is at the top (below the band). */
+  scrollToFile(file: number): void;
+  /** Scroll so a row sits just below the pinned headers (or as `align` says). */
+  scrollToRow(row: number, align?: RowAlign): void;
+  /** The row just below the pinned headers. */
   topRow(): number;
-  /** Whether any of rows `first..=last` is in view below the pinned header. */
+  /** Whether any of rows `first..=last` is in view below the pinned headers. */
   isRangeVisible(first: number, last: number): boolean;
+}
+
+/** The host's band: rows pinned above the file header, each until the next one arrives. */
+export interface StreamBand {
+  height: number;
+  /** Row index of each band row (e.g. per layer); -1 for none. */
+  rows: readonly number[];
+}
+
+const DIFF_ROW_TYPES: ReadonlySet<string> = new Set(Object.keys(ROW_HEIGHT));
+
+export function isDiffRow(row: StreamRow | undefined): row is Row {
+  return !!row && DIFF_ROW_TYPES.has(row.type);
 }
 
 interface Anchor {
@@ -43,21 +92,17 @@ interface Anchor {
 }
 
 const OVERSCAN = 12;
+/** How much of the stream's end stays in view when scrolled all the way down (with `tail`). */
+const TAIL_KEPT = 160;
 
-function estimate(row: Row | undefined): number {
-  if (!row) return ROW_HEIGHT.line;
-  if (row.type === "loading") return Math.max(ROW_HEIGHT.expander, row.lines * ROW_HEIGHT.line);
-  return ROW_HEIGHT[row.type];
-}
-
-function isRemovedLine(row: Row | undefined): boolean {
-  return row?.type === "line" && row.line.kind === "removed";
+function isRemovedLine(row: StreamRow | undefined): boolean {
+  return row?.type === "line" && (row as Row & { type: "line" }).line.kind === "removed";
 }
 
 /** Rows that come and go while reading: removed lines (applying, ⌥ peek), drafts or the
  * comment box (ticket 12) and review threads (ticket 14). The scroll anchor is never one of
  * them. */
-function isTransient(row: Row | undefined): boolean {
+function isTransient(row: StreamRow | undefined): boolean {
   return isRemovedLine(row) || row?.type === "draft" || row?.type === "thread";
 }
 
@@ -74,9 +119,13 @@ const OUTSIDE_HUNKS = new Set<Row["type"]>([
 /**
  * Per row, the index of the display hunk header it sits under (-1 outside hunks), and per hunk
  * header, the index of the first row after its hunk. Rows of other kinds inside a hunk (a reopened
- * block's rows, comments…) stay in it unless they say they belong to no hunk.
+ * block's rows, comments…) stay in it unless they say they belong to no hunk; host rows (a node
+ * label between two hunks) end it.
  */
-function hunkSpans(rows: Row[]): { headerOf: Int32Array; endOf: Map<number, number> } {
+function hunkSpans(rows: readonly StreamRow[]): {
+  headerOf: Int32Array;
+  endOf: Map<number, number>;
+} {
   const headerOf = new Int32Array(rows.length).fill(-1);
   const endOf = new Map<number, number>();
   let current = -1;
@@ -86,7 +135,9 @@ function hunkSpans(rows: Row[]): { headerOf: Int32Array; endOf: Map<number, numb
       current = index;
     } else if (
       current >= 0 &&
-      (OUTSIDE_HUNKS.has(row.type) || ("hunk" in row && row.hunk === null))
+      (!isDiffRow(row) ||
+        OUTSIDE_HUNKS.has(row.type) ||
+        ("hunk" in row && row.hunk === null))
     ) {
       endOf.set(current, index);
       current = -1;
@@ -100,14 +151,14 @@ function hunkSpans(rows: Row[]): { headerOf: Int32Array; endOf: Map<number, numb
 /** Rows looked at below the first one in view when picking the hunk header to pin. */
 const PIN_LOOKAHEAD = 6;
 
-/** The last file header at or before `index`. */
-function fileRowAt(fileRows: number[], index: number): number {
+/** The last of ascending `starts` at or before `index` (its position in `starts`), or -1. */
+function lastAtOrBefore(starts: readonly number[], index: number): number {
   let low = 0;
-  let high = fileRows.length - 1;
+  let high = starts.length - 1;
   let found = -1;
   while (low <= high) {
     const middle = (low + high) >> 1;
-    if (fileRows[middle] <= index) {
+    if (starts[middle] <= index) {
       found = middle;
       low = middle + 1;
     } else {
@@ -120,38 +171,97 @@ function fileRowAt(fileRows: number[], index: number): number {
 export const DiffStream = forwardRef<
   StreamHandle,
   {
-    model: StreamModel;
+    model: StreamLayout;
     context: RowContext;
-    onActiveFileChange: (file: number) => void;
+    /** Draws a host row; `pinned` for a band row pinned at the top. */
+    renderHost?: (row: HostRow, pinned: boolean) => ReactNode;
+    /** A host row's estimated height (it's measured once rendered). */
+    estimateHost?: (row: HostRow) => number;
+    band?: StreamBand;
+    /** Room after the last row, so the last rows can reach the top too. */
+    tail?: boolean;
+    /** What the row at the top stands for (default: its file); told on change. */
+    activeAt?: (row: number) => number;
+    onActiveChange: (active: number) => void;
   }
->(function DiffStream({ model, context, onActiveFileChange }, ref) {
-  const { rows, fileRows } = model;
+>(function DiffStream(
+  { model, context, renderHost, estimateHost, band, tail, activeAt, onActiveChange },
+  ref,
+) {
+  const { rows, fileRows, fileEnds } = model;
+  const bandHeight = band?.height ?? 0;
+  /** Below the band and the file header. */
+  const pinnedHeight = bandHeight + ROW_HEIGHT.file;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const stickyRef = useRef(-1);
   const hunks = useMemo(() => hunkSpans(rows), [rows]);
+  const bandStarts = useMemo(
+    () => (band ? band.rows.filter((row) => row >= 0).sort((a, b) => a - b) : []),
+    [band],
+  );
+  const bandSet = useMemo(() => new Set(bandStarts), [bandStarts]);
+  const fileEnd = useCallback(
+    (file: number) => fileEnds?.[file] ?? fileRows[file + 1] ?? rows.length,
+    [fileEnds, fileRows, rows.length],
+  );
+  /** The file whose rows hold `index`, or -1 (a host row between files). */
+  const fileAt = useCallback(
+    (index: number) => {
+      const file = lastAtOrBefore(fileRows, index);
+      return file >= 0 && index < fileEnd(file) ? file : -1;
+    },
+    [fileRows, fileEnd],
+  );
+
+  // Room after the last row (with `tail`), so the last rows can reach the top too.
+  const [viewportHeight, setViewportHeight] = useState(0);
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !tail) return;
+    setViewportHeight(element.clientHeight);
+    const observer = new ResizeObserver(() => setViewportHeight(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [tail]);
+  const tailRoom = tail ? Math.max(0, viewportHeight - pinnedHeight - TAIL_KEPT) : 0;
 
   const rangeExtractor = useCallback(
     (range: Range) => {
-      const file = fileRowAt(fileRows, range.startIndex);
-      const sticky = file >= 0 ? fileRows[file] : -1;
-      stickyRef.current = sticky;
       const indexes = defaultRangeExtractor(range);
-      if (sticky >= 0 && !indexes.includes(sticky)) indexes.unshift(sticky);
-      // The hunk headers that may get pinned (which one is decided once rows are measured).
+      const add = (index: number) => {
+        if (index >= 0 && !indexes.includes(index)) indexes.push(index);
+      };
+      // The rows that may get pinned (which ones is decided once rows are measured): the band
+      // row above the top, and the file and hunk headers of the first rows in view.
+      const bandAt = lastAtOrBefore(bandStarts, range.startIndex);
+      if (bandAt >= 0) add(bandStarts[bandAt]);
       const last = Math.min(range.endIndex, range.startIndex + PIN_LOOKAHEAD);
       for (let index = range.startIndex; index <= last; index++) {
-        const header = hunks.headerOf[index] ?? -1;
-        if (header >= 0 && !indexes.includes(header)) indexes.push(header);
+        const file = lastAtOrBefore(fileRows, index);
+        if (file >= 0) add(fileRows[file]);
+        add(hunks.headerOf[index] ?? -1);
       }
       return indexes.sort((a, b) => a - b);
     },
-    [fileRows, hunks],
+    [bandStarts, fileRows, hunks],
+  );
+
+  const estimateSize = useCallback(
+    (index: number) => {
+      const row = rows[index];
+      if (!row) return ROW_HEIGHT.line;
+      if (!isDiffRow(row)) return estimateHost?.(row) ?? ROW_HEIGHT.line;
+      if (row.type === "loading") {
+        return Math.max(ROW_HEIGHT.expander, row.lines * ROW_HEIGHT.line);
+      }
+      return ROW_HEIGHT[row.type];
+    },
+    [rows, estimateHost],
   );
 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: useCallback((index: number) => estimate(rows[index]), [rows]),
+    estimateSize,
     getItemKey: useCallback((index: number) => rows[index]?.key ?? index, [rows]),
     rangeExtractor,
     overscan: OVERSCAN,
@@ -159,10 +269,13 @@ export const DiffStream = forwardRef<
 
   const items = virtualizer.getVirtualItems();
   const scrollOffset = virtualizer.scrollOffset ?? 0;
-  const top = virtualizer.getVirtualItemForOffset(scrollOffset + ROW_HEIGHT.file);
-  const activeFile = top ? (rows[top.index]?.file ?? 0) : 0;
+  const startOf = (index: number | undefined) =>
+    index === undefined || index < 0 ? undefined : virtualizer.measurementsCache[index]?.start;
 
-  useEffect(() => onActiveFileChange(activeFile), [activeFile, onActiveFileChange]);
+  // What the row at the top (under the pinned headers, a pixel in) stands for.
+  const top = virtualizer.getVirtualItemForOffset(scrollOffset + pinnedHeight + 1);
+  const active = top ? (activeAt ? activeAt(top.index) : (rows[top.index]?.file ?? 0)) : 0;
+  useEffect(() => onActiveChange(active), [active, onActiveChange]);
 
   // Keep the row at the top in place when rows change elsewhere, then remember the new anchor.
   const anchorRef = useRef<Anchor | null>(null);
@@ -181,10 +294,11 @@ export const DiffStream = forwardRef<
         if (index < 0 && loading) {
           index = rows.findIndex((row) => row.key === `${loading[1]}c${loading[2]}`);
         }
-        // The row is gone (its file was collapsed): show that file from its header.
+        // The row is gone (its file was collapsed): show that file from its header, or from its
+        // band row when the band folded it away (a collapsed layer).
         if (index < 0) {
           index = fileRows[anchor.file] ?? -1;
-          offset = 0;
+          offset = bandSet.has(index) ? 0 : bandHeight;
         }
         const start = index >= 0 ? virtualizer.measurementsCache[index]?.start : undefined;
         if (start !== undefined && Math.abs(element.scrollTop - (start - offset)) >= 1) {
@@ -193,7 +307,7 @@ export const DiffStream = forwardRef<
       }
     }
     const offsetNow = element.scrollTop;
-    let item = virtualizer.getVirtualItemForOffset(offsetNow + ROW_HEIGHT.file);
+    let item = virtualizer.getVirtualItemForOffset(offsetNow + pinnedHeight);
     // Removed lines come and go as hunks are applied or peeked at (⌥): anchor on the next row
     // that stays.
     if (item) {
@@ -215,7 +329,8 @@ export const DiffStream = forwardRef<
   useImperativeHandle(ref, () => {
     // Positions further away are estimates until those rows render, so settle once more after
     // the first jump has rendered (and measured) the rows around the target.
-    const scrollToOffsetOf = (row: number, below: number) => {
+    const scrollToOffsetOf = (row: number | undefined, below: number) => {
+      if (row === undefined || row < 0) return;
       const go = () => {
         const start = virtualizer.measurementsCache[row]?.start;
         if (start !== undefined) virtualizer.scrollToOffset(Math.max(0, start - below));
@@ -224,13 +339,17 @@ export const DiffStream = forwardRef<
       requestAnimationFrame(go);
     };
     return {
-      scrollToFile: (fileRow) => scrollToOffsetOf(fileRow, 0),
-      scrollToRow: (row) => scrollToOffsetOf(row, ROW_HEIGHT.file),
+      scrollToFile: (file) => scrollToOffsetOf(fileRows[file], bandHeight),
+      scrollToRow: (row, align = "content") =>
+        scrollToOffsetOf(
+          row,
+          align === "top" ? 0 : align === "file" ? bandHeight : pinnedHeight,
+        ),
       // Read the element's offset, not the virtualizer's: it already reflects a jump made by
       // the previous key press, before the scroll event arrives.
       topRow: () => {
         const offset = scrollRef.current?.scrollTop ?? 0;
-        return virtualizer.getVirtualItemForOffset(offset + ROW_HEIGHT.file)?.index ?? 0;
+        return virtualizer.getVirtualItemForOffset(offset + pinnedHeight)?.index ?? 0;
       },
       isRangeVisible: (first, last) => {
         const start = virtualizer.measurementsCache[first]?.start;
@@ -238,75 +357,101 @@ export const DiffStream = forwardRef<
         const element = scrollRef.current;
         if (start === undefined || end === undefined || !element) return false;
         const offset = element.scrollTop;
-        return end > offset + ROW_HEIGHT.file && start < offset + element.clientHeight;
+        return end > offset + pinnedHeight && start < offset + element.clientHeight;
       },
     };
-  }, [virtualizer]);
+  }, [virtualizer, fileRows, bandHeight, pinnedHeight]);
 
-  // The next file's header pushes the pinned one up as it arrives.
-  const sticky = stickyRef.current;
-  const stickyFile = sticky >= 0 ? rows[sticky]?.file : undefined;
-  const nextHeader = stickyFile !== undefined ? fileRows[stickyFile + 1] : undefined;
-  const nextStart =
-    nextHeader !== undefined ? virtualizer.measurementsCache[nextHeader]?.start : undefined;
+  // The band: the band row at or above the top, pushed up by the next one as it arrives.
+  const atTop = virtualizer.getVirtualItemForOffset(scrollOffset);
+  const bandAt = atTop ? lastAtOrBefore(bandStarts, atTop.index) : -1;
+  const pinnedBand = bandAt >= 0 ? bandStarts[bandAt] : -1;
+  const nextBandStart = startOf(bandStarts[bandAt + 1]);
+  const bandPush =
+    pinnedBand >= 0 && nextBandStart !== undefined
+      ? Math.min(0, nextBandStart - (scrollOffset + bandHeight))
+      : 0;
+
+  // The file: the one holding the row just below the band, once its header went under the band;
+  // its end pushes it up.
+  const underBand = virtualizer.getVirtualItemForOffset(scrollOffset + bandHeight);
+  const pinnedFile = underBand ? fileAt(underBand.index) : -1;
+  const pinnedFileStart = startOf(fileRows[pinnedFile]);
+  const sticky =
+    pinnedFile >= 0 &&
+    pinnedFileStart !== undefined &&
+    pinnedFileStart <= scrollOffset + bandHeight
+      ? fileRows[pinnedFile]
+      : -1;
+  const endStart = sticky >= 0 ? startOf(fileEnd(pinnedFile)) : undefined;
   const push =
-    nextStart !== undefined ? Math.min(0, nextStart - (scrollOffset + ROW_HEIGHT.file)) : 0;
+    sticky >= 0
+      ? Math.min(0, (endStart ?? virtualizer.getTotalSize()) - (scrollOffset + pinnedHeight))
+      : 0;
 
   // The hunk the top row belongs to keeps its header pinned below the file header once that
   // header scrolled under it; whatever follows the hunk pushes it up.
-  const pinLine = scrollOffset + ROW_HEIGHT.file;
-  const topHeader = top && stickyFile !== undefined ? (hunks.headerOf[top.index] ?? -1) : -1;
-  const topHeaderStart =
-    topHeader >= 0 ? virtualizer.measurementsCache[topHeader]?.start : undefined;
+  const pinLine = scrollOffset + pinnedHeight;
+  const topHeader = top && sticky >= 0 ? (hunks.headerOf[top.index] ?? -1) : -1;
+  const topHeaderStart = startOf(topHeader);
   const stickyHunk =
-    topHeaderStart !== undefined && topHeaderStart < pinLine && rows[topHeader]?.file === stickyFile
+    topHeaderStart !== undefined &&
+    topHeaderStart < pinLine &&
+    rows[topHeader]?.file === pinnedFile
       ? topHeader
       : -1;
   const hunkEnd = stickyHunk >= 0 ? hunks.endOf.get(stickyHunk) : undefined;
-  const hunkEndStart =
-    hunkEnd !== undefined ? virtualizer.measurementsCache[hunkEnd]?.start : undefined;
+  const hunkEndStart = startOf(hunkEnd);
   const hunkPush =
     hunkEndStart !== undefined ? Math.min(0, hunkEndStart - (pinLine + ROW_HEIGHT.hunk)) : 0;
   // Pinned rows come first, in order: each sits in the flow right below the previous one.
-  const ordered = [...items].sort(
-    (a, b) =>
-      Number(b.index === sticky) - Number(a.index === sticky) ||
-      Number(b.index === stickyHunk) - Number(a.index === stickyHunk) ||
-      a.index - b.index,
-  );
+  const rank = (index: number) =>
+    index === pinnedBand ? 3 : index === sticky ? 2 : index === stickyHunk ? 1 : 0;
+  const ordered = [...items].sort((a, b) => rank(b.index) - rank(a.index) || a.index - b.index);
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto overflow-x-hidden" data-diff-stream>
-      <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+      <div className="relative w-full" style={{ height: virtualizer.getTotalSize() + tailRoom }}>
         {ordered.map((item) => {
           const row = rows[item.index];
           if (!row) return null;
+          const isBand = item.index === pinnedBand;
           const pinned = item.index === sticky && row.type === "file";
           const pinnedHunk = item.index === stickyHunk && row.type === "hunk";
+          const style: CSSProperties = isBand
+            ? { position: "sticky", top: bandPush, zIndex: 4 }
+            : pinned
+              ? { position: "sticky", top: bandHeight + push, zIndex: 3 }
+              : pinnedHunk
+                ? {
+                    position: "sticky",
+                    top: pinnedHeight + Math.min(push, hunkPush),
+                    zIndex: 2,
+                    boxShadow: "0 2px 3px rgb(0 0 0 / 0.05)",
+                  }
+                : {
+                    position: "absolute",
+                    transform: `translateY(${item.start}px)`,
+                    zIndex: row.type === "file" || bandSet.has(item.index) ? 2 : undefined,
+                  };
           return (
             <div
               key={item.key}
               data-index={item.index}
+              data-key={row.key}
               ref={virtualizer.measureElement}
               className={clsx("left-0 top-0 w-full", pinnedHunk && "bg-window")}
-              style={
-                pinned
-                  ? { position: "sticky", top: push, zIndex: 3 }
-                  : pinnedHunk
-                    ? {
-                        position: "sticky",
-                        top: ROW_HEIGHT.file + Math.min(push, hunkPush),
-                        zIndex: 2,
-                        boxShadow: "0 2px 3px rgb(0 0 0 / 0.05)",
-                      }
-                    : {
-                        position: "absolute",
-                        transform: `translateY(${item.start}px)`,
-                        zIndex: row.type === "file" ? 2 : undefined,
-                      }
-              }
+              style={style}
             >
-              <RowView row={row} context={context} pinned={pinned && item.start < scrollOffset} />
+              {isDiffRow(row) ? (
+                <RowView
+                  row={row}
+                  context={context}
+                  pinned={pinned && item.start < scrollOffset + bandHeight}
+                />
+              ) : (
+                renderHost?.(row, isBand && item.start < scrollOffset)
+              )}
             </div>
           );
         })}

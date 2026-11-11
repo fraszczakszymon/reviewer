@@ -355,22 +355,25 @@ const APPLY_LABEL: Record<AppliedState, (scope: string) => string> = {
   applied: (scope) => `Un-apply ${scope}`,
 };
 
-/** The eye: open while a hunk or file shows as a diff, crossed once applied. */
-function ApplyToggle({
+/** The eye: open while a hunk, file or layer shows as a diff, crossed once applied. */
+export function ApplyToggle({
   state,
   scope,
   onToggle,
+  title,
 }: {
   state: AppliedState;
-  scope: "hunk" | "file";
+  scope: "hunk" | "file" | "layer";
   onToggle: () => void;
+  /** Overrides the tooltip (the label stays the accessible name). */
+  title?: string;
 }) {
   const label = APPLY_LABEL[state](scope);
   return (
     <button
       type="button"
       aria-label={label}
-      title={scope === "hunk" && state !== "applied" ? `${label} (v)` : label}
+      title={title ?? (scope === "hunk" && state !== "applied" ? `${label} (v)` : label)}
       aria-pressed={state === "applied" ? true : state === "partiallyApplied" ? "mixed" : false}
       className={clsx(
         "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded transition-colors",

@@ -6,7 +6,9 @@ import { CheckIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { memo, useEffect, useState } from "react";
 import type { AppliedState, OrderingLayer, StructureLayer } from "../../lib/core";
+import { ChevronIcon } from "../diff/icons";
 import type { Progress } from "../diff/review";
+import { ApplyToggle } from "../diff/rows";
 import { LookClosely } from "../ordering/notes";
 import { focusRing } from "../ui";
 import { layerTitle } from "./DepthRail";
@@ -23,6 +25,10 @@ export interface Crumb {
  * "Layer 2/4 · application", its files and hunks applied. Pinned while its files scroll by, it
  * reads as the breadcrumb of the node in view: `Layer 2/4 · application · payroll › compute`.
  *
+ * Like a file header, it leads with a chevron that collapses the layer to just this bar (a fully
+ * applied layer starts collapsed) and ends with an eye that applies or un-applies every change in
+ * it at once.
+ *
  * In LLM order (tickets 26–28) the layer is one the ordering run formed: a ✦ button opens its
  * narrative and transition note under the bar, so they stay at hand while the layer scrolls by.
  */
@@ -35,6 +41,10 @@ export function LayerHeader({
   crumb,
   notes,
   ask,
+  collapsed,
+  onToggleCollapsed,
+  applied,
+  onToggleApplied,
 }: {
   layer: StructureLayer | undefined;
   total: number;
@@ -42,6 +52,11 @@ export function LayerHeader({
   hunks: Progress | undefined;
   pinned: boolean;
   crumb: Crumb | null;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  /** The layer's applied state; null when the diff isn't a review. */
+  applied: AppliedState | null;
+  onToggleApplied: () => void;
   /** The ordering layer it shows, in LLM order. */
   notes?: OrderingLayer | null;
   /** Ask about the layer (LLM order); `disabled` says why it can't be used now. */
@@ -70,6 +85,22 @@ export function LayerHeader({
         )}
         title={layerTitle(layer)}
       >
+        <button
+          type="button"
+          aria-label={collapsed ? "Expand layer" : "Collapse layer"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand layer" : "Collapse layer"}
+          className={clsx(
+            "-ml-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-fg/10",
+            focusRing,
+          )}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleCollapsed();
+          }}
+        >
+          <ChevronIcon className={clsx("transition-transform", !collapsed && "rotate-90")} />
+        </button>
         <nav
           aria-label={pinned ? "You are here" : undefined}
           className="flex min-w-0 flex-1 items-center gap-2"
@@ -134,6 +165,22 @@ export function LayerHeader({
               <span aria-hidden="true">✦</span>
               Ask
             </button>
+          )}
+          {applied && (
+            <span className="-mr-2">
+              <ApplyToggle
+                state={applied}
+                scope="layer"
+                onToggle={onToggleApplied}
+                title={`${
+                  applied === "applied"
+                    ? "Un-apply every change in this layer"
+                    : applied === "partiallyApplied"
+                      ? "Apply the rest of this layer's changes"
+                      : "Apply every change in this layer"
+                } (${files} ${files === 1 ? "file" : "files"})`}
+              />
+            </span>
           )}
         </span>
       </div>

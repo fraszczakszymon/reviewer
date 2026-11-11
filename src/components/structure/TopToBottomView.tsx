@@ -5,14 +5,18 @@
  * sticky layer headers and a breadcrumb of the node in view. Built offline by the core's
  * structure engine; no LLM.
  *
- * It reuses the diff viewer's pieces: its rows (file headers, hunk headers with the eye, lines,
- * applied rendering), its stream model, its applied-state hook and ⌥ peek, so applying here is
- * the same state as in the tree view (both write block identities to the core). Each file shows
- * only the display hunks holding the blocks of its nodes in that layer, grouped under node labels
- * (see `model.ts`).
+ * It is the tree view's viewer with another order: the same stream (`DiffStream`), rows and
+ * review hook (`../diff/ReviewStream.tsx`), so everything the tree view does works here too
+ * (applying, peeking, reopened blocks, threads, drafts and the comment box, open in editor, the
+ * sticky hunk header, lines left). Its items are **sections**: each file shows only the display
+ * hunks holding the blocks of its nodes in that layer, grouped under node labels (see
+ * `model.ts`); layer and module headers and node labels are rows of its own between them.
+ *
+ * Layers collapse like files: a chevron on the header, and a fully applied layer starts (and ends
+ * up) collapsed. The eye on a layer header applies or un-applies every change in it at once.
  *
  * Keyboard, in reading order: `j`/`k` hunks, `n`/`p` nodes, `v` applies the current hunk and moves
- * to the next unapplied one, `⌥` (held) peeks.
+ * to the next unapplied one, `⌥` (held) peeks, `c` comments, `o` opens in the editor.
  *
  * The depth rail (`DepthRail.tsx`) takes the file tree's place on the left.
  *
@@ -25,11 +29,9 @@
  * headers, the summary) opens a question box whose answers stay where they were asked. An
  * ordering made for another revision shows with a stale banner and Regenerate.
  */
-import clsx from "clsx";
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,7 +43,6 @@ import {
   type AppliedState,
   type DiffCommits,
   type DiffFile,
-  type DiffLine,
   type DiffView,
   type FollowUp,
   type FollowUpTarget,
@@ -52,6 +53,27 @@ import {
   type RepositoryId,
   type ReviewState,
 } from "../../lib/core";
+import { useNoiseVersion } from "../../lib/noiseVersion";
+import { useAppliedCollapse } from "../diff/appliedCollapse";
+import "../diff/diff.css";
+import { DiffStream, type HostRow } from "../diff/DiffStream";
+import type { FileState, Row, StreamModel } from "../diff/model";
+import { usePreference } from "../diff/preferences";
+import {
+  HIDE_WHITESPACE,
+  KeyHints,
+  ViewerToolbar,
+  isEditable,
+  useReviewStream,
+  type StreamItems,
+} from "../diff/ReviewStream";
+import {
+  useReview,
+  type BlockAt,
+  type Progress,
+  type ReviewProgressSummary,
+} from "../diff/review";
+import type { DraftsSource } from "../drafts/useComments";
 import { CostBadge } from "../llm/CostBadge";
 import { arrangeByOrdering, orderingShape } from "../ordering/arrange";
 import { revisionLabel } from "../ordering/format";
@@ -74,33 +96,8 @@ import {
   type OrderingOverlay,
 } from "../ordering/StreamNotes";
 import { useOffline } from "../publish/online";
-import { useNoiseVersion } from "../../lib/noiseVersion";
-import { HIDE_WHITESPACE, ReviewMeter, isEditable, usePeek } from "../diff/DiffViewer";
-import { useAppliedCollapse } from "../diff/appliedCollapse";
-import "../diff/diff.css";
-import { Highlighter, languageOf } from "../diff/highlight";
-import { TreeIcon } from "../diff/icons";
-import {
-  EXPAND_STEP,
-  buildModel,
-  isFullFile,
-  revealed,
-  shownFile,
-  type FileState,
-  type Stop,
-} from "../diff/model";
-import { FULL_FILES_BY_DEFAULT, usePreference } from "../diff/preferences";
-import {
-  fileProgress,
-  reviewProgress,
-  stateOf,
-  useReview,
-  type AppliedFlags,
-  type Progress,
-  type ReviewProgressSummary,
-} from "../diff/review";
-import { Counts, type ExpandDirection, type RowContext, type RowReview } from "../diff/rows";
-import { Button, IconButton, Kbd } from "../ui";
+import type { ThreadsSource } from "../threads/useThreads";
+import { Button } from "../ui";
 import { DepthRail, type RailNote } from "./DepthRail";
 import {
   LayerHeader,
@@ -110,11 +107,20 @@ import {
   type NodeLlm,
   type NodeLlmAction,
 } from "./headers";
-import { buildStream, layoutStream, type OverlayRow, type StreamOverlayRows } from "./model";
+import {
+  LAYER_ROW_HEIGHT,
+  MODULE_ROW_HEIGHT,
+  NODE_ROW_HEIGHT,
+  OVERLAY_ROW_ESTIMATE,
+  buildStream,
+  layoutStream,
+  nodeAt,
+  type StreamOverlayRows,
+  type StructureRow,
+} from "./model";
 import { cycleMates, nodeName, wrongDirectionLayers } from "./nodes";
 import { useOrderingMode, useReadingDirection, type OrderingMode } from "./preferences";
 import { Segmented } from "./Segmented";
-import { StructureStream, type StructureStreamHandle } from "./StructureStream";
 
 const ORDERING_MODES = [
   {
@@ -154,15 +160,21 @@ function sameRevision(a: DiffCommits, b: DiffCommits): boolean {
 export function TopToBottomView({
   pr,
   active,
-  toggle,
+  toolbarExtras,
   onViewChange,
+  drafts,
+  threads,
 }: {
   pr: FollowedPr;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
-  /** The Tree / Top to bottom toggle, for the toolbar. */
-  toggle: ReactNode;
+  /** The host's toolbar controls (the view toggle, Show drafts), on the left. */
+  toolbarExtras?: ReactNode;
   onViewChange?: (view: DiffView | null) => void;
+  /** The review's drafts: commenting, and drafts shown inline. */
+  drafts?: DraftsSource;
+  /** The PR's review threads, placed on the revision shown. */
+  threads?: ThreadsSource;
 }) {
   const { repositoryId, number } = pr;
   const pinned = pr.pinnedRevision;
@@ -173,7 +185,7 @@ export function TopToBottomView({
   } satisfies DiffCommits);
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [hideWhitespace, setHideWhitespace] = usePreference(HIDE_WHITESPACE, false);
+  const [hideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const [direction, setDirection] = useReadingDirection();
   // The depth rail replaces the file tree, so one toggle shows either.
   const [sidebarOpen, setSidebarOpen] = usePreference("viewer.fileTreeOpen", true);
@@ -370,9 +382,22 @@ export function TopToBottomView({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="no-scrollbar flex h-9 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
-        {view && progress && <ReviewMeter progress={progress} />}
-        {toggle}
+      <ViewerToolbar
+        view={view}
+        progress={progress}
+        sidebar={{
+          open: sidebarOpen,
+          label: sidebarOpen ? "Hide depth rail" : "Show depth rail",
+          onToggle: () => setSidebarOpen(!sidebarOpen),
+        }}
+        end={
+          <>
+            {ordering && <CostBadge data={callBadgeData(ordering.run)} />}
+            <GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />
+          </>
+        }
+      >
+        {toolbarExtras}
         {ordering && (
           <Segmented
             label="Order"
@@ -389,41 +414,7 @@ export function TopToBottomView({
             onChange={setDirection}
           />
         )}
-        <div className="ml-auto flex shrink-0 items-center gap-3">
-          {ordering && <CostBadge data={callBadgeData(ordering.run)} />}
-          <GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />
-          {view && (
-            <>
-              <span className="text-xs text-muted">
-                {view.files.length} {view.files.length === 1 ? "file" : "files"}
-              </span>
-              <Counts additions={view.additions} deletions={view.deletions} />
-            </>
-          )}
-          <label
-            className="flex items-center gap-1.5 text-xs text-muted"
-            title={
-              "Like GitHub's ?w=1: changes that only touch whitespace are hidden, in every PR.\n" +
-              "Applying a hunk still applies its whole change block."
-            }
-          >
-            <input
-              type="checkbox"
-              className="accent-[rgb(var(--accent))]"
-              checked={hideWhitespace}
-              onChange={(event) => setHideWhitespace(event.target.checked)}
-            />
-            Hide whitespace
-          </label>
-          <IconButton
-            label={sidebarOpen ? "Hide depth rail" : "Show depth rail"}
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className={clsx(sidebarOpen && "text-fg")}
-          >
-            <TreeIcon />
-          </IconButton>
-        </div>
-      </div>
+      </ViewerToolbar>
       {generate.popover}
       {runState.running && (
         <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-accent/[0.06] px-4 py-1.5 text-sm text-muted">
@@ -491,6 +482,8 @@ export function TopToBottomView({
           sidebarOpen={sidebarOpen}
           onProgress={setProgress}
           overlay={overlay}
+          drafts={drafts}
+          threads={threads}
         />
       )}
     </div>
@@ -505,13 +498,6 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
-/** `flags` with `blocks` of one file applied, to look ahead before the state updates. */
-function withApplied(flags: AppliedFlags, file: number, blocks: readonly number[]): AppliedFlags {
-  const next = [...flags];
-  next[file] = [...flags[file]];
-  for (const block of blocks) next[file][block] = true;
-  return next;
-}
 
 function addProgress(into: Progress, more: Progress) {
   into.applied += more.applied;
@@ -528,6 +514,8 @@ function LoadedStructure({
   sidebarOpen,
   onProgress,
   overlay,
+  drafts,
+  threads,
 }: {
   repositoryId: RepositoryId;
   number: number;
@@ -539,6 +527,8 @@ function LoadedStructure({
   onProgress: (progress: ReviewProgressSummary | null) => void;
   /** The ordering run's notes and questions; null without an ordering. */
   overlay: OrderingOverlay | null;
+  drafts?: DraftsSource;
+  threads?: ThreadsSource;
 }) {
   const layers = built.structure.layers;
   const layout = useMemo(() => buildStream(view, built), [view, built]);
@@ -592,393 +582,123 @@ function LoadedStructure({
     },
     [nodes],
   );
-  const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
-  /** Per section. */
-  const [states, setStates] = useState<Record<number, FileState>>({});
-  /** The node at the top of the stream (the rail's "you are here"). */
-  const [activeNode, setActiveNode] = useState(0);
-  /** `file` is a section index. */
-  const [focus, setFocus] = useState<{ file: number; hunk: number | null } | null>(null);
-  /** The node `n`/`p` or the rail went to last; its label is highlighted. */
-  const [focusNode, setFocusNode] = useState<number | null>(null);
-  const [scrollTarget, setScrollTarget] = useState<{ file: number; hunk: number | null } | null>(
-    null,
-  );
-  /** A node to scroll to once its (just expanded) section shows its rows. */
-  const [nodeTarget, setNodeTarget] = useState<number | null>(null);
-  const streamRef = useRef<StructureStreamHandle>(null);
-  const highlighter = useMemo(() => new Highlighter(), []);
 
-  // Applied state is per file of the view (shared with the tree view through the core); each
-  // section reads its file's flags.
+  // Applied state is per file of the view, shared with the tree view through the core.
   const target = useMemo(() => ({ number }), [number]);
   const review = useReview(repositoryId, target, view.files, initialReview, view.commits.head);
-  const peek = usePeek(active && review !== null);
   const flags = review?.flags ?? null;
-  const anyApplied = useMemo(() => !!flags?.some((file) => file.some(Boolean)), [flags]);
-  const sectionFlags = useMemo(
-    () => (flags ? sections.map((section) => flags[section.file]) : null),
-    [flags, sections],
-  );
 
-  const latest = useRef({ view, sections, states, fullByDefault, review });
-  latest.current = { view, sections, states, fullByDefault, review };
-  const inFlight = useRef(new Set<number>());
-
-  const update = useCallback(
-    (section: number, change: (state: FileState) => FileState) =>
-      setStates((current) => ({ ...current, [section]: change(current[section] ?? {}) })),
-    [],
-  );
-
-  // Fully applied sections collapse to their header, as in the tree view (`appliedCollapse.ts`).
-  // A section of a file split across layers collapses once *its* hunks are applied, so the
-  // collapse looks at just the blocks the section shows (single-item files: all of them).
-  const collapseFlags = useMemo(
-    () =>
-      sectionFlags
-        ? sections.map((section, index) => {
-            const file = sectionFlags[index] ?? [];
-            const blocks = new Set(section.shown.hunks.flatMap((hunk) => hunk.blocks));
-            return blocks.size === 0 ? file : [...blocks].sort((a, b) => a - b).map((b) => !!file[b]);
-          })
-        : null,
-    [sectionFlags, sections],
-  );
-  const collapse = useAppliedCollapse(collapseFlags, states, update);
-  const shownStates = collapse.states;
-
-  const files = useMemo(
-    () => sections.map((section, index) => shownFile(section.shown, shownStates[index])),
-    [sections, shownStates],
-  );
-  const model = useMemo(() => {
-    const stream = buildModel(
-      sections.map((section) => section.shown),
-      shownStates,
-      fullByDefault,
-      sectionFlags ? { flags: sectionFlags, peek: peek && anyApplied } : null,
-    );
-    return layoutStream(layout, layers, stream, overlayRows);
-  }, [
-    layout,
-    sections,
-    layers,
-    shownStates,
-    fullByDefault,
-    sectionFlags,
-    peek,
-    anyApplied,
-    overlayRows,
-  ]);
-  const languages = useMemo(() => sections.map((section) => languageOf(section.path)), [sections]);
-  const fullFile = useMemo(
-    () => files.map((file, index) => isFullFile(file, shownStates[index], fullByDefault)),
-    [files, shownStates, fullByDefault],
-  );
-
-
-  /** Run one read for a section, flagging it busy and recording a failure on it. */
-  const read = useCallback(
-    async <T,>(
-      section: number,
-      run: () => Promise<T>,
-      apply: (state: FileState, value: T) => FileState,
-    ) => {
-      if (inFlight.current.has(section)) return;
-      inFlight.current.add(section);
-      update(section, (state) => ({ ...state, busy: true, error: undefined }));
-      try {
-        const value = await run();
-        update(section, (state) => ({ ...apply(state, value), busy: false }));
-      } catch (error) {
-        update(section, (state) => ({ ...state, busy: false, error: errorMessage(error) }));
-      } finally {
-        inFlight.current.delete(section);
-      }
-    },
-    [update],
-  );
-
-  const withLines = (state: FileState, lines: DiffLine[]): Map<number, DiffLine> => {
-    const context = new Map(state.context);
-    for (const line of lines) if (line.newLine !== null) context.set(line.newLine, line);
-    return context;
-  };
-
-  // Context and full files: only complete sections list gaps (see `model.ts`).
-  const onNeedFullFile = useCallback(
-    (index: number) => {
-      const { view, sections, states } = latest.current;
-      const state = states[index];
-      const file = shownFile(sections[index].shown, state);
-      if (state?.fullLoaded || state?.error || !file.newPath || file.gaps.length === 0) return;
-      const request = { commit: view.commits.head, path: file.newPath, gaps: file.gaps };
-      void read(
-        index,
-        () => core.diffFullFile(repositoryId, request),
-        (state, gaps) => ({ ...state, context: withLines(state, gaps.flat()), fullLoaded: true }),
-      );
-    },
-    [read, repositoryId],
-  );
-
-  const onExpand = useCallback(
-    (index: number, gapIndex: number, direction: ExpandDirection) => {
-      const { view, sections, states } = latest.current;
-      const state = states[index];
-      const file = shownFile(sections[index].shown, state);
-      const gap = file.gaps[gapIndex];
-      if (!gap || !file.newPath) return;
-      const { top, bottom } = revealed(state, gapIndex, gap.lines);
-      const hidden = gap.lines - top - bottom;
-      const count = direction === "all" ? hidden : Math.min(EXPAND_STEP, hidden);
-      if (count <= 0) return;
-      // "Down" grows the top of the gap (below the previous hunk), "up" its bottom.
-      const start =
-        direction === "up" ? gap.newStart + gap.lines - bottom - count : gap.newStart + top;
-      const reveal = (current: FileState): FileState => {
-        const now = revealed(current, gapIndex, gap.lines);
-        const next =
-          direction === "up"
-            ? { top: now.top, bottom: now.bottom + count }
-            : { top: now.top + count, bottom: now.bottom };
-        return { ...current, reveal: { ...current.reveal, [gapIndex]: next } };
-      };
-      let missing = false;
-      for (let n = start; n < start + count; n++) if (!state?.context?.has(n)) missing = true;
-      if (!missing) {
-        update(index, reveal);
-        return;
-      }
-      const request = {
-        commit: view.commits.head,
-        path: file.newPath,
-        oldStart: gap.oldStart + (start - gap.newStart),
-        newStart: start,
-        count,
-      };
-      void read(
-        index,
-        () => core.diffContext(repositoryId, request),
-        (state, lines) => reveal({ ...state, context: withLines(state, lines) }),
-      );
-    },
-    [read, update, repositoryId],
-  );
-
-  const onShowNoise = useCallback(
-    (index: number, show: boolean) => {
-      const { view, sections, states } = latest.current;
-      if (!show || states[index]?.loaded) {
-        update(index, (state) => ({ ...state, showNoise: show }));
-        return;
-      }
-      const path = view.files[sections[index].file].path;
-      void read(
-        index,
-        () => core.diffFile(repositoryId, view.commits, path, view.options),
-        (state, loaded: DiffFile) => ({ ...state, loaded, showNoise: true }),
-      );
-    },
-    [read, update, repositoryId],
-  );
-
-  // Expanding a collapsed section (fully applied, or collapsed by hand) lands on its header.
-  const shownStatesRef = useRef(shownStates);
-  shownStatesRef.current = shownStates;
-  const { toggleCollapsed } = collapse;
-  const onToggleCollapsed = useCallback(
-    (index: number) => {
-      if (shownStatesRef.current[index]?.collapsed) setScrollTarget({ file: index, hunk: null });
-      toggleCollapsed(index);
-    },
-    [toggleCollapsed],
-  );
-
-  const onToggleFullFile = useCallback(
-    (index: number) => {
-      const { sections, fullByDefault } = latest.current;
-      update(index, (state) => ({
-        ...state,
-        fullFile: !isFullFile(shownFile(sections[index].shown, state), state, fullByDefault),
-        error: undefined,
-      }));
-    },
-    [update],
-  );
-
-  /** Focus a hunk (or a file shown as one item); its node becomes the one `n`/`p` move on from. */
-  const focusStop = useCallback((file: number, hunk: number | null) => {
-    setFocus({ file, hunk });
-    const owner = hunk === null ? -1 : (latest.current.sections[file]?.hunkOwner[hunk] ?? -1);
-    setFocusNode(owner >= 0 ? owner : null);
-  }, []);
-
-  /** The blocks of a display hunk of a section, or (with `hunk` null) all of the section's. */
-  const blocksOf = useCallback((index: number, hunk: number | null): readonly number[] => {
-    const { sections, states } = latest.current;
-    const section = sections[index];
-    if (hunk === null) return section.blocks;
-    return shownFile(section.shown, states[index]).hunks[hunk]?.blocks ?? [];
-  }, []);
-
-  /** Clicking an eye: applies the hunk or section unless it's fully applied, then un-applies. */
-  const onToggleApplied = useCallback(
-    (index: number, hunk: number | null) => {
-      const { review, sections } = latest.current;
-      if (!review) return;
-      const file = sections[index].file;
-      const blocks = blocksOf(index, hunk);
-      review.setApplied(file, blocks, stateOf(review.flags[file], blocks) !== "applied");
-    },
-    [blocksOf],
-  );
-
-  const fileStates = useMemo(
-    () =>
-      flags ? sections.map((section) => stateOf(flags[section.file], section.blocks)) : null,
-    [flags, sections],
-  );
-  const progress = useMemo(
-    () =>
-      flags
-        ? sections.map((section) => fileProgress(section.shown, flags[section.file]))
-        : null,
-    [flags, sections],
-  );
-  const rowReview: RowReview | null = useMemo(
-    () =>
-      sectionFlags && fileStates && progress
-        ? { flags: sectionFlags, fileStates, progress, onToggle: onToggleApplied }
-        : null,
-    [sectionFlags, fileStates, progress, onToggleApplied],
-  );
-
-  // The PR's progress, for the toolbar: the same as the tree view's.
-  useLayoutEffect(() => {
-    onProgress(flags ? reviewProgress(view.files, flags) : null);
-  }, [view, flags, onProgress]);
-
-  // Per layer: hunks applied of total, and its files.
-  const layerProgress = useMemo(() => {
-    const totals = layers.map(() => ({ hunks: { applied: 0, total: 0 }, files: 0 }));
-    sections.forEach((section, index) => {
-      const entry = totals[section.layer];
-      entry.files++;
-      if (progress) addProgress(entry.hunks, progress[index]);
-    });
-    return totals;
-  }, [layers, sections, progress]);
-
-  // Per node: applied, partially or not (the rail's chips and the labels' checks). Per layer:
-  // change blocks applied of total (the rail's progress bars).
-  const nodeStates = useMemo(
-    () =>
-      flags
-        ? nodes.map((entry): AppliedState => {
-            let applied = 0;
-            for (const at of entry.blocks) if (flags[at.file]?.[at.block]) applied++;
-            if (applied === 0) return "unapplied";
-            return applied === entry.blocks.length ? "applied" : "partiallyApplied";
-          })
-        : null,
-    [flags, nodes],
-  );
+  // ── Layers: their blocks, applied state and collapsing ──────────────────────────────────────
+  /** Per layer, the change blocks its sections show (what its eye applies). */
   const layerBlocks = useMemo(() => {
-    if (!flags) return null;
-    const totals: Progress[] = layers.map(() => ({ applied: 0, total: 0 }));
-    for (const entry of nodes) {
-      const total = totals[entry.layer];
-      if (!total) continue;
-      for (const at of entry.blocks) {
-        total.total++;
-        if (flags[at.file]?.[at.block]) total.applied++;
+    const blocks = layers.map((): BlockAt[] => []);
+    const seen = layers.map(() => new Set<string>());
+    for (const section of sections) {
+      for (const block of section.blocks) {
+        const key = `${section.file}:${block}`;
+        if (seen[section.layer]?.has(key)) continue;
+        seen[section.layer]?.add(key);
+        blocks[section.layer]?.push({ file: section.file, block });
       }
     }
-    return totals;
-  }, [flags, nodes, layers]);
-
-  // What each node's label says beyond the node: worked out once per structure.
-  const nodeFacts = useMemo(
-    (): NodeFacts[] =>
-      nodes.map((entry, index) => ({
-        wrongLayers: entry.node.wrong_direction
-          ? wrongDirectionLayers(entry.node, layout, layers)
-          : [],
-        cycleNames:
-          entry.node.cycle === null
-            ? []
-            : cycleMates(index, layout).map((mate) => nodeName(nodes[mate].node)),
-        sharedWith: entry.sharedWith === null ? null : nodeName(nodes[entry.sharedWith].node),
-      })),
-    [layout, nodes, layers],
+    return blocks;
+  }, [layers, sections]);
+  /** Per layer, per block: applied (the layer collapses like a file once all are). */
+  const layerFlags = useMemo(
+    () =>
+      flags
+        ? layerBlocks.map((blocks) => blocks.map((at) => !!flags[at.file]?.[at.block]))
+        : null,
+    [flags, layerBlocks],
   );
-
-  const jumpToFile = useCallback((index: number) => {
-    setFocus({ file: index, hunk: null });
-    setFocusNode(null);
-    streamRef.current?.scrollToFile(index);
-  }, []);
-
-  const modelRef = useRef(model);
-  modelRef.current = model;
-
-  /** Focus a node and the hunk showing its first change (if the stream shows that hunk). */
-  const focusOnNode = useCallback(
-    (index: number) => {
-      const entry = nodes[index];
-      if (!entry) return;
-      setFocusNode(index);
-      const { firstHunk, section } = entry;
-      const shown = modelRef.current.stops.some(
-        (stop) => stop.file === section && stop.hunk === firstHunk,
-      );
-      setFocus({ file: section, hunk: shown ? firstHunk : null });
-    },
-    [nodes],
+  const [layerStates, setLayerStates] = useState<Record<number, FileState>>({});
+  const updateLayer = useCallback(
+    (layer: number, change: (state: FileState) => FileState) =>
+      setLayerStates((current) => ({ ...current, [layer]: change(current[layer] ?? {}) })),
+    [],
   );
-
-  /**
-   * Go to a node: scroll its label (or its file's header) to the top and focus it. With
-   * `expand`, a collapsed (fully applied) file opens first, since the reviewer asked to see that
-   * node (a chip or a link); `n`/`p` don't open files.
-   */
-  const jumpToNode = useCallback(
-    (index: number, expand: boolean) => {
-      const entry = nodes[index];
-      if (!entry) return;
-      if (expand && shownStatesRef.current[entry.section]?.collapsed) {
-        toggleCollapsed(entry.section);
-        setFocusNode(index);
-        setFocus({ file: entry.section, hunk: entry.firstHunk });
-        setNodeTarget(index);
-        return;
-      }
-      focusOnNode(index);
-      streamRef.current?.scrollToNode(index);
-    },
-    [nodes, toggleCollapsed, focusOnNode],
+  const layerCollapse = useAppliedCollapse(layerFlags, layerStates, updateLayer);
+  const collapsedLayers = layerCollapse.states;
+  const isCollapsedLayer = useCallback(
+    (layer: number) => !!collapsedLayers[layer]?.collapsed,
+    [collapsedLayers],
   );
-  const selectNode = useCallback((index: number) => jumpToNode(index, true), [jumpToNode]);
-
-  // A chip of a collapsed file opened it: scroll to the node once the stream shows its rows.
-  useEffect(() => {
-    if (nodeTarget === null) return;
-    streamRef.current?.scrollToNode(nodeTarget);
-    setNodeTarget(null);
-  }, [model, nodeTarget]);
-
-  const jumpToLayer = useCallback(
+  /** Sections hidden in a collapsed layer. */
+  const folded = useMemo(() => {
+    const out = new Set<number>();
+    sections.forEach((section, index) => isCollapsedLayer(section.layer) && out.add(index));
+    return out;
+  }, [sections, isCollapsedLayer]);
+  const collapsedRef = useRef(collapsedLayers);
+  collapsedRef.current = collapsedLayers;
+  const { toggleCollapsed: toggleLayer } = layerCollapse;
+  /** Shows a layer if it's collapsed; says whether it was. */
+  const expandLayer = useCallback(
     (layer: number) => {
-      const first = sections.findIndex((section) => section.layer === layer);
-      if (first >= 0) setFocus({ file: first, hunk: null });
-      streamRef.current?.scrollToLayer(layer);
+      if (!collapsedRef.current[layer]?.collapsed) return false;
+      toggleLayer(layer);
+      return true;
+    },
+    [toggleLayer],
+  );
+  const unfold = useCallback(
+    (section: number) => {
+      const layer = sections[section]?.layer;
+      if (layer !== undefined) expandLayer(layer);
+    },
+    [sections, expandLayer],
+  );
+  const layerStateOf = useCallback(
+    (layer: number): AppliedState | null => {
+      const flagsOf = layerFlags?.[layer];
+      if (!flagsOf || flagsOf.length === 0) return null;
+      const applied = flagsOf.filter(Boolean).length;
+      return applied === 0 ? "unapplied" : applied === flagsOf.length ? "applied" : "partiallyApplied";
+    },
+    [layerFlags],
+  );
+  const onToggleLayerApplied = useCallback(
+    (layer: number) => {
+      const state = layerStateOf(layer);
+      if (!review || state === null) return;
+      review.setBlocksApplied(layerBlocks[layer] ?? [], state !== "applied");
+    },
+    [review, layerStateOf, layerBlocks],
+  );
+
+  // ── The stream ──────────────────────────────────────────────────────────────────────────────
+  /** The node at the top of the stream (the rail's "you are here"). */
+  const [activeNode, setActiveNode] = useState(0);
+  /** The node `n`/`p` or the rail went to last; its label is highlighted. */
+  const [focusNode, setFocusNode] = useState<number | null>(null);
+  /** A node to scroll to once its (just expanded) layer or section shows its rows. */
+  const [nodeTarget, setNodeTarget] = useState<number | null>(null);
+  /** A section to scroll to once its (just expanded) layer shows it. */
+  const [sectionTarget, setSectionTarget] = useState<number | null>(null);
+
+  const items = useMemo(
+    (): StreamItems => ({
+      files: sections.map((section) => section.shown),
+      source: sections.map((section) => section.file),
+      blocks: sections.map((section) => section.blocks),
+    }),
+    [sections],
+  );
+  const arrange = useCallback(
+    (model: StreamModel) => layoutStream(layout, layers, model, overlayRows, isCollapsedLayer),
+    [layout, layers, overlayRows, isCollapsedLayer],
+  );
+  /** A focused hunk's node becomes the one `n`/`p` move on from. */
+  const onFocusStop = useCallback(
+    (section: number, hunk: number | null) => {
+      const owner = hunk === null ? -1 : (sections[section]?.hunkOwner[hunk] ?? -1);
+      setFocusNode(owner >= 0 ? owner : null);
     },
     [sections],
   );
 
   // "Also in Layer N": the same file's section in that layer.
+  const jumpToFileRef = useRef<(section: number) => void>(() => {});
   const fileActions = useCallback(
     (_file: DiffFile, index: number): ReactNode => {
       const section = sections[index];
@@ -1009,7 +729,7 @@ function LoadedStructure({
             className="h-6 rounded px-2 text-xs font-medium text-accent hover:bg-accent/10 disabled:text-subtle"
             onClick={(event) => {
               event.stopPropagation();
-              if (target >= 0) jumpToFile(target);
+              if (target >= 0) jumpToFileRef.current(target);
             }}
           >
             Also in Layer {ref.number}
@@ -1023,236 +743,293 @@ function LoadedStructure({
         </>
       );
     },
-    [sections, layers, jumpToFile, overlay],
+    [sections, layers, overlay],
   );
 
-  const context: RowContext = useMemo(
-    () => ({
-      files,
-      states: shownStates,
-      fullFile,
-      languages,
-      highlighter,
-      focus,
-      onToggleCollapsed,
-      onToggleFullFile,
-      onExpand,
-      onNeedFullFile,
-      onShowNoise,
-      onFocus: focusStop,
-      review: rowReview,
-      fileActions,
-    }),
-    [
-      files,
-      shownStates,
-      fullFile,
-      languages,
-      highlighter,
-      focus,
-      onToggleCollapsed,
-      onToggleFullFile,
-      onExpand,
-      onNeedFullFile,
-      onShowNoise,
-      focusStop,
-      rowReview,
-      fileActions,
-    ],
+  const stream = useReviewStream({
+    repositoryId,
+    view,
+    number,
+    review,
+    active,
+    items,
+    arrange,
+    fileActions,
+    drafts,
+    threads,
+    onFocusStop,
+    folded,
+    unfold,
+    onProgress,
+  });
+  const { model, streamRef, context, progress, states, setFocus, toggleCollapsed } = stream;
+
+  // Per layer: hunks applied of total, and its files.
+  const layerProgress = useMemo(() => {
+    const totals = layers.map(() => ({ hunks: { applied: 0, total: 0 }, files: 0 }));
+    sections.forEach((section, index) => {
+      const entry = totals[section.layer];
+      if (!entry) return;
+      entry.files++;
+      if (progress) addProgress(entry.hunks, progress[index]);
+    });
+    return totals;
+  }, [layers, sections, progress]);
+
+  // Per node: applied, partially or not (the rail's chips and the labels' checks). Per layer:
+  // change blocks applied of total (the rail's progress bars).
+  const nodeStates = useMemo(
+    () =>
+      flags
+        ? nodes.map((entry): AppliedState => {
+            let applied = 0;
+            for (const at of entry.blocks) if (flags[at.file]?.[at.block]) applied++;
+            if (applied === 0) return "unapplied";
+            return applied === entry.blocks.length ? "applied" : "partiallyApplied";
+          })
+        : null,
+    [flags, nodes],
+  );
+  const railProgress = useMemo(
+    () =>
+      layerFlags
+        ? layerFlags.map((blocks): Progress => ({
+            applied: blocks.filter(Boolean).length,
+            total: blocks.length,
+          }))
+        : null,
+    [layerFlags],
   );
 
-  // `v` applied a hunk and picked the next one: scroll there once the stream shows the change.
+  // What each node's label says beyond the node: worked out once per structure.
+  const nodeFacts = useMemo(
+    (): NodeFacts[] =>
+      nodes.map((entry, index) => ({
+        wrongLayers: entry.node.wrong_direction
+          ? wrongDirectionLayers(entry.node, layout, layers)
+          : [],
+        cycleNames:
+          entry.node.cycle === null
+            ? []
+            : cycleMates(index, layout).map((mate) => nodeName(nodes[mate].node)),
+        sharedWith: entry.sharedWith === null ? null : nodeName(nodes[entry.sharedWith].node),
+      })),
+    [layout, nodes, layers],
+  );
+
+  const scrollToNode = useCallback(
+    (node: number) => {
+      const row = model.nodeRows[node];
+      if (row === undefined) return;
+      const type = model.rows[row]?.type;
+      // A node shown by its file header (or folded into its layer's) goes just below the band.
+      streamRef.current?.scrollToRow(
+        row,
+        type === "file" ? "file" : type === "layer" ? "top" : "content",
+      );
+    },
+    [model, streamRef],
+  );
+
+  const jumpToFile = useCallback(
+    (section: number) => {
+      setFocus({ file: section, hunk: null });
+      setFocusNode(null);
+      const layer = sections[section]?.layer;
+      if (layer !== undefined && expandLayer(layer)) setSectionTarget(section);
+      else streamRef.current?.scrollToFile(section);
+    },
+    [sections, expandLayer, setFocus, streamRef],
+  );
+  jumpToFileRef.current = jumpToFile;
+
+  /** Focus a node and the hunk showing its first change (if the stream shows that hunk). */
+  const focusOnNode = useCallback(
+    (index: number) => {
+      const entry = nodes[index];
+      if (!entry) return;
+      setFocusNode(index);
+      const { firstHunk, section } = entry;
+      const shown = model.stops.some((stop) => stop.file === section && stop.hunk === firstHunk);
+      setFocus({ file: section, hunk: shown ? firstHunk : null });
+    },
+    [nodes, model, setFocus],
+  );
+
+  /**
+   * Go to a node: scroll its label (or its file's header) to the top and focus it. With
+   * `expand`, a collapsed layer or file opens first, since the reviewer asked to see that node
+   * (a chip or a link); `n`/`p` don't open anything.
+   */
+  const jumpToNode = useCallback(
+    (index: number, expand: boolean) => {
+      const entry = nodes[index];
+      if (!entry) return;
+      if (expand) {
+        const openedLayer = expandLayer(entry.layer);
+        const openedFile = !!states[entry.section]?.collapsed;
+        if (openedFile) toggleCollapsed(entry.section);
+        if (openedLayer || openedFile) {
+          setFocusNode(index);
+          setFocus({ file: entry.section, hunk: entry.firstHunk });
+          setNodeTarget(index);
+          return;
+        }
+      }
+      focusOnNode(index);
+      scrollToNode(index);
+    },
+    [nodes, states, expandLayer, toggleCollapsed, focusOnNode, scrollToNode, setFocus],
+  );
+  const selectNode = useCallback((index: number) => jumpToNode(index, true), [jumpToNode]);
+
+  // A chip or a link opened a layer or file: scroll once the stream shows its rows.
   useEffect(() => {
-    if (!scrollTarget) return;
-    const stream = streamRef.current;
-    const stop = model.stops.find(
-      (stop) => stop.file === scrollTarget.file && stop.hunk === scrollTarget.hunk,
-    );
-    if (stream && stop) {
-      if (stop.hunk === null) stream.scrollToFile(stop.file);
-      else stream.scrollToRow(stop.row);
-    }
-    setScrollTarget(null);
-  }, [model, scrollTarget]);
+    if (nodeTarget === null) return;
+    scrollToNode(nodeTarget);
+    setNodeTarget(null);
+  }, [model, nodeTarget, scrollToNode]);
+  useEffect(() => {
+    if (sectionTarget === null) return;
+    streamRef.current?.scrollToFile(sectionTarget);
+    setSectionTarget(null);
+  }, [model, sectionTarget, streamRef]);
 
-  // j/k: hunks (and files shown as a single item); n/p: nodes; v: apply and move on. All in
-  // reading order.
+  const jumpToLayer = useCallback(
+    (layer: number) => {
+      const first = sections.findIndex((section) => section.layer === layer);
+      if (first >= 0) setFocus({ file: first, hunk: null });
+      streamRef.current?.scrollToRow(model.layerRows[layer], "top");
+    },
+    [sections, model, setFocus, streamRef],
+  );
+
+  // n/p: nodes, in reading order (j/k and v are the shared stream's). Nodes shown by one row (a
+  // collapsed file's header, a collapsed layer's) count as one stop.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
-      const stream = streamRef.current;
-      const keys = flags ? ["j", "k", "n", "p", "v"] : ["j", "k", "n", "p"];
-      if (!stream || !keys.includes(event.key)) return;
+      const handle = streamRef.current;
+      if (!handle || (event.key !== "n" && event.key !== "p")) return;
       event.preventDefault();
-      const { stops, sectionEnds, rows } = model;
-      const index = focus
-        ? stops.findIndex((stop) => stop.file === focus.file && stop.hunk === focus.hunk)
-        : -1;
-      const current = stops[index] as Stop | undefined;
-      // Keys move on from the focus while any of it is in view, otherwise from what's in view.
-      const visible =
-        current !== undefined &&
-        stream.isRangeVisible(
-          current.row,
-          Math.min(stops[index + 1]?.row ?? rows.length, sectionEnds[current.file]) - 1,
-        );
-
-      if (event.key === "j" || event.key === "k") {
-        let target: Stop | undefined;
-        if (current && visible) {
-          target = stops[event.key === "j" ? index + 1 : index - 1];
-        } else {
-          const top = stream.topRow();
-          target =
-            event.key === "j"
-              ? stops.find((stop) => stop.row >= top)
-              : [...stops].reverse().find((stop) => stop.row < top);
-        }
-        if (!target) return;
-        focusStop(target.file, target.hunk);
-        if (target.hunk === null) stream.scrollToFile(target.file);
-        else stream.scrollToRow(target.row);
-      } else if (event.key === "v") {
-        if (!flags) return;
-        const { sections } = latest.current;
-        // The current hunk: the focus while it's in view, else the one at the top of the view
-        // (or the next one, between files).
-        let at = current && visible ? index : -1;
-        if (at < 0) {
-          const top = stream.topRow();
-          const above = stops.findLastIndex((stop) => stop.row <= top);
-          at =
-            above >= 0 && top < sectionEnds[stops[above].file]
-              ? above
-              : stops.findIndex((stop) => stop.row >= top);
-        }
-        const target = stops[at];
-        if (!target) return;
-        // A hunk without blocks of its section has nothing to apply: never stop on it.
-        const stateIn = (flags: AppliedFlags, stop: Stop): AppliedState => {
-          const blocks = blocksOf(stop.file, stop.hunk);
-          return blocks.length === 0 ? "applied" : stateOf(flags[sections[stop.file].file], blocks);
-        };
-        const blocks = blocksOf(target.file, target.hunk);
-        if (stateIn(flags, target) !== "applied") onToggleApplied(target.file, target.hunk);
-        // The next unapplied hunk after it, wrapping around; judged with the hunk applied.
-        const after = withApplied(flags, sections[target.file].file, blocks);
-        let next: Stop | undefined;
-        for (let step = 1; step < stops.length && !next; step++) {
-          const stop = stops[(at + step) % stops.length];
-          if (stateIn(after, stop) !== "applied") next = stop;
-        }
-        const goal = next ?? target;
-        focusStop(goal.file, goal.hunk);
-        if (next) setScrollTarget({ file: next.file, hunk: next.hunk });
+      const { nodeRows } = model;
+      if (nodes.length === 0) return;
+      const firstAt = (node: number) => {
+        let first = node;
+        while (first > 0 && nodeRows[first - 1] === nodeRows[node]) first--;
+        return first;
+      };
+      // Move on from the node n/p went to while its label is in view, else from the node in
+      // view.
+      const base =
+        focusNode !== null &&
+        nodeRows[focusNode] !== undefined &&
+        handle.isRangeVisible(nodeRows[focusNode], nodeRows[focusNode])
+          ? focusNode
+          : Math.max(0, activeNode);
+      let target: number;
+      if (event.key === "n") {
+        target = base + 1;
+        while (target < nodes.length && nodeRows[target] === nodeRows[base]) target++;
+        if (target >= nodes.length) return;
       } else {
-        // n/p: nodes. Nodes shown by one row (a collapsed file's) count as one stop.
-        const { nodeRows } = model;
-        if (nodes.length === 0) return;
-        const firstAt = (node: number) => {
-          let first = node;
-          while (first > 0 && nodeRows[first - 1] === nodeRows[node]) first--;
-          return first;
-        };
-        // Move on from the node n/p went to while its label is in view, else from the node in
-        // view.
-        const base =
-          focusNode !== null &&
-          nodeRows[focusNode] !== undefined &&
-          stream.isRangeVisible(nodeRows[focusNode], nodeRows[focusNode])
-            ? focusNode
-            : Math.max(0, activeNode);
-        let target: number;
-        if (event.key === "n") {
-          target = base + 1;
-          while (target < nodes.length && nodeRows[target] === nodeRows[base]) target++;
-          if (target >= nodes.length) return;
-        } else {
-          // Back to the start of the node in view when its label has scrolled past.
-          const start = firstAt(base);
-          target =
-            base !== focusNode && nodeRows[start] < stream.topRow()
-              ? start
-              : start > 0
-                ? firstAt(start - 1)
-                : -1;
-          if (target < 0) return;
-        }
-        jumpToNode(target, false);
+        // Back to the start of the node in view when its label has scrolled past.
+        const start = firstAt(base);
+        target =
+          base !== focusNode && nodeRows[start] < handle.topRow()
+            ? start
+            : start > 0
+              ? firstAt(start - 1)
+              : -1;
+        if (target < 0) return;
       }
+      jumpToNode(target, false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [
-    active,
-    model,
-    focus,
-    focusNode,
-    activeNode,
-    nodes,
-    jumpToNode,
-    focusStop,
-    flags,
-    blocksOf,
-    onToggleApplied,
-  ]);
+  }, [active, model, focusNode, activeNode, nodes, jumpToNode, streamRef]);
 
-  const renderLayer = useCallback(
-    (layer: number, pinned: boolean, node: number) => {
-      const entry = node >= 0 ? nodes[node] : undefined;
-      const crumb =
-        pinned && entry && entry.layer === layer
-          ? {
-              module: layers[layer]?.modules[entry.module]?.name ?? "",
-              node: nodeName(entry.node),
-            }
-          : null;
-      const meta = overlay?.layers?.[layer] ?? null;
-      return (
-        <LayerHeader
-          layer={layers[layer]}
-          total={layers.length}
-          files={layerProgress[layer]?.files ?? 0}
-          hunks={progress ? layerProgress[layer]?.hunks : undefined}
-          pinned={pinned}
-          crumb={crumb}
-          notes={meta}
-          ask={
-            overlay && meta?.kind === "placed"
+  // ── Rows of its own ─────────────────────────────────────────────────────────────────────────
+  const jumpFromLabel = useCallback((index: number) => jumpToNode(index, false), [jumpToNode]);
+  const renderHost = useCallback(
+    (row: HostRow, pinned: boolean): ReactNode => {
+      const own = row as Exclude<StructureRow, Row>;
+      switch (own.type) {
+        case "layer": {
+          const { layer } = own;
+          const entry = pinned && activeNode >= 0 ? nodes[activeNode] : undefined;
+          const crumb =
+            entry && entry.layer === layer && !isCollapsedLayer(layer)
               ? {
-                  disabled: overlay.askDisabled,
-                  onClick: () => {
-                    overlay.onAsk({ kind: "layer", title: meta.title });
-                    // The box opens under the layer's header.
-                    streamRef.current?.scrollToLayer(layer);
-                  },
+                  module: layers[layer]?.modules[entry.module]?.name ?? "",
+                  node: nodeName(entry.node),
                 }
-              : null
-          }
-        />
-      );
-    },
-    [nodes, layers, layerProgress, progress, overlay],
-  );
-  const renderOverlay = useCallback(
-    (row: OverlayRow): ReactNode => {
-      if (!overlay) return null;
-      switch (row.type) {
+              : null;
+          const meta = overlay?.layers?.[layer] ?? null;
+          return (
+            <LayerHeader
+              layer={layers[layer]}
+              total={layers.length}
+              files={layerProgress[layer]?.files ?? 0}
+              hunks={progress ? layerProgress[layer]?.hunks : undefined}
+              pinned={pinned}
+              crumb={crumb}
+              notes={meta}
+              collapsed={isCollapsedLayer(layer)}
+              // Folding the layer the reader is in lands on its header (the stream's anchor).
+              onToggleCollapsed={() => toggleLayer(layer)}
+              applied={layerStateOf(layer)}
+              onToggleApplied={() => onToggleLayerApplied(layer)}
+              ask={
+                overlay && meta?.kind === "placed"
+                  ? {
+                      disabled: overlay.askDisabled,
+                      onClick: () => {
+                        overlay.onAsk({ kind: "layer", title: meta.title });
+                        // The box opens under the layer's header.
+                        expandLayer(layer);
+                        streamRef.current?.scrollToRow(model.layerRows[layer], "top");
+                      },
+                    }
+                  : null
+              }
+            />
+          );
+        }
+        case "module":
+          return <ModuleHeader name={layers[own.layer]?.modules[own.module]?.name ?? ""} />;
+        case "node": {
+          const entry = nodes[own.node];
+          if (!entry) return null;
+          return (
+            <NodeLabel
+              index={own.node}
+              entry={entry}
+              state={nodeStates?.[own.node] ?? null}
+              focused={focusNode === own.node}
+              facts={nodeFacts[own.node]}
+              onFocus={focusOnNode}
+              onJump={jumpFromLabel}
+              llm={nodeLlm?.[own.node] ?? null}
+              onLlm={onNodeLlm}
+            />
+          );
+        }
         case "summary":
-          return <SummaryCard overlay={overlay} />;
+          return overlay ? <SummaryCard overlay={overlay} /> : null;
         case "layerIntro": {
-          const meta = overlay.layers?.[row.layer];
-          return meta ? <LayerIntro overlay={overlay} layer={meta} /> : null;
+          const meta = overlay?.layers?.[own.layer];
+          return overlay && meta ? <LayerIntro overlay={overlay} layer={meta} /> : null;
         }
         case "transition": {
-          const meta = overlay.layers?.[row.layer];
+          const meta = overlay?.layers?.[own.layer];
           return meta ? <TransitionNote layer={meta} /> : null;
         }
         case "nodeNotes": {
-          const entry = nodes[row.node];
-          return entry ? (
+          const entry = nodes[own.node];
+          return overlay && entry ? (
             <NodeNotes
               overlay={overlay}
               nodeId={entry.node.id}
@@ -1263,34 +1040,33 @@ function LoadedStructure({
         }
       }
     },
-    [overlay, nodes],
+    [
+      activeNode,
+      nodes,
+      layers,
+      layerProgress,
+      progress,
+      overlay,
+      isCollapsedLayer,
+      toggleLayer,
+      expandLayer,
+      layerStateOf,
+      onToggleLayerApplied,
+      model,
+      streamRef,
+      nodeStates,
+      focusNode,
+      nodeFacts,
+      focusOnNode,
+      jumpFromLabel,
+      nodeLlm,
+      onNodeLlm,
+    ],
   );
-  const renderModule = useCallback(
-    (layer: number, module: number) => (
-      <ModuleHeader name={layers[layer]?.modules[module]?.name ?? ""} />
-    ),
-    [layers],
-  );
-  const jumpFromLabel = useCallback((index: number) => jumpToNode(index, false), [jumpToNode]);
-  const renderNode = useCallback(
-    (index: number) => {
-      const entry = nodes[index];
-      if (!entry) return null;
-      return (
-        <NodeLabel
-          index={index}
-          entry={entry}
-          state={nodeStates?.[index] ?? null}
-          focused={focusNode === index}
-          facts={nodeFacts[index]}
-          onFocus={focusOnNode}
-          onJump={jumpFromLabel}
-          llm={nodeLlm?.[index] ?? null}
-          onLlm={onNodeLlm}
-        />
-      );
-    },
-    [nodes, nodeStates, focusNode, nodeFacts, focusOnNode, jumpFromLabel, nodeLlm, onNodeLlm],
+  const activeAt = useCallback((row: number) => nodeAt(model, sections, row), [model, sections]);
+  const band = useMemo(
+    () => ({ height: LAYER_ROW_HEIGHT, rows: model.layerRows }),
+    [model.layerRows],
   );
 
   return (
@@ -1302,49 +1078,48 @@ function LoadedStructure({
             layout={layout}
             layers={layers}
             nodeStates={nodeStates}
-            layerProgress={layerBlocks}
+            layerProgress={railProgress}
             activeNode={activeNode}
             onSelectNode={selectNode}
             onSelectLayer={jumpToLayer}
             notes={railNotes}
             layerNotes={overlay?.layers ?? null}
           />
-          <p className="flex flex-wrap items-center gap-1 border-t border-separator px-3 py-2 text-xs text-subtle">
-            <Kbd>j</Kbd>
-            <Kbd>k</Kbd> hunks <span className="mx-1" /> <Kbd>n</Kbd>
-            <Kbd>p</Kbd> nodes
-            {flags && (
-              <>
-                <span className="mx-1" /> <Kbd>v</Kbd> apply <span className="mx-1" />
-                <Kbd>⌥</Kbd> peek
-              </>
-            )}
-          </p>
+          <KeyHints second="nodes" stream={stream} />
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {review?.error && (
-          <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-danger/10 px-4 py-1.5 text-sm text-danger">
-            <span className="selectable min-w-0 flex-1">
-              Couldn't update the applied state, so it was reloaded: {review.error}
-            </span>
-            <Button onClick={review.dismissError}>Dismiss</Button>
-          </div>
-        )}
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {stream.banners}
         <div className="min-h-0 flex-1">
-          <StructureStream
+          <DiffStream
             ref={streamRef}
             model={model}
-            sections={sections}
             context={context}
-            renderLayer={renderLayer}
-            renderModule={renderModule}
-            renderNode={renderNode}
-            renderOverlay={renderOverlay}
-            onActiveNodeChange={setActiveNode}
+            renderHost={renderHost}
+            estimateHost={estimateHost}
+            band={band}
+            tail
+            activeAt={activeAt}
+            onActiveChange={setActiveNode}
           />
         </div>
+        {stream.overlay}
       </div>
     </div>
   );
+}
+
+/** Estimated heights of the rows the view adds (measured once rendered). */
+function estimateHost(row: HostRow): number {
+  const own = row as Exclude<StructureRow, Row>;
+  switch (own.type) {
+    case "layer":
+      return LAYER_ROW_HEIGHT;
+    case "module":
+      return MODULE_ROW_HEIGHT;
+    case "node":
+      return NODE_ROW_HEIGHT;
+    default:
+      return OVERLAY_ROW_ESTIMATE[own.type];
+  }
 }

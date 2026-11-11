@@ -88,7 +88,7 @@ export function useOpenInEditor({
   number: number | null;
   /** Files as shown. */
   files: DiffFile[];
-  /** The stream's rows (with drafts), as `data-index` numbers them. */
+  /** The stream model's rows (with drafts); hovered rows are found by key. */
   rows: readonly Row[];
   focus: { file: number; hunk: number | null } | null;
   /** The lines chosen for a comment, if any. */
@@ -170,9 +170,8 @@ export function useOpenInEditor({
     if (!active || !enabled) return;
     const onOver = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      const item = target?.closest("[data-diff-stream] [data-index]");
-      const row = item ? latest.current.rows[Number(item.getAttribute("data-index"))] : undefined;
-      hovered.current = row?.type === "line" ? row.key : null;
+      const item = target?.closest("[data-diff-stream] [data-key]");
+      hovered.current = item?.getAttribute("data-key") ?? null;
     };
     window.addEventListener("mouseover", onOver);
     return () => {

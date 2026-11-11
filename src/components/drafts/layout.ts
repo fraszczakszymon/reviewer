@@ -25,10 +25,11 @@
  */
 import type { DiffFile, Draft, DraftTarget } from "../../lib/core";
 import type { Row, StreamModel } from "../diff/model";
+import { LinePlacer, type Side } from "../diff/placement";
 
 /** The comment box being written: where it goes and what it knows about its target. */
 export interface ComposerState {
-  /** File index in the view. */
+  /** The item of the stream it was opened on (a file, or a section of one). */
   file: number;
   path: string;
   target: DraftTarget;
@@ -49,7 +50,6 @@ export type CommentItem =
   | { kind: "hidden"; hunk: number; drafts: Draft[] };
 
 export type DraftRow = Extract<Row, { type: "draft" }>;
-type LineRow = Extract<Row, { type: "line" }>;
 
 export interface DraftLayout {
   /** The drafts to show inline (none when "Show drafts" is off). */
@@ -61,41 +61,14 @@ export interface DraftLayout {
   collapsed: (file: number) => boolean;
 }
 
-/** Inserts comment rows into `model` (see the module docs). Returns `model` itself when there is
- * nothing to insert. */
+/** Inserts comment rows into `model` (see the module docs). The model's files are the stream's
+ * items: a file split across sections takes each draft in the section showing its line (see
+ * `../diff/placement.ts`); the box goes in the item it was opened on. Returns `model` itself when
+ * there is nothing to insert. */
 export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftLayout): StreamModel {
   const { rows, fileRows, stops } = model;
   if (layout.drafts.length === 0 && !layout.composer) return model;
-
-  const fileByPath = new Map(files.map((file, index) => [file.path, index]));
-  /** Per file: what goes below the header, and lines-anchored items. */
-  const perFile = new Map<number, { top: CommentItem[]; lines: Placed[] }>();
-  const slot = (file: number) => {
-    let entry = perFile.get(file);
-    if (!entry) perFile.set(file, (entry = { top: [], lines: [] }));
-    return entry;
-  };
-
-  for (const draft of layout.drafts) {
-    const file = fileByPath.get(draft.path);
-    if (file === undefined) continue;
-    const stale = draft.headOid !== layout.head;
-    const item: CommentItem = { kind: "draft", draft, stale };
-    if (stale || draft.side === null || draft.endLine === null) slot(file).top.push(item);
-    else slot(file).lines.push({ side: draft.side, line: draft.endLine, item });
-  }
-  const { composer } = layout;
-  if (composer) {
-    const item: CommentItem = { kind: "composer", composer };
-    if (composer.target.kind === "file") slot(composer.file).top.push(item);
-    else
-      slot(composer.file).lines.push({
-        side: composer.target.side,
-        line: composer.target.end,
-        item,
-      });
-  }
-  if (perFile.size === 0) return model;
+  const placer = new LinePlacer(model, files, layout.collapsed);
 
   /** Items to insert after an (original) row index. Existing review threads (ticket 14) stay
    * right below the row they belong to: drafts and the box go after them. */
@@ -107,57 +80,49 @@ export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftL
     if (list) list.push(item);
     else after.set(row, [item]);
   };
+  /** Per hunk header row: the drafts its applied blocks hide. */
+  const hidden = new Map<number, { hunk: number; drafts: Draft[] }>();
 
-  for (const [fileIndex, { top, lines }] of perFile) {
-    const header = fileRows[fileIndex];
-    if (header === undefined) continue;
-    if (layout.collapsed(fileIndex)) continue;
-    const end = (fileRows[fileIndex + 1] ?? rows.length) - 1;
-    for (const item of top) insertAfter(header, item);
-    if (lines.length === 0) continue;
-
-    const at = new Map<string, number>();
-    const lineRows: number[] = [];
-    const hunkRows = new Map<number, number>();
-    for (let index = header + 1; index <= end; index++) {
-      const row = rows[index];
-      if (row.type === "line") {
-        lineRows.push(index);
-        if (row.line.kind !== "added" && row.line.oldLine !== null) {
-          at.set(`L${row.line.oldLine}`, index);
-        }
-        if (row.line.kind !== "removed" && row.line.newLine !== null) {
-          at.set(`R${row.line.newLine}`, index);
-        }
-      } else if (row.type === "hunk") {
-        hunkRows.set(row.hunk, index);
-      }
-    }
-
-    // Lines in order, so items on the same row keep the core's order (drafts, then the box).
-    const hidden = new Map<number, Draft[]>();
-    for (const placed of lines) {
-      const exact = at.get(`${placed.side === "LEFT" ? "L" : "R"}${placed.line}`);
-      if (exact !== undefined) {
-        insertAfter(exact, placed.item);
-        continue;
-      }
-      const hunk =
-        placed.side === "LEFT" && placed.item.kind === "draft"
-          ? removedLineHunk(files[fileIndex], placed.line)
-          : null;
-      if (hunk !== null && hunkRows.has(hunk)) {
-        const list = hidden.get(hunk);
-        if (list) list.push((placed.item as { draft: Draft }).draft);
-        else hidden.set(hunk, [(placed.item as { draft: Draft }).draft]);
-        continue;
-      }
-      insertAfter(closestAbove(rows, lineRows, placed) ?? header, placed.item);
-    }
-    for (const [hunk, drafts] of hidden) {
-      insertAfter(hunkRows.get(hunk)!, { kind: "hidden", hunk, drafts });
+  // What goes below a header first (file-level drafts, drafts from another revision, a box on
+  // the file), then what goes on lines, in the core's order: drafts, then the box.
+  const lines: { path: string; side: Side; line: number; item: CommentItem; only?: number }[] = [];
+  for (const draft of layout.drafts) {
+    const stale = draft.headOid !== layout.head;
+    const item: CommentItem = { kind: "draft", draft, stale };
+    if (stale || draft.side === null || draft.endLine === null) {
+      const top = placer.top(draft.path);
+      if (top) insertAfter(top.row, item);
+    } else {
+      lines.push({ path: draft.path, side: draft.side, line: draft.endLine, item });
     }
   }
+  const { composer } = layout;
+  if (composer && placer.shows(composer.file)) {
+    const item: CommentItem = { kind: "composer", composer };
+    if (composer.target.kind === "file") {
+      insertAfter(fileRows[composer.file], item);
+    } else {
+      lines.push({
+        path: composer.path,
+        side: composer.target.side,
+        line: composer.target.end,
+        item,
+        only: composer.file,
+      });
+    }
+  }
+  for (const { path, side, line, item, only } of lines) {
+    const placed = placer.line(path, side, line, item.kind === "draft", only);
+    if (!placed) continue;
+    if (placed.kind === "row") {
+      insertAfter(placed.row, item);
+    } else if (item.kind === "draft") {
+      const entry = hidden.get(placed.row);
+      if (entry) entry.drafts.push(item.draft);
+      else hidden.set(placed.row, { hunk: placed.hunk, drafts: [item.draft] });
+    }
+  }
+  for (const [row, { hunk, drafts }] of hidden) insertAfter(row, { kind: "hidden", hunk, drafts });
   if (after.size === 0) return model;
 
   const out: Row[] = [];
@@ -176,12 +141,6 @@ export function withDrafts(model: StreamModel, files: DiffFile[], layout: DraftL
   };
 }
 
-interface Placed {
-  side: "LEFT" | "RIGHT";
-  line: number;
-  item: CommentItem;
-}
-
 function keyOf(file: number, item: CommentItem): string {
   switch (item.kind) {
     case "draft":
@@ -191,33 +150,6 @@ function keyOf(file: number, item: CommentItem): string {
     case "hidden":
       return `${file}dh${item.hunk}`;
   }
-}
-
-/** The display hunk showing old line `line` as a removed line, if any. */
-function removedLineHunk(file: DiffFile | undefined, line: number): number | null {
-  if (!file) return null;
-  const index = file.hunks.findIndex((hunk) =>
-    hunk.lines.some((l) => l.kind === "removed" && l.oldLine === line),
-  );
-  return index < 0 ? null : index;
-}
-
-/** The last shown line row at or above the target line on its side. */
-function closestAbove(rows: Row[], lineRows: number[], placed: Placed): number | null {
-  let found: number | null = null;
-  for (const index of lineRows) {
-    const { line } = rows[index] as LineRow;
-    const number =
-      placed.side === "LEFT"
-        ? line.kind === "added"
-          ? null
-          : line.oldLine
-        : line.kind === "removed"
-          ? null
-          : line.newLine;
-    if (number !== null && number <= placed.line) found = index;
-  }
-  return found;
 }
 
 /** Whether every line of `start..=end` on `side` is inside one display hunk of `file`: the

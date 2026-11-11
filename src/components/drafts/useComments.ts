@@ -29,6 +29,7 @@ import {
 import type { DiffFile, DiffLineKind, DiffView, Draft, RepositoryId } from "../../lib/core";
 import type { StreamHandle } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
+import { itemsByPath } from "../diff/placement";
 import { usePreference } from "../diff/preferences";
 import { inOneHunk, newLines, withDrafts, type ComposerState } from "./layout";
 import { useMovePick } from "../triage/store";
@@ -64,7 +65,7 @@ export interface RowComments {
   editing: number | null;
   /** A draft briefly highlighted after jumping to it. */
   flash: number | null;
-  /** Per file of the view: its drafts (for the header's count). */
+  /** Per item of the stream: its file's drafts (for the header's count). */
   fileDrafts: number[];
   /** Unsaved text per box, outside the (virtualized) rows. */
   texts: Map<string, string>;
@@ -345,9 +346,10 @@ export function useComments({
     if (!active || !enabled) return;
     const onOver = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      const item = target?.closest("[data-diff-stream] [data-index]");
-      const row = item ? latest.current.model.rows[Number(item.getAttribute("data-index"))] : null;
-      hovered.current = row?.type === "line" ? row.key : null;
+      // Rows carry their key: the stream may lay out more rows than this model (the
+      // top-to-bottom view's layer headers and labels), so DOM indexes don't match it.
+      const item = target?.closest("[data-diff-stream] [data-key]");
+      hovered.current = item?.getAttribute("data-key") ?? null;
     };
     window.addEventListener("mouseover", onOver);
     return () => {
@@ -504,7 +506,7 @@ export function useComments({
     if (!reveal || !loaded || !onRevealed) return;
     const stream = streamRef.current;
     if (!stream) return;
-    const { rows, fileRows } = model;
+    const { rows } = model;
     const index = rows.findIndex(
       (row) =>
         row.type === "draft" &&
@@ -524,7 +526,7 @@ export function useComments({
         onExpandFile(file);
         return;
       }
-      if (file >= 0) stream.scrollToFile(fileRows[file]);
+      if (file >= 0) stream.scrollToFile(file);
     }
     setFlash(reveal.draftId);
     onRevealed();
@@ -538,11 +540,8 @@ export function useComments({
 
   const fileDrafts = useMemo(() => {
     const counts = files.map(() => 0);
-    const index = new Map(files.map((file, i) => [file.path, i]));
-    for (const draft of drafts) {
-      const file = index.get(draft.path);
-      if (file !== undefined) counts[file]++;
-    }
+    const byPath = itemsByPath(files);
+    for (const draft of drafts) for (const file of byPath.get(draft.path) ?? []) counts[file]++;
     return counts;
   }, [files, drafts]);
 

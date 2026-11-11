@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DiffView, FollowedPr, Repository } from "../../lib/core";
 import { conversationCount, useConversation } from "../conversation/ConversationPanel";
-import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
-import { DraftsHeaderButton, ShowDraftsToggle } from "../drafts/DraftsButtons";
+import { DraftsHeaderButton } from "../drafts/DraftsButtons";
 import { PrLlmCost } from "../ordering/PrLlmCost";
 import { useDraftReveal, usePrDrafts } from "../drafts/store";
 import type { DraftsSource } from "../drafts/useComments";
@@ -158,12 +157,6 @@ export function FollowedPrView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active, tab, selectTab]);
 
-  const pinned = pr.pinnedRevision;
-  const source: DiffSource = {
-    kind: "revision",
-    commits: { head: pinned.headOid, base: pinned.baseOid, mergeBase: pinned.mergeBaseOid },
-  };
-
   const panel = (id: PrTab): ReactNode => {
     switch (id) {
       case "overview":
@@ -188,23 +181,8 @@ export function FollowedPrView({
             pr={pr}
             active={active && tab === "changes"}
             onViewChange={setDiff}
-            tree={(viewToggle) => (
-              <DiffViewer
-                repositoryId={pr.repositoryId}
-                source={source}
-                active={active && tab === "changes"}
-                review={{ number: pr.number }}
-                onViewChange={setDiff}
-                drafts={draftsSource}
-                threads={threadsSource}
-                toolbarExtras={
-                  <>
-                    {viewToggle}
-                    <ShowDraftsToggle />
-                  </>
-                }
-              />
-            )}
+            drafts={draftsSource}
+            threads={threadsSource}
           />
         );
     }

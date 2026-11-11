@@ -1,10 +1,14 @@
 /**
- * A followed PR's Changes tab: the tree view (the diff viewer, files in path order) or the
- * top-to-bottom view (by layers), switched in the toolbar. The choice is a global preference
- * remembered on this Mac; both views read and change the same applied state in the core.
+ * A followed PR's Changes tab: the tree view (files in path order) or the top-to-bottom view
+ * (by layers), switched in the toolbar. The choice is a global preference remembered on this
+ * Mac. Both are the same viewer (`../diff/ReviewStream.tsx`) with the same drafts, threads and
+ * toolbar controls, so they read and change the same review state.
  */
-import type { ReactNode } from "react";
 import type { DiffView, FollowedPr } from "../../lib/core";
+import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
+import { ShowDraftsToggle } from "../drafts/DraftsButtons";
+import type { DraftsSource } from "../drafts/useComments";
+import type { ThreadsSource } from "../threads/useThreads";
 import { useChangesMode, type ChangesMode } from "./preferences";
 import { Segmented } from "./Segmented";
 import { TopToBottomView } from "./TopToBottomView";
@@ -22,23 +26,51 @@ export function ChangesView({
   pr,
   active,
   onViewChange,
-  tree,
+  drafts,
+  threads,
 }: {
   pr: FollowedPr;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
   /** Told about each loaded diff (the tab's file count), and null while loading. */
   onViewChange: (view: DiffView | null) => void;
-  /** The tree view, given the view toggle to show in its toolbar. */
-  tree: (toggle: ReactNode) => ReactNode;
+  drafts: DraftsSource;
+  threads: ThreadsSource;
 }) {
   const [mode, setMode] = useChangesMode();
-  const toggle = (
-    <Segmented label="Changes view" value={mode} options={MODES} onChange={setMode} />
+  const extras = (
+    <>
+      <Segmented label="Changes view" value={mode} options={MODES} onChange={setMode} />
+      <ShowDraftsToggle />
+    </>
   );
-  return mode === "tree" ? (
-    <>{tree(toggle)}</>
-  ) : (
-    <TopToBottomView pr={pr} active={active} toggle={toggle} onViewChange={onViewChange} />
+  if (mode !== "tree") {
+    return (
+      <TopToBottomView
+        pr={pr}
+        active={active}
+        toolbarExtras={extras}
+        onViewChange={onViewChange}
+        drafts={drafts}
+        threads={threads}
+      />
+    );
+  }
+  const pinned = pr.pinnedRevision;
+  const source: DiffSource = {
+    kind: "revision",
+    commits: { head: pinned.headOid, base: pinned.baseOid, mergeBase: pinned.mergeBaseOid },
+  };
+  return (
+    <DiffViewer
+      repositoryId={pr.repositoryId}
+      source={source}
+      active={active}
+      review={{ number: pr.number }}
+      onViewChange={onViewChange}
+      drafts={drafts}
+      threads={threads}
+      toolbarExtras={extras}
+    />
   );
 }
