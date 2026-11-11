@@ -24,7 +24,8 @@ X-Ratelimit-Used: 60
             "state": "OPEN",
             "author": {
               "__typename": "Bot",
-              "login": "review-bot"
+              "login": "review-bot",
+              "avatarUrl": "https://avatars.githubusercontent.com/in/91028?s=64&v=4"
             },
             "baseRefName": "main",
             "baseRefOid": "c0ffee0200000000000000000000000000000002",
@@ -48,6 +49,18 @@ X-Ratelimit-Used: 60
                   }
                 }
               ]
+            },
+            "assignees": {
+              "nodes": [
+                {
+                  "login": "dev-1",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/9000413?s=64&v=4"
+                },
+                {
+                  "login": "dev-2",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/9000414?s=64&v=4"
+                }
+              ]
             }
           },
           {
@@ -59,7 +72,8 @@ X-Ratelimit-Used: 60
             "state": "OPEN",
             "author": {
               "__typename": "User",
-              "login": "dev-3"
+              "login": "dev-3",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/9000415?s=64&v=4"
             },
             "baseRefName": "feature/topic-1",
             "baseRefOid": "c0ffee0200000000000000000000000000000002",
@@ -83,6 +97,9 @@ X-Ratelimit-Used: 60
                   }
                 }
               ]
+            },
+            "assignees": {
+              "nodes": []
             }
           },
           {
@@ -94,7 +111,8 @@ X-Ratelimit-Used: 60
             "state": "OPEN",
             "author": {
               "__typename": "Bot",
-              "login": "review-bot"
+              "login": "review-bot",
+              "avatarUrl": "https://avatars.githubusercontent.com/in/91028?s=64&v=4"
             },
             "baseRefName": "main",
             "baseRefOid": "c0ffee0200000000000000000000000000000002",
@@ -116,6 +134,14 @@ X-Ratelimit-Used: 60
                     "__typename": "User",
                     "login": "dev-5"
                   }
+                }
+              ]
+            },
+            "assignees": {
+              "nodes": [
+                {
+                  "login": "dev-5",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/9000417?s=64&v=4"
                 }
               ]
             }

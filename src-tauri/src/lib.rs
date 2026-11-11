@@ -48,6 +48,8 @@ pub fn run() {
             commands::list_editors,
             commands::pull_request_list,
             commands::refresh_pull_request_list,
+            commands::cached_avatars,
+            commands::download_avatars,
             commands::follow_pull_request,
             commands::unfollow_pull_request,
             commands::list_followed_pull_requests,

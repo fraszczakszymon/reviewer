@@ -42,6 +42,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 7,
         sql: include_str!("migrations/0007_applied_blocks.sql"),
     },
+    Migration {
+        version: 8,
+        sql: include_str!("migrations/0008_viewer_and_avatars.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {

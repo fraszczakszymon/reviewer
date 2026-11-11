@@ -129,12 +129,20 @@ export interface CiSummary {
   neutral: number;
 }
 
+/** Someone assigned to a PR. */
+export interface PrAssignee {
+  login: string;
+  /** Their avatar on GitHub; see `core.downloadAvatars`. */
+  avatarUrl: string | null;
+}
+
 export interface PullRequestRow {
   number: number;
   title: string;
   url: string;
   /** Null for a deleted account. */
   author: PrAuthor | null;
+  authorAvatarUrl: string | null;
   isDraft: boolean;
   baseRefName: string;
   headRefName: string;
@@ -146,11 +154,17 @@ export interface PullRequestRow {
   updatedAt: string;
   /** Logins, and `org/team` for teams. */
   requestedReviewers: string[];
+  /** Up to 10, in GitHub's order. */
+  assignees: PrAssignee[];
   /** Null when the head commit has no checks, or CI couldn't be loaded. */
   ci: CiSummary | null;
   /** False for a PR listed only because a matching PR is stacked on it. */
   matchesFilter: boolean;
   followed: boolean;
+  /** You opened it (its author is `PullRequestList.viewerLogin`). */
+  byViewer: boolean;
+  /** Your review is requested by name (requests to your teams aren't known). */
+  reviewRequested: boolean;
 }
 
 export interface PrStackNode {
@@ -173,8 +187,26 @@ export interface PullRequestList {
   pullRequests: PullRequestRow[];
   /** The same PRs as stack trees, in display order. */
   stacks: PrStack[];
+  /** Your GitHub login as last seen; null until GitHub was reached once. */
+  viewerLogin: string | null;
+  /** Your PRs (`byViewer`) as stack trees, with the PRs they're stacked on. */
+  mine: PrStack[];
   /** Set by a refresh when part of the list (CI) couldn't be loaded. */
   warning: string | null;
+}
+
+// Avatars (cached on this machine, served as data URLs).
+
+/** Where a login's avatar can be downloaded from. */
+export interface AvatarSource {
+  login: string;
+  url: string | null;
+}
+
+export interface Avatar {
+  login: string;
+  /** `data:image/png;base64,…`. */
+  dataUrl: string;
 }
 
 // Conversation (the panel over a followed PR).
@@ -572,6 +604,10 @@ export const core = {
   /** Loads the list from GitHub; rejects with code `offline` when GitHub can't be reached. */
   refreshPullRequestList: (repositoryId: RepositoryId, filter: PrFilter) =>
     call<PullRequestList>("refresh_pull_request_list", { repositoryId, filter }),
+  /** Cached avatars of these logins, however old (works offline); logins without one are left out. */
+  cachedAvatars: (logins: string[]) => call<Avatar[]>("cached_avatars", { logins }),
+  /** Downloads missing or day-old avatars, then returns every cached one of them. */
+  downloadAvatars: (sources: AvatarSource[]) => call<Avatar[]>("download_avatars", { sources }),
   followPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<FollowedPr>("follow_pull_request", { repositoryId, number }),
   unfollowPullRequest: (repositoryId: RepositoryId, number: number) =>

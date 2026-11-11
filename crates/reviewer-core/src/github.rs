@@ -29,12 +29,17 @@ pub enum GitHubStatus {
 }
 
 impl Core {
-    /// Asks GitHub who the `gh` login is (catalog operation R1).
+    /// Asks GitHub who the `gh` login is (catalog operation R1), and remembers it for the PR
+    /// list's "Mine".
     pub fn github_status(&self) -> GitHubStatus {
         match self.github.viewer() {
-            Ok(viewer) => GitHubStatus::SignedIn {
-                login: viewer.login,
-            },
+            Ok(viewer) => {
+                // Only the "Mine" split depends on it; a storage hiccup isn't worth failing for.
+                let _ = self.remember_viewer_login(&viewer.login);
+                GitHubStatus::SignedIn {
+                    login: viewer.login,
+                }
+            }
             Err(error) => status_from_error(&error),
         }
     }

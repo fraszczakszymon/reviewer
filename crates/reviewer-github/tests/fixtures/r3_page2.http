@@ -24,7 +24,8 @@ X-Ratelimit-Used: 61
             "state": "OPEN",
             "author": {
               "__typename": "User",
-              "login": "dev-35"
+              "login": "dev-35",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/9000468?s=64&v=4"
             },
             "baseRefName": "main",
             "baseRefOid": "c0ffee5700000000000000000000000000000007",
@@ -38,6 +39,9 @@ X-Ratelimit-Used: 61
             "updatedAt": "2030-01-01T07:07:00Z",
             "reviewRequests": {
               "nodes": []
+            },
+            "assignees": {
+              "nodes": []
             }
           },
           {
@@ -49,7 +53,8 @@ X-Ratelimit-Used: 61
             "state": "OPEN",
             "author": {
               "__typename": "User",
-              "login": "dev-5"
+              "login": "dev-5",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/9000417?s=64&v=4"
             },
             "baseRefName": "main",
             "baseRefOid": "c0ffee5900000000000000000000000000000009",
@@ -63,6 +68,14 @@ X-Ratelimit-Used: 61
             "updatedAt": "2030-01-01T01:31:00Z",
             "reviewRequests": {
               "nodes": []
+            },
+            "assignees": {
+              "nodes": [
+                {
+                  "login": "dev-1",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/9000413?s=64&v=4"
+                }
+              ]
             }
           }
         ]

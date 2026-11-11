@@ -1,18 +1,8 @@
 import clsx from "clsx";
 import { useEffect, useState } from "react";
-import {
-  core,
-  type FollowedPr,
-  type PrFilter,
-  type PrStackNode,
-} from "../../lib/core";
-import { Button, focusRing } from "../ui";
-import {
-  followTooltip,
-  stackNumbers,
-  useCommandHeld,
-  type FollowMany,
-} from "./followStack";
+import { core, type FollowedPr, type PrStackNode } from "../../lib/core";
+import { focusRing } from "../ui";
+import { FollowEye, batchProgress, stackNumbers, type FollowMany } from "./followStack";
 
 /** Wiring for the breadcrumb's followed / unfollowed PRs. */
 export interface StackLinks {
@@ -30,57 +20,28 @@ interface Stack {
   root: PrStackNode;
 }
 
-const FILTERS: PrFilter[] = [
-  "reviewRequested",
-  "mine",
-  "involvesMe",
-  "allOpen",
-];
-
 /**
- * Finds the stack containing the PR in the *cached* PR lists (no network: `pullRequestList` reads
- * the last loaded list). The list filters differ in what they include, so the first filter whose
- * list has the PR in a stack wins; the repository view's stored filter is tried first.
+ * Finds the stack containing the PR in the *cached* list of every open PR (no network:
+ * `pullRequestList` reads the last loaded list, the one the repository's PR tab shows).
  */
 function useCachedStack(pr: FollowedPr): Stack | null {
   const [stack, setStack] = useState<Stack | null>(null);
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const stored = readStoredFilter();
-      const order = stored
-        ? [stored, ...FILTERS.filter((f) => f !== stored)]
-        : FILTERS;
-      for (const filter of order) {
-        try {
-          const list = await core.pullRequestList(pr.repositoryId, filter);
-          const found = list.stacks.find((s) => contains(s.root, pr.number));
-          if (found) {
-            if (!cancelled) setStack(found);
-            return;
-          }
-        } catch {
-          // No cached list for this filter; try the next.
-        }
-      }
-      if (!cancelled) setStack(null);
-    })();
+    core.pullRequestList(pr.repositoryId, "allOpen").then(
+      (list) => {
+        if (!cancelled) setStack(list.stacks.find((s) => contains(s.root, pr.number)) ?? null);
+      },
+      () => {
+        if (!cancelled) setStack(null);
+      },
+    );
     return () => {
       cancelled = true;
     };
-    // The PR's base can change on a sync, which may also have refreshed the cached lists.
+    // The PR's base can change on a sync, which may also have refreshed the cached list.
   }, [pr.repositoryId, pr.number, pr.baseRefName, pr.lastSyncedAt]);
   return stack;
-}
-
-// Same key as the PR list's filter picker.
-function readStoredFilter(): PrFilter | null {
-  try {
-    const stored = localStorage.getItem("reviewer.prList.filter");
-    return FILTERS.find((f) => f === stored) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 function contains(node: PrStackNode, number: number): boolean {
@@ -242,7 +203,6 @@ function Entry({
   bare?: boolean;
 }) {
   const [following, setFollowing] = useState<string | null>(null);
-  const commandHeld = useCommandHeld();
   const isCurrent = number === current;
   const isFollowed = links?.followedNumbers.has(number) ?? false;
 
@@ -258,9 +218,9 @@ function Entry({
     if (!links || following) return;
     try {
       if (wholeStack && stackSize > 1 && links.onFollowMany) {
-        setFollowing(`Following 1/${stackSize}…`);
+        setFollowing(batchProgress(0, stackSize));
         await links.onFollowMany(pending, (done, total) =>
-          setFollowing(`Following ${Math.min(done + 1, total)}/${total}…`),
+          setFollowing(batchProgress(done, total)),
         );
       } else {
         setFollowing("Following…");
@@ -287,27 +247,26 @@ function Entry({
           onClick={() => links.onOpen(number)}
           title={`Open #${number}`}
           className={clsx(
-            "rounded px-1 text-fg underline-offset-2 hover:underline",
+            "group inline-flex items-center gap-1 rounded px-1 text-fg underline-offset-2",
             focusRing,
           )}
         >
-          #{number}
+          <span className="group-hover:underline">#{number}</span>
+          <FollowEye number={number} followed size={12} />
         </button>
       ) : (
         <span className="inline-flex items-center gap-1 text-muted">
           #{number}
           {links && (
-            <Button
-              className="h-5 px-1.5 text-2xs"
-              onClick={(event) => void follow(event.metaKey)}
+            <FollowEye
+              number={number}
+              followed={false}
+              size={12}
+              stackSize={links.onFollowMany ? stackSize : 1}
+              progress={following}
               disabled={following !== null}
-              title={followTooltip(number, links.onFollowMany ? stackSize : 1)}
-            >
-              {following ??
-                (commandHeld && stackSize > 1 && links.onFollowMany
-                  ? `Follow stack (${stackSize})`
-                  : "Follow")}
-            </Button>
+              onFollow={(wholeStack) => void follow(wholeStack)}
+            />
           )}
         </span>
       )}
