@@ -1,7 +1,13 @@
 import clsx from "clsx";
 import { useRef } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { showRepositoryMenu, type Repository, type RepositoryId } from "../lib/core";
+import {
+  showRepositoryMenu,
+  type FollowedPr,
+  type Repository,
+  type RepositoryId,
+} from "../lib/core";
+import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { GearIcon, PlusIcon, RepoIcon } from "./icons";
 import { IconButton, Kbd, focusRing } from "./ui";
 
@@ -15,6 +21,9 @@ export function Sidebar({
   onRemove,
   onOpenSettings,
   onError,
+  followed,
+  selectedPr,
+  onSelectPr,
 }: {
   repositories: Repository[] | null;
   selectedId: RepositoryId | null;
@@ -25,6 +34,9 @@ export function Sidebar({
   onRemove: (repository: Repository) => void;
   onOpenSettings: () => void;
   onError: (error: unknown) => void;
+  followed: FollowedPr[] | null;
+  selectedPr: PrKey | null;
+  onSelectPr: (pr: PrKey) => void;
 }) {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-separator bg-sidebar">
@@ -56,7 +68,12 @@ export function Sidebar({
         </SidebarSection>
 
         <SidebarSection title="Followed PRs">
-          <Hint>PRs you follow will appear here.</Hint>
+          <FollowedPrsSection
+            followed={followed}
+            repositories={repositories}
+            selected={settingsOpen ? null : selectedPr}
+            onSelect={onSelectPr}
+          />
         </SidebarSection>
       </nav>
 
@@ -230,9 +247,9 @@ function describeRepository(repository: Repository): string {
   if (repository.folders.length === 0) return "Clone not found";
   const worktrees = repository.folders.filter((folder) => !folder.isMain).length;
   const parts = [worktrees === 0 ? "no worktrees" : plural(worktrees, "worktree")];
-  const openPullRequests = (repository as { openPullRequestCount?: number | null })
-    .openPullRequestCount;
-  if (openPullRequests != null) parts.unshift(plural(openPullRequests, "open PR"));
+  if (repository.openPullRequestCount != null) {
+    parts.unshift(plural(repository.openPullRequestCount, "open PR"));
+  }
   const text = parts.join(" · ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

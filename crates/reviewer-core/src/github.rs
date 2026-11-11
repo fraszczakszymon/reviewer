@@ -9,7 +9,7 @@ use reviewer_github::{Error as GitHubError, RepoRef};
 use serde::Serialize;
 
 use crate::Core;
-use crate::error::Result;
+use crate::error::{CoreError, Result};
 use crate::registry::Repository;
 
 /// Whether the app can talk to GitHub, and as whom.
@@ -122,4 +122,32 @@ fn registration_warning(full_name: &str, error: &GitHubError) -> String {
             "{full_name} was added from your local clone, but GitHub couldn't be checked: {error}."
         ),
     }
+}
+
+/// A failed GitHub read, as an error for the user. `action` completes "Reviewer couldn't …",
+/// e.g. "follow PR #12".
+pub(crate) fn github_failure(action: &str, error: &GitHubError) -> CoreError {
+    let message = match error {
+        error if error.is_offline() => {
+            return CoreError::Offline {
+                message: format!(
+                    "GitHub can't be reached, so Reviewer couldn't {action}. Try again once you're back online."
+                ),
+            };
+        }
+        GitHubError::GhMissing => format!(
+            "Reviewer couldn't {action}: the GitHub CLI isn't installed. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer."
+        ),
+        GitHubError::NotAuthenticated { .. } => format!(
+            "Reviewer couldn't {action}: the GitHub CLI isn't logged in. Run `gh auth login` in a terminal, then try again."
+        ),
+        GitHubError::RateLimited { .. } => format!(
+            "Reviewer couldn't {action}: GitHub's rate limit was reached. Try again in a few minutes."
+        ),
+        GitHubError::NotFound { .. } | GitHubError::Forbidden { .. } => format!(
+            "Reviewer couldn't {action}: GitHub says it doesn't exist, or your `gh` login can't see it. Check that you have access (and, for SSO organizations, that `gh` is authorized for it)."
+        ),
+        error => format!("Reviewer couldn't {action}: {error}."),
+    };
+    CoreError::GitHub { message }
 }

@@ -1,10 +1,16 @@
-//! Small local test helper: temp folders, script-built git clones and a core opened on them.
+//! Test helpers for driving the core service API.
 //!
-//! Stand-in until `reviewer-testkit` (built in parallel) lands; consolidate into it then.
+//! - [`scenario`]: anything that fetches PRs. Built on `reviewer-testkit` fixtures (a real
+//!   origin serving `refs/pull/N/head`) and a `FakeGitHub` seeded with their real object ids.
+//! - [`Sandbox`] (below): temp folders and bare-bones clones with arbitrary remotes, for the
+//!   registry tests, which never fetch and need remote setups a fixture doesn't have.
+//!
 //! Every git process runs hermetically: no global or system config, and no repository discovery
 //! above the sandbox root.
 
 #![allow(dead_code)]
+
+pub mod scenario;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

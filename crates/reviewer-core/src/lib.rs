@@ -10,31 +10,39 @@
 //!   and `gh` on an injected PATH), [`error`].
 //! - One module per feature, each adding its own `impl Core` block and owning its tables' SQL:
 //!   [`registry`] (repository registry), [`catalog`] (GitHub operation catalog),
-//!   [`environment`] (tool and storage status for Settings).
+//!   [`environment`] (tool and storage status for Settings), [`pull_requests`] (the PR list),
+//!   [`follow`] (followed PRs, their refs and revisions).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
 //!   (the app uses the `gh` CLI client; tests use `FakeGitHub`). See [`github`].
-//! - **Git layer** — `reviewer_git` takes over git work (fetching, diffs). It should receive the
-//!   same [`ToolEnv`] so it resolves `git` on the user's shell PATH.
+//! - **Git layer** — `reviewer_git` does the git work (fetching, diffs). It is spawned through
+//!   [`ToolEnv::git`], so it resolves `git` on the user's shell PATH. A followed PR's clone and
+//!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
 pub mod catalog;
 pub mod environment;
 pub mod error;
+pub mod follow;
 pub mod github;
+pub mod pull_requests;
 pub mod registry;
 mod storage;
 pub mod tools;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use reviewer_github::{Client, GitHub};
 
 pub use catalog::CatalogOperation;
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
+pub use follow::{FollowedPr, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
+pub use pull_requests::{
+    CiState, CiSummary, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList, PullRequestRow,
+};
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use reviewer_github::catalog::{Access, OperationId};
 pub use tools::ToolEnv;
@@ -93,6 +101,8 @@ pub struct Core {
     store: Store,
     tools: ToolEnv,
     github: SharedGitHub,
+    /// Serialises following and unfollowing, which write refs in clones as well as rows.
+    follow_lock: Mutex<()>,
 }
 
 impl Core {
@@ -106,6 +116,7 @@ impl Core {
             store,
             tools: config.tools,
             github,
+            follow_lock: Mutex::new(()),
         })
     }
 

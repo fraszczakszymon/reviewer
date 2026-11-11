@@ -38,6 +38,8 @@ export interface Repository {
   /** Resolved on GitHub (R2); null until then. */
   githubNodeId: string | null;
   viewerPermission: string | null;
+  /** Open PRs as of the most recently loaded PR list (any filter); null until one was loaded. */
+  openPullRequestCount: number | null;
 }
 
 export type RegistrationOutcome = "added" | "alreadyRegistered";
@@ -97,6 +99,121 @@ export interface Environment {
   databasePath: string;
 }
 
+// PR list (R3, R4, R11).
+
+export type PrFilter = "reviewRequested" | "mine" | "involvesMe" | "allOpen";
+
+export interface PrAuthor {
+  login: string;
+  isBot: boolean;
+}
+
+export type CiState = "success" | "failure" | "error" | "pending" | "expected";
+
+export interface CiSummary {
+  state: CiState;
+  total: number;
+  succeeded: number;
+  failed: number;
+  pending: number;
+  neutral: number;
+}
+
+export interface PullRequestRow {
+  number: number;
+  title: string;
+  url: string;
+  /** Null for a deleted account. */
+  author: PrAuthor | null;
+  isDraft: boolean;
+  baseRefName: string;
+  headRefName: string;
+  headRefOid: string;
+  /** The head branch lives in a fork. */
+  isCrossRepository: boolean;
+  headRepositoryOwner: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Logins, and `org/team` for teams. */
+  requestedReviewers: string[];
+  /** Null when the head commit has no checks, or CI couldn't be loaded. */
+  ci: CiSummary | null;
+  /** False for a PR listed only because a matching PR is stacked on it. */
+  matchesFilter: boolean;
+  followed: boolean;
+}
+
+export interface PrStackNode {
+  number: number;
+  children: PrStackNode[];
+}
+
+export interface PrStack {
+  /** The root's base branch. */
+  baseRefName: string;
+  root: PrStackNode;
+}
+
+export interface PullRequestList {
+  repositoryId: RepositoryId;
+  filter: PrFilter;
+  /** When the list was loaded from GitHub; null if it never was. */
+  loadedAt: string | null;
+  /** Most recently updated first. */
+  pullRequests: PullRequestRow[];
+  /** The same PRs as stack trees, in display order. */
+  stacks: PrStack[];
+  /** Set by a refresh when part of the list (CI) couldn't be loaded. */
+  warning: string | null;
+}
+
+// Followed PRs.
+
+export type PrState = "open" | "closed" | "merged";
+
+export interface PrLabel {
+  name: string;
+  /** Hex colour without `#`. */
+  color: string;
+}
+
+/** One observed (head, base, merge-base) state of a followed PR. */
+export interface RevisionInfo {
+  number: number;
+  headOid: string;
+  baseOid: string;
+  mergeBaseOid: string;
+  baseRefName: string;
+  fetchedAt: string;
+}
+
+export interface FollowedPr {
+  repositoryId: RepositoryId;
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  author: PrAuthor | null;
+  state: PrState;
+  isDraft: boolean;
+  baseRefName: string;
+  headRefName: string;
+  isCrossRepository: boolean;
+  /** `owner/name` of the head repository (the fork); null when the fork was deleted. */
+  headRepository: string | null;
+  headRepositoryUrl: string | null;
+  labels: PrLabel[];
+  createdAt: string;
+  updatedAt: string;
+  mergedAt: string | null;
+  closedAt: string | null;
+  followedAt: string;
+  lastSyncedAt: string;
+  /** The revision the review is pinned to. */
+  pinnedRevision: RevisionInfo;
+  latestRevision: number;
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -148,6 +265,19 @@ export const core = {
   openRepository: (id: RepositoryId, target: OpenTarget, terminal?: string | null) =>
     call<void>("open_repository", { id, target, terminal: terminal ?? null }),
   listTerminals: () => call<Terminals>("list_terminals"),
+  /** The last loaded list, from this machine (works offline). */
+  pullRequestList: (repositoryId: RepositoryId, filter: PrFilter) =>
+    call<PullRequestList>("pull_request_list", { repositoryId, filter }),
+  /** Loads the list from GitHub; rejects with code `offline` when GitHub can't be reached. */
+  refreshPullRequestList: (repositoryId: RepositoryId, filter: PrFilter) =>
+    call<PullRequestList>("refresh_pull_request_list", { repositoryId, filter }),
+  followPullRequest: (repositoryId: RepositoryId, number: number) =>
+    call<FollowedPr>("follow_pull_request", { repositoryId, number }),
+  unfollowPullRequest: (repositoryId: RepositoryId, number: number) =>
+    call<void>("unfollow_pull_request", { repositoryId, number }),
+  listFollowedPullRequests: () => call<FollowedPr[]>("list_followed_pull_requests"),
+  followedPullRequest: (repositoryId: RepositoryId, number: number) =>
+    call<FollowedPr>("followed_pull_request", { repositoryId, number }),
 };
 
 // ─── Native dialogs ─────────────────────────────────────────────────────────
@@ -168,7 +298,7 @@ export async function pickRepositoryFolder(): Promise<string | null> {
 
 export async function confirmRemoveRepository(repository: Repository): Promise<boolean> {
   return ask(
-    `${repository.fullName} disappears from Reviewer's list. Nothing on disk is deleted: your clone, worktrees and branches stay exactly as they are, and you can add it again any time.`,
+    `${repository.fullName} disappears from Reviewer's list and its followed PRs are unfollowed. Your clone, worktrees and branches stay exactly as they are, and you can add it again any time.`,
     {
       title: `Remove ${repository.fullName} from Reviewer?`,
       kind: "warning",
@@ -266,5 +396,17 @@ export async function resolvedTerminal(): Promise<TerminalApp | null> {
     installed.find((app) => app.id === chosen) ??
     installed.find((app) => app.id === automatic) ??
     null
+  );
+}
+
+export async function confirmUnfollowPullRequest(pr: FollowedPr): Promise<boolean> {
+  return ask(
+    `Reviewer deletes the commits it fetched for #${pr.number} and everything it stored about it. Your branches and worktrees aren't touched, and you can follow it again any time.`,
+    {
+      title: `Unfollow #${pr.number}?`,
+      kind: "warning",
+      okLabel: "Unfollow",
+      cancelLabel: "Cancel",
+    },
   );
 }

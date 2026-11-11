@@ -4,8 +4,8 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::{
-    CatalogOperation, Core, Environment, ErrorMessage, GitHubStatus, Registration, Repository,
-    RepositoryId,
+    CatalogOperation, Core, Environment, ErrorMessage, FollowedPr, GitHubStatus, PrFilter,
+    PullRequestList, Registration, Repository, RepositoryId,
 };
 use tauri::{AppHandle, Manager};
 
@@ -126,4 +126,73 @@ pub async fn open_repository(
 #[tauri::command]
 pub async fn remove_repository(app: AppHandle, id: RepositoryId) -> Result<(), ErrorMessage> {
     with_core(app, move |core| core.remove_repository(id)).await
+}
+
+// ─── PR list ────────────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn pull_request_list(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    filter: PrFilter,
+) -> Result<PullRequestList, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pull_request_list(repository_id, filter)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn refresh_pull_request_list(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    filter: PrFilter,
+) -> Result<PullRequestList, ErrorMessage> {
+    with_core(app, move |core| {
+        core.refresh_pull_request_list(repository_id, filter)
+    })
+    .await
+}
+
+// ─── Followed PRs ───────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn follow_pull_request(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<FollowedPr, ErrorMessage> {
+    with_core(app, move |core| {
+        core.follow_pull_request(repository_id, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn unfollow_pull_request(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.unfollow_pull_request(repository_id, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_followed_pull_requests(app: AppHandle) -> Result<Vec<FollowedPr>, ErrorMessage> {
+    with_core(app, |core| core.list_followed_pull_requests()).await
+}
+
+#[tauri::command]
+pub async fn followed_pull_request(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<FollowedPr, ErrorMessage> {
+    with_core(app, move |core| {
+        core.followed_pull_request(repository_id, number)
+    })
+    .await
 }
