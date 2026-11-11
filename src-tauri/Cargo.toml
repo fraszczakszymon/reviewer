@@ -1,8 +1,19 @@
 [package]
 name = "reviewer"
+description = "Reviewer: offline-first GitHub pull request reviews"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[lib]
+name = "reviewer_app"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
 [dependencies]
+reviewer-core.workspace = true
+serde.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"

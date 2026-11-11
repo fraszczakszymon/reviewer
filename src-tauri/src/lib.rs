@@ -1,0 +1,38 @@
+//! The Tauri shell. Deliberately thin: it captures the user's shell PATH, opens the core service
+//! with the app's Application Support directory, and exposes core methods as Tauri commands.
+//! No business logic lives here (see `reviewer-core`).
+
+mod commands;
+mod shell_path;
+mod state;
+
+use tauri::Manager;
+
+use state::AppState;
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // `~/Library/Application Support/io.fraszczakszymon.reviewer`.
+            let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
+            app.manage(AppState::new(data_dir));
+
+            // Capturing the shell PATH and opening the database takes a moment; start it now, off
+            // the main thread, so the first command finds the core ready.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let _ = handle.state::<AppState>().core();
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::environment,
+            commands::operation_catalog,
+            commands::list_repositories,
+            commands::register_repository,
+            commands::remove_repository,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Reviewer");
+}
