@@ -34,6 +34,7 @@ pub mod follow;
 pub mod github;
 pub mod pull_requests;
 pub mod registry;
+pub mod repo_settings;
 pub mod review_state;
 mod storage;
 pub mod sync;
@@ -61,6 +62,7 @@ pub use pull_requests::{
     PullRequestRow,
 };
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
+pub use repo_settings::{NoiseFile, NoiseSettings, NoiseSource};
 pub use review_state::{
     AppliedBlock, AppliedSource, AppliedState, BlockId, FileProgress, MatchScope, ReviewProgress,
     ReviewState,

@@ -69,6 +69,10 @@ pub fn run() {
             commands::review_progress,
             commands::apply_blocks,
             commands::unapply_blocks,
+            commands::noise_settings,
+            commands::set_noise_settings,
+            commands::reset_noise_settings,
+            commands::noise_preview,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");
