@@ -1,20 +1,26 @@
-import { useEffect, useState, type ReactNode } from "react";
-import type { FollowedPr, Repository } from "../../lib/core";
-import {
-  ConversationPanel,
-  conversationCount,
-  useConversation,
-} from "../conversation/ConversationPanel";
-import { DiffViewer } from "../diff/DiffViewer";
-import { Badge, Button } from "../ui";
-import { absoluteTime, branches, relativeTime, revisionName, useNow } from "./format";
-import { PinIcon } from "./icons";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { DiffView, FollowedPr, Repository } from "../../lib/core";
+import { conversationCount, useConversation } from "../conversation/ConversationPanel";
+import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
+import { CommitsTab, useRevisionCommits } from "../pr/CommitsTab";
+import { DiscussionsTab } from "../pr/DiscussionsTab";
+import { OverviewTab } from "../pr/OverviewTab";
+import { PrHeader } from "../pr/PrHeader";
+import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
+import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
 import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
 
 /**
- * A followed PR: the diff of its pinned revision (GitHub's three-dot diff, merge base → head),
- * read entirely from the local clone, with a slim bar of PR details above it.
+ * A followed PR, laid out like GitHub's: a header shared by every tab (back, title, state, branch
+ * chips, pinned revision, Unfollow), the sync banners and stack breadcrumb, then the tabs
+ * Overview · Commits · Discussions · Changes. Everything is read locally: the diff and commits of
+ * the pinned revision from the clone, the description and conversation from the cache.
+ *
+ * Tabs: click, `⌥⌘1`–`⌥⌘4`, or `⌘⇧C` for Discussions (again to go back). The active tab is
+ * remembered per PR for the session; Changes is the default. A tab mounts on first visit and then
+ * stays mounted while hidden, so scroll positions and expanded state survive switching; Changes
+ * is always mounted (its file count labels the tab).
  */
 export function FollowedPrView({
   pr,
@@ -36,109 +42,126 @@ export function FollowedPrView({
   /** Makes the stack breadcrumb clickable (open in a tab / follow). */
   stackLinks?: StackLinks;
 }) {
-  const now = useNow();
-  const { base, head } = branches(pr);
-  const pinned = pr.pinnedRevision;
-  const [conversationOpen, setConversationOpen] = useState(false);
-  const conversation = useConversation(pr);
-  const count = conversationCount(conversation);
+  const prKey = `${pr.repositoryId}#${pr.number}`;
+  const [tab, setTab] = usePrTab(prKey);
+  const [visited, setVisited] = useState<ReadonlySet<PrTab>>(
+    () => new Set<PrTab>([tab, DEFAULT_PR_TAB]),
+  );
+  // Where ⌘⇧C returns to from Discussions.
+  const beforeDiscussions = useRef<PrTab>(tab === "discussions" ? DEFAULT_PR_TAB : tab);
 
-  // ⌘⇧C toggles the conversation panel of the PR in view.
+  const selectTab = useCallback(
+    (next: PrTab) => {
+      if (next !== "discussions") beforeDiscussions.current = next;
+      setVisited((current) => (current.has(next) ? current : new Set([...current, next])));
+      setTab(next);
+    },
+    [setTab],
+  );
+
+  const conversation = useConversation(pr);
+  const commits = useRevisionCommits(pr);
+  const [diff, setDiff] = useState<DiffView | null>(null);
+  const comments = conversationCount(conversation);
+
+  // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey) {
-        if (event.key.toLowerCase() === "c") {
-          event.preventDefault();
-          setConversationOpen((open) => !open);
-        }
+      const target = tabForShortcut(event);
+      if (target) {
+        event.preventDefault();
+        selectTab(target);
+      } else if (
+        event.metaKey &&
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "c"
+      ) {
+        event.preventDefault();
+        selectTab(tab === "discussions" ? beforeDiscussions.current : "discussions");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active]);
+  }, [active, tab, selectTab]);
+
+  const pinned = pr.pinnedRevision;
+  const source: DiffSource = {
+    kind: "revision",
+    commits: { head: pinned.headOid, base: pinned.baseOid, mergeBase: pinned.mergeBaseOid },
+  };
+
+  const panel = (id: PrTab): ReactNode => {
+    switch (id) {
+      case "overview":
+        return (
+          <OverviewTab
+            pr={pr}
+            repository={repository}
+            diff={diff}
+            commits={commits}
+            comments={comments}
+            onSelectTab={selectTab}
+          />
+        );
+      case "commits":
+        return <CommitsTab pr={pr} loaded={commits} />;
+      case "discussions":
+        return <DiscussionsTab loaded={conversation} />;
+      case "changes":
+        return (
+          <DiffViewer
+            repositoryId={pr.repositoryId}
+            source={source}
+            active={active && tab === "changes"}
+            onViewChange={setDiff}
+          />
+        );
+    }
+  };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col">
-      <DiffViewer
-        repositoryId={pr.repositoryId}
-        source={{
-          kind: "revision",
-          commits: {
-            head: pinned.headOid,
-            base: pinned.baseOid,
-            mergeBase: pinned.mergeBaseOid,
-          },
+    <div className="flex h-full min-h-0 flex-col">
+      <PrHeader pr={pr} onBack={onBack} onUnfollow={onUnfollow} />
+      {banner}
+      <PrSyncBanners pr={pr} />
+      <div className="flex border-b border-separator px-4 py-1">
+        <StackBreadcrumb pr={pr} links={stackLinks} />
+      </div>
+      <PrTabStrip
+        prKey={prKey}
+        tab={tab}
+        onSelect={selectTab}
+        counts={{
+          commits: commits.state === "ready" ? commits.commits.length : null,
+          discussions: comments,
+          changes: diff?.files.length ?? null,
         }}
-        header={{
-          title: `${pr.title} #${pr.number}`,
-          author: pr.author?.login ?? "ghost",
-          baseLabel: base,
-          headLabel: head,
-        }}
-        active={active}
-        onClose={onBack}
-        banner={
-          <>
-            {banner}
-            <PrSyncBanners pr={pr} />
-            <div className="flex border-b border-separator px-4 py-1">
-              <StackBreadcrumb pr={pr} links={stackLinks} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2 border-b border-separator px-4 py-1.5 text-sm">
-              <StateBadge pr={pr} />
-              <Badge tone="accent" className="font-mono">
-                <PinIcon width={11} height={11} />
-                <span
-                  title={`You're reviewing revision ${revisionName(pinned, pr.latest)}\nhead ${pinned.headOid}\nbase ${pinned.baseOid}\nmerge base ${pinned.mergeBaseOid}`}
-                >
-                  {revisionName(pinned, pr.latest)}
-                </span>
-              </Badge>
-              <span className="text-muted" title={absoluteTime(pr.lastSyncedAt)}>
-                Synced {relativeTime(pr.lastSyncedAt, now)}
-              </span>
-              {repository && <span className="text-subtle">{repository.fullName}</span>}
-              {pr.labels.map((label) => (
-                <span
-                  key={label.name}
-                  className="inline-flex items-center gap-1 rounded-full border border-separator px-1.5 py-px text-xs"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: `#${label.color}` }}
-                  />
-                  {label.name}
-                </span>
-              ))}
-              <div className="ml-auto flex items-center gap-2">
-                <Button
-                  onClick={() => setConversationOpen(!conversationOpen)}
-                  aria-expanded={conversationOpen}
-                  title="Conversation (⌘⇧C)"
-                >
-                  Conversation{count !== null && count > 0 ? ` (${count})` : ""}
-                </Button>
-                <Button variant="danger" onClick={onUnfollow} title="Delete this PR's local data">
-                  Unfollow…
-                </Button>
-              </div>
-            </div>
-          </>
-        }
       />
-      {conversationOpen && (
-        <ConversationPanel loaded={conversation} onClose={() => setConversationOpen(false)} />
-      )}
+      <div className="relative min-h-0 flex-1">
+        {PR_TABS.filter(({ id }) => visited.has(id)).map(({ id }) => {
+          const shown = id === tab;
+          return (
+            <div
+              key={id}
+              id={panelId(prKey, id)}
+              role="tabpanel"
+              aria-labelledby={tabId(prKey, id)}
+              aria-hidden={!shown}
+              className={
+                shown
+                  ? "absolute inset-0 flex flex-col"
+                  : "pointer-events-none invisible absolute inset-0 flex flex-col"
+              }
+            >
+              {panel(id)}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
-}
-
-function StateBadge({ pr }: { pr: FollowedPr }) {
-  if (pr.state === "merged") return <Badge tone="accent">Merged</Badge>;
-  if (pr.state === "closed") return <Badge tone="warning">Closed</Badge>;
-  if (pr.isDraft) return <Badge>Draft</Badge>;
-  return null;
 }

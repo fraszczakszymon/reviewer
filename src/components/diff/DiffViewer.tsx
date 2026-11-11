@@ -1,5 +1,7 @@
 /**
- * The diff viewer: a header, the file tree and the continuous stream of every changed file.
+ * The diff viewer: a slim toolbar, the file tree and the continuous stream of every changed file.
+ * The PR around it (title, branches, revision) is the host's header; the toolbar holds the
+ * counts, "Hide whitespace", the file tree toggle and whatever the host adds (`toolbarExtras`).
  *
  * It renders whatever `source` names: today a branch compared with the default branch (the
  * temporary entry point in the repository view), and a followed PR's pinned revision once those
@@ -17,15 +19,16 @@ import {
   type DiffCommits,
   type DiffFile,
   type DiffLine,
+  type DiffOptions,
   type DiffView,
   type RepositoryId,
 } from "../../lib/core";
-import { Badge, Button, IconButton, Kbd } from "../ui";
+import { Button, IconButton, Kbd } from "../ui";
 import "./diff.css";
 import { DiffStream, type StreamHandle } from "./DiffStream";
 import { FileTree } from "./FileTree";
 import { Highlighter, languageOf } from "./highlight";
-import { BackIcon, TreeIcon } from "./icons";
+import { TreeIcon } from "./icons";
 import {
   EXPAND_STEP,
   buildModel,
@@ -45,88 +48,80 @@ export type DiffSource =
   /** A revision: a followed PR's pinned revision. */
   | { kind: "revision"; commits: DiffCommits };
 
-/** The PR header: title, author, base ← head and the pinned revision. */
-export interface DiffHeader {
-  title: string;
-  author?: string;
-  baseLabel: string;
-  headLabel: string;
-  /** For example `rev 3`. */
-  revisionLabel?: string;
-}
+/**
+ * "Hide whitespace" (GitHub's `?w=1`): one global preference, remembered on this Mac. Every
+ * mounted viewer follows it, so flipping it in one PR tab reloads the others too.
+ */
+export const HIDE_WHITESPACE = "viewer.hideWhitespace";
 
 type Load =
   | { state: "loading" }
   | { state: "ready"; view: DiffView }
   | { state: "error"; message: string };
 
-function loadDiff(repository: RepositoryId, source: DiffSource): Promise<DiffView> {
+function loadDiff(
+  repository: RepositoryId,
+  source: DiffSource,
+  options: DiffOptions,
+): Promise<DiffView> {
   return source.kind === "refs"
-    ? core.diffBetween(repository, source.baseRef, source.headRef)
-    : core.diffRevision(repository, source.commits);
+    ? core.diffBetween(repository, source.baseRef, source.headRef, options)
+    : core.diffRevision(repository, source.commits, options);
 }
 
 export function DiffViewer({
   repositoryId,
   source,
-  header,
   active,
-  banner,
-  onClose,
+  toolbarExtras,
+  onViewChange,
   hunkActions,
   fileActions,
 }: {
   repositoryId: RepositoryId;
   source: DiffSource;
-  header: DiffHeader;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
-  banner?: ReactNode;
-  onClose?: () => void;
+  /** Extra toolbar content, on its left (e.g. review progress). */
+  toolbarExtras?: ReactNode;
+  /** Told about each loaded view, and null while loading or after an error (e.g. tab counts). */
+  onViewChange?: (view: DiffView | null) => void;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [hideWhitespace, setHideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const sourceKey = JSON.stringify(source);
 
   useEffect(() => {
     let cancelled = false;
     setLoad({ state: "loading" });
-    loadDiff(repositoryId, JSON.parse(sourceKey) as DiffSource).then(
+    loadDiff(repositoryId, JSON.parse(sourceKey) as DiffSource, {
+      ignoreWhitespace: hideWhitespace,
+    }).then(
       (view) => !cancelled && setLoad({ state: "ready", view }),
       (error) => !cancelled && setLoad({ state: "error", message: errorMessage(error) }),
     );
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sourceKey, attempt]);
+  }, [repositoryId, sourceKey, hideWhitespace, attempt]);
 
   const [treeOpen, setTreeOpen] = usePreference("viewer.fileTreeOpen", true);
   const view = load.state === "ready" ? load.view : null;
 
+  const onViewChangeRef = useRef(onViewChange);
+  onViewChangeRef.current = onViewChange;
+  useEffect(() => {
+    onViewChangeRef.current?.(view);
+  }, [view]);
+
   return (
     <div className="flex h-full flex-col">
-      <header
-        data-tauri-drag-region
-        className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
-      >
-        {onClose && (
-          <IconButton label="Back" onClick={onClose} className="-ml-1">
-            <BackIcon />
-          </IconButton>
-        )}
-        <h1 className="min-w-0 truncate text-base font-semibold" title={header.title}>
-          {header.title}
-        </h1>
-        {header.author && <span className="shrink-0 text-muted">by {header.author}</span>}
-        <Badge className="min-w-0 shrink font-mono">
-          <span className="truncate">
-            {header.baseLabel} ← {header.headLabel}
-          </span>
-        </Badge>
-        {header.revisionLabel && <Badge tone="accent">{header.revisionLabel}</Badge>}
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-separator px-4">
+        {toolbarExtras}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
           {view && (
             <>
               <span className="text-xs text-muted">
@@ -135,6 +130,21 @@ export function DiffViewer({
               <Counts additions={view.additions} deletions={view.deletions} />
             </>
           )}
+          <label
+            className="flex items-center gap-1.5 text-xs text-muted"
+            title={
+              "Like GitHub's ?w=1: changes that only touch whitespace are hidden, in every PR.\n" +
+              "Applying a hunk still applies its whole change block."
+            }
+          >
+            <input
+              type="checkbox"
+              className="accent-[rgb(var(--accent))]"
+              checked={hideWhitespace}
+              onChange={(event) => setHideWhitespace(event.target.checked)}
+            />
+            Hide whitespace
+          </label>
           <IconButton
             label={treeOpen ? "Hide file tree" : "Show file tree"}
             onClick={() => setTreeOpen(!treeOpen)}
@@ -143,8 +153,7 @@ export function DiffViewer({
             <TreeIcon />
           </IconButton>
         </div>
-      </header>
-      {banner}
+      </div>
 
       {load.state === "loading" ? (
         <Centered>Computing the diff…</Centered>
@@ -159,7 +168,7 @@ export function DiffViewer({
         <Centered>No changes: the branches point at the same content.</Centered>
       ) : (
         <LoadedDiff
-          key={sourceKey}
+          key={`${sourceKey}:${load.view.options.ignoreWhitespace}`}
           repositoryId={repositoryId}
           view={load.view}
           active={active}
@@ -325,7 +334,7 @@ function LoadedDiff({
       const path = view.files[fileIndex].path;
       void read(
         fileIndex,
-        () => core.diffFile(repositoryId, view.commits, path),
+        () => core.diffFile(repositoryId, view.commits, path, view.options),
         (state, loaded: DiffFile) => ({ ...state, loaded, showNoise: true }),
       );
     },
