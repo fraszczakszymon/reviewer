@@ -4,9 +4,9 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::{
-    CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffView, Environment,
-    ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, NewerRevision, PrFilter,
-    PullRequestList, Registration, Repository, RepositoryId,
+    BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffView,
+    Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, NewerRevision, PrFilter,
+    PullRequestList, Registration, Repository, RepositoryId, ReviewProgress, ReviewState,
 };
 use tauri::{AppHandle, Manager};
 
@@ -331,4 +331,50 @@ pub async fn newer_revision(
     number: u64,
 ) -> Result<Option<NewerRevision>, ErrorMessage> {
     with_core(app, move |core| core.newer_revision(repository_id, number)).await
+}
+
+// ─── Review state (applied change blocks) ───────────────────────────────────
+
+#[tauri::command]
+pub async fn review_state(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<ReviewState, ErrorMessage> {
+    with_core(app, move |core| core.review_state(repository_id, number)).await
+}
+
+#[tauri::command]
+pub async fn review_progress(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<ReviewProgress, ErrorMessage> {
+    with_core(app, move |core| core.review_progress(repository_id, number)).await
+}
+
+#[tauri::command]
+pub async fn apply_blocks(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    blocks: Vec<BlockId>,
+) -> Result<ReviewState, ErrorMessage> {
+    with_core(app, move |core| {
+        core.apply_blocks(repository_id, number, &blocks)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn unapply_blocks(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    blocks: Vec<BlockId>,
+) -> Result<ReviewState, ErrorMessage> {
+    with_core(app, move |core| {
+        core.unapply_blocks(repository_id, number, &blocks)
+    })
+    .await
 }

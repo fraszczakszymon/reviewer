@@ -34,10 +34,13 @@ const MIGRATIONS: &[Migration] = &[
         version: 5,
         sql: include_str!("migrations/0005_sync.sql"),
     },
-    // 0006 is reserved for applied state (ticket 07).
     Migration {
         version: 6,
         sql: include_str!("migrations/0006_conversation.sql"),
+    },
+    Migration {
+        version: 7,
+        sql: include_str!("migrations/0007_applied_blocks.sql"),
     },
 ];
 

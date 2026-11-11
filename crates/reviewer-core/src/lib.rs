@@ -12,7 +12,8 @@
 //!   [`registry`] (repository registry), [`catalog`] (GitHub operation catalog),
 //!   [`environment`] (tool and storage status for Settings), [`pull_requests`] (the PR list),
 //!   [`follow`] (followed PRs, their refs and revisions), [`diff`] (the diff viewer's view
-//!   model, context and full-file reads), [`sync`] (background sync, new revisions, ref cleanup).
+//!   model, context and full-file reads), [`sync`] (background sync, new revisions, ref
+//!   cleanup), [`review_state`] (applied change blocks and progress).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -30,6 +31,7 @@ pub mod follow;
 pub mod github;
 pub mod pull_requests;
 pub mod registry;
+pub mod review_state;
 mod storage;
 pub mod sync;
 pub mod tools;
@@ -42,8 +44,8 @@ use reviewer_github::{Client, GitHub};
 pub use catalog::CatalogOperation;
 pub use conversation::{Conversation, ConversationItem, ItemKind};
 pub use diff::{
-    ContextRequest, DiffCommits, DiffFile, DiffFileStatus, DiffGap, DiffHunk, DiffLine,
-    DiffLineKind, DiffView, FullFileRequest,
+    ContextRequest, DiffBlock, DiffBlockKind, DiffCommits, DiffFile, DiffFileStatus, DiffGap,
+    DiffHunk, DiffLine, DiffLineKind, DiffView, FullFileRequest,
 };
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
@@ -53,6 +55,10 @@ pub use pull_requests::{
     CiState, CiSummary, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList, PullRequestRow,
 };
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
+pub use review_state::{
+    AppliedBlock, AppliedSource, AppliedState, BlockId, FileProgress, MatchScope, ReviewProgress,
+    ReviewState,
+};
 pub use reviewer_github::catalog::{Access, OperationId};
 pub use sync::{
     FollowedPrId, NewerRevision, REFS_KEPT_DAYS, SyncProblem, SyncReport, SyncStatus, SyncedPr,
@@ -117,6 +123,8 @@ pub struct Core {
     follow_lock: Mutex<()>,
     /// Keeps syncs from overlapping (see [`sync`]).
     sync_lock: Mutex<()>,
+    /// Recent revision diffs, shared by the diff viewer and review state.
+    diffs: diff::DiffCache,
 }
 
 impl Core {
@@ -132,6 +140,7 @@ impl Core {
             github,
             follow_lock: Mutex::new(()),
             sync_lock: Mutex::new(()),
+            diffs: diff::DiffCache::default(),
         })
     }
 
