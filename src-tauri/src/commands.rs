@@ -3,6 +3,7 @@
 //!
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
+use reviewer_core::PullRequestThreads;
 use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
@@ -568,4 +569,30 @@ pub async fn pull_request_drafts(
 #[tauri::command]
 pub async fn list_drafts(app: AppHandle) -> Result<Vec<PullRequestDrafts>, ErrorMessage> {
     with_core(app, |core| core.list_drafts()).await
+}
+
+// ─── Review threads (existing GitHub threads, placed on the pinned revision) ─
+
+#[tauri::command]
+pub async fn pull_request_threads(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<PullRequestThreads, ErrorMessage> {
+    with_core(app, move |core| {
+        core.pull_request_threads(repository_id, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn mark_pull_request_opened(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<(), ErrorMessage> {
+    with_core(app, move |core| {
+        core.mark_pull_request_opened(repository_id, number)
+    })
+    .await
 }

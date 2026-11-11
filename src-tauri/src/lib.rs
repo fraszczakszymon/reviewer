@@ -82,6 +82,8 @@ pub fn run() {
             commands::delete_draft,
             commands::pull_request_drafts,
             commands::list_drafts,
+            commands::pull_request_threads,
+            commands::mark_pull_request_opened,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

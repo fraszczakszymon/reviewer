@@ -286,6 +286,8 @@ export interface FollowedPr {
   hasNewRevision: boolean;
   /** When Reviewer deleted the PR's refs, 14 days after it was merged or closed; data is kept. */
   refsDeletedAt: string | null;
+  /** Review thread comments that arrived since you last opened the PR, not counting yours. */
+  newReplies: number;
 }
 
 // Sync (ticket 10).
@@ -608,6 +610,105 @@ export interface PullRequestDrafts {
   drafts: Draft[];
 }
 
+// ─── Review threads (mirror reviewer-core `threads`) ────────────────────────
+
+/** Why a placed thread is only probable (the "moved" hint). */
+export type MovedReason =
+  | "partiallyFound"
+  | "linesEdited"
+  | "whitespaceChanged"
+  | "ambiguous"
+  | "blockChanged"
+  | "contextChanged";
+
+/** Why a thread can't be shown inline (it's listed in the Outdated section). */
+export type OutdatedReason =
+  | "fileDeleted"
+  | "fileNotFound"
+  | "linesNotFound"
+  | "textUnavailable"
+  | "positionUnknown"
+  | "fileNotInDiff";
+
+/** How well a placed thread fits: its lines carried over exactly, or found nearby. */
+export type ThreadFit =
+  | { kind: "carried" }
+  | { kind: "probable"; confidence: number; reason: MovedReason };
+
+/** Where a thread shows on the pinned revision. */
+export type ThreadPosition =
+  | {
+      kind: "placed";
+      /** The file's `DiffFile.path`. */
+      path: string;
+      /** Null for a file-level thread. */
+      side: DiffSide | null;
+      startLine: number | null;
+      endLine: number | null;
+      fit: ThreadFit;
+    }
+  | { kind: "outdated"; reason: OutdatedReason };
+
+/** Where a thread was written, as GitHub reports it. */
+export interface ThreadOrigin {
+  path: string;
+  /** Null for a file-level thread. */
+  side: DiffSide | null;
+  startLine: number | null;
+  endLine: number | null;
+  /** The commit it was written on. */
+  commit: string | null;
+}
+
+export interface ThreadComment {
+  id: string;
+  /** Null for a deleted account. */
+  author: string | null;
+  isBot: boolean;
+  avatarUrl: string | null;
+  /** GitHub-flavoured markdown, with the HTML bots embed. */
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  url: string;
+  /** Hidden on GitHub. */
+  isMinimized: boolean;
+  /** Arrived after you last opened the PR, and not yours. */
+  isNew: boolean;
+}
+
+/** An existing GitHub review thread. */
+export interface Thread {
+  /** Node id (replies and resolves address it). */
+  id: string;
+  origin: ThreadOrigin;
+  position: ThreadPosition;
+  isResolved: boolean;
+  resolvedBy: string | null;
+  /** GitHub's flag: the commented lines changed since it was written. */
+  isOutdated: boolean;
+  viewerCanReply: boolean;
+  viewerCanResolve: boolean;
+  viewerCanUnresolve: boolean;
+  /** Oldest first; never empty. */
+  comments: ThreadComment[];
+}
+
+/** A followed PR's review threads, placed on its pinned revision. */
+export interface PullRequestThreads {
+  repositoryId: RepositoryId;
+  number: number;
+  /** The revision they're placed on (the pinned one). */
+  revision: number;
+  headOid: string;
+  /** Shown inline: by path, then line (file-level first). */
+  placed: Thread[];
+  /** The Outdated section: by original path and line. */
+  outdated: Thread[];
+  /** When the threads were last fetched from GitHub; null if never. */
+  fetchedAt: string | null;
+}
+
 // ─── Repository settings ────────────────────────────────────────────────────
 
 /** A repository's noise settings. Both lists are empty until you change them. */
@@ -927,6 +1028,12 @@ export const core = {
     call<Draft[]>("pull_request_drafts", { repositoryId, number }),
   /** Every draft on every followed PR, grouped by PR. */
   listDrafts: () => call<PullRequestDrafts[]>("list_drafts"),
+  /** A followed PR's review threads placed on its pinned revision (works offline). */
+  pullRequestThreads: (repositoryId: RepositoryId, number: number) =>
+    call<PullRequestThreads>("pull_request_threads", { repositoryId, number }),
+  /** You opened the PR: its replies are no longer new (clears the "new replies" badge). */
+  markPullRequestOpened: (repositoryId: RepositoryId, number: number) =>
+    call<void>("mark_pull_request_opened", { repositoryId, number }),
 
   /** The repository's noise settings. */
   noiseSettings: (repositoryId: RepositoryId) =>
