@@ -475,6 +475,8 @@ export interface AppliedSource {
   revision: number;
   headOid: string;
   appliedAt: string;
+  /** The PR's title (current while followed, else as it was when applied); null if unknown. */
+  title: string | null;
 }
 
 export interface AppliedBlock {
@@ -511,7 +513,52 @@ export interface ReviewState {
   commits: DiffCommits;
   /** The revision's applied blocks, in diff order. */
   applied: AppliedBlock[];
+  /** Blocks that changed since they were applied (after a revision move), in diff order. */
+  reopened: ReopenedBlock[];
   progress: ReviewProgress;
+}
+
+/** How a line of a diff of diffs relates what was applied to what the block says now. */
+export type DiffOfDiffsChange = "unchanged" | "removed" | "added";
+
+/** A line of a normalized block (with its own `-`/`+`) and how it changed since applied. */
+export interface DiffOfDiffsLine {
+  change: DiffOfDiffsChange;
+  text: string;
+}
+
+/**
+ * A block that reopened when the review moved revisions: it reworks a block applied before and
+ * stays unapplied until applied again.
+ */
+export interface ReopenedBlock {
+  id: BlockId;
+  /** The normalized text that was applied (removed then added lines). */
+  previous: string;
+  /** The block's normalized text now. */
+  current: string;
+  /** `previous` → `current`, line by line. */
+  diffOfDiffs: DiffOfDiffsLine[];
+  /** Where `previous` had been applied. */
+  source: AppliedSource;
+}
+
+/** Which applied records count in a repository's PRs (a per-repository setting). */
+export type MatchScope = "repository" | "samePr";
+
+/** What moving a review to another revision did. */
+export interface MoveReport {
+  from: RevisionInfo;
+  to: RevisionInfo;
+  /** Blocks of `to` that are applied. */
+  carried: number;
+  /** Blocks of `to` that reworked an applied block and need another look. */
+  reopened: number;
+  /** Blocks of `to` that `from` didn't have and nothing applied. */
+  new: number;
+  total: number;
+  /** The PR as it is now, pinned to `to`. */
+  pullRequest: FollowedPr;
 }
 
 // ─── Errors ─────────────────────────────────────────────────────────────────
@@ -628,6 +675,14 @@ export const core = {
   /** Un-applies change blocks, in this PR only. */
   unapplyBlocks: (repositoryId: RepositoryId, number: number, blocks: BlockId[]) =>
     call<ReviewState>("unapply_blocks", { repositoryId, number, blocks }),
+  /** Moves the review to revision `revision` and re-checks applied state. Works offline. */
+  moveToRevision: (repositoryId: RepositoryId, number: number, revision: number) =>
+    call<MoveReport>("move_to_revision", { repositoryId, number, revision }),
+  /** Which applied records count in a repository's PRs. */
+  appliedMatchScope: (repositoryId: RepositoryId) =>
+    call<MatchScope>("applied_match_scope", { repositoryId }),
+  setAppliedMatchScope: (repositoryId: RepositoryId, scope: MatchScope) =>
+    call<MatchScope>("set_applied_match_scope", { repositoryId, scope }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────
