@@ -43,7 +43,14 @@ export type RegistrationOutcome = "added" | "alreadyRegistered";
 export interface Registration {
   repository: Repository;
   outcome: RegistrationOutcome;
+  /** Set when it was registered but GitHub couldn't be checked; details are filled in later. */
+  githubWarning: string | null;
 }
+
+/** Whether the app can talk to GitHub through `gh` (R1), and as whom. */
+export type GitHubStatus =
+  | { state: "signedIn"; login: string }
+  | { state: "ghMissing" | "notAuthenticated" | "offline" | "error"; message: string };
 
 export type Access = "read" | "write";
 
@@ -114,6 +121,8 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 
 export const core = {
   environment: () => call<Environment>("environment"),
+  githubStatus: () => call<GitHubStatus>("github_status"),
+  refreshRepositoryDetails: () => call<Repository[]>("refresh_repository_details"),
   operationCatalog: () => call<CatalogOperation[]>("operation_catalog"),
   listRepositories: () => call<Repository[]>("list_repositories"),
   registerRepository: (path: string) => call<Registration>("register_repository", { path }),

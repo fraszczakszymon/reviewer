@@ -8,13 +8,21 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 
 use reviewer_core::{Core, CoreConfig, ToolEnv};
+use reviewer_github::fake::FakeGitHub;
 use tempfile::TempDir;
+
+/// The login the fake GitHub reports for the viewer.
+pub const VIEWER: &str = "reviewer-tester";
 
 pub struct Sandbox {
     _dir: TempDir,
     root: PathBuf,
+    /// The GitHub every core opened on this sandbox talks to. It knows no repositories until a
+    /// test adds them, so registration falls back to local data with a warning.
+    pub github: FakeGitHub,
 }
 
 impl Sandbox {
@@ -22,7 +30,11 @@ impl Sandbox {
         let dir = tempfile::tempdir().expect("create temp dir");
         // Canonical, because the core reports canonical paths (`/var` → `/private/var` on macOS).
         let root = dir.path().canonicalize().expect("canonicalize temp dir");
-        Self { _dir: dir, root }
+        Self {
+            _dir: dir,
+            root,
+            github: FakeGitHub::new(VIEWER),
+        }
     }
 
     pub fn path(&self, relative: &str) -> PathBuf {
@@ -42,9 +54,13 @@ impl Sandbox {
             .var("GIT_CEILING_DIRECTORIES", &self.root)
     }
 
-    /// Opens the core on this sandbox's data directory, as the app does on launch.
+    /// Opens the core on this sandbox's data directory, as the app does on launch, talking to the
+    /// sandbox's fake GitHub (tests never reach the real one).
     pub fn open_core(&self) -> Core {
-        Core::open(CoreConfig::new(self.data_dir()).tools(self.tools())).expect("open core")
+        let config = CoreConfig::new(self.data_dir())
+            .tools(self.tools())
+            .github(Arc::new(self.github.clone()));
+        Core::open(config).expect("open core")
     }
 
     /// An empty folder that isn't a git repository.

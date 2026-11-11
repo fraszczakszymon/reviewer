@@ -8,6 +8,8 @@ mod local;
 mod remote_url;
 mod store;
 
+pub(crate) use store::store_github_details;
+
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -65,6 +67,9 @@ pub struct RepositoryFolder {
 pub struct Registration {
     pub repository: Repository,
     pub outcome: RegistrationOutcome,
+    /// Set when the repository was registered but GitHub couldn't be checked (offline, `gh` not
+    /// ready, or no access). The repository works locally; details are filled in later.
+    pub github_warning: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -113,17 +118,25 @@ impl Core {
         // Resolve outside the storage lock: it spawns `git`.
         let local = local::resolve(&self.tools, folder.as_ref())?;
 
-        // Integration point (catalog operation R2): resolve `local.github` on GitHub here, before
-        // writing — node id, default branch (GitHub's answer replaces the local guess) and your
-        // permission level — and store them with the repository.
-
-        let (repository, outcome) = self.store.with(|conn| {
+        // Saved from local data first: registering never depends on GitHub being reachable.
+        let (mut repository, outcome) = self.store.with(|conn| {
             let (id, outcome) = store::save(conn, &local)?;
             Ok((store::load(conn, id)?, outcome))
         })?;
+
+        // R2: node id, your permission and GitHub's default branch, unless already known.
+        let mut github_warning = None;
+        if repository.github_node_id.is_none() {
+            match self.resolve_on_github(&repository) {
+                Ok(()) => repository = self.store.with(|conn| store::load(conn, repository.id))?,
+                Err(warning) => github_warning = Some(warning),
+            }
+        }
+
         Ok(Registration {
             repository: self.with_folders(repository),
             outcome,
+            github_warning,
         })
     }
 

@@ -65,6 +65,32 @@ pub(super) fn save(
     Ok((RepositoryId(id), outcome))
 }
 
+/// Stores what GitHub (R2) says about a repository. GitHub's default branch replaces the local
+/// guess; an empty repository (no default branch on GitHub) keeps the local one.
+pub(crate) fn store_github_details(
+    conn: &mut Connection,
+    id: RepositoryId,
+    details: &crate::github::GitHubDetails,
+) -> Result<()> {
+    let updated = conn.execute(
+        "UPDATE repositories
+            SET github_node_id = ?2,
+                viewer_permission = ?3,
+                default_branch = COALESCE(?4, default_branch)
+          WHERE id = ?1",
+        params![
+            id.0,
+            details.node_id,
+            details.viewer_permission,
+            details.default_branch
+        ],
+    )?;
+    if updated == 0 {
+        return Err(CoreError::RepositoryNotFound { id });
+    }
+    Ok(())
+}
+
 pub(super) fn remove(conn: &mut Connection, id: RepositoryId) -> Result<()> {
     let deleted = conn.execute("DELETE FROM repositories WHERE id = ?1", [id.0])?;
     if deleted == 0 {

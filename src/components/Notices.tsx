@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import type { Environment } from "../lib/core";
+import type { Environment, GitHubStatus } from "../lib/core";
 import { CloseIcon, WarningIcon } from "./icons";
 import { IconButton, RichText } from "./ui";
 
@@ -33,10 +33,23 @@ export function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: () => 
   );
 }
 
-/** Persistent warning when `git` or `gh` can't be found on the user's shell PATH. */
-export function ToolWarnings({ environment }: { environment: Environment | null }) {
+/**
+ * Persistent warning when `git` or `gh` can't be found on the user's shell PATH, or `gh` isn't
+ * logged in. Being offline isn't a warning: the app is built for it.
+ */
+export function ToolWarnings({
+  environment,
+  githubStatus,
+}: {
+  environment: Environment | null;
+  githubStatus: GitHubStatus | null;
+}) {
   const missing = environment ? [environment.git, environment.gh].filter((t) => !t.path) : [];
-  if (missing.length === 0) return null;
+  const signInProblem =
+    githubStatus?.state === "notAuthenticated" || githubStatus?.state === "error"
+      ? githubStatus.message
+      : null;
+  if (missing.length === 0 && !signInProblem) return null;
   return (
     <div className="space-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
       {missing.map((tool) => (
@@ -50,6 +63,14 @@ export function ToolWarnings({ environment }: { environment: Environment | null 
           </span>
         </p>
       ))}
+      {signInProblem && (
+        <p className="flex items-start gap-2">
+          <WarningIcon className="mt-px shrink-0 text-warning" />
+          <span>
+            <RichText text={signInProblem} />
+          </span>
+        </p>
+      )}
     </div>
   );
 }

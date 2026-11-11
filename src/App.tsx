@@ -10,6 +10,7 @@ import {
   pickRepositoryFolder,
   type CatalogOperation,
   type Environment,
+  type GitHubStatus,
   type Registration,
   type Repository,
   type RepositoryId,
@@ -24,6 +25,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<RepositoryId | null>(null);
   const [view, setView] = useState<View>("repositories");
   const [environment, setEnvironment] = useState<Environment | null>(null);
+  const [githubStatus, setGithubStatus] = useState<GitHubStatus | null>(null);
   const [catalog, setCatalog] = useState<Loadable<CatalogOperation[]>>({ state: "loading" });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [adding, setAdding] = useState(false);
@@ -43,13 +45,26 @@ export default function App() {
     return list;
   }, []);
 
+  // R1, then fill in GitHub details (R2) for repositories registered while GitHub was unreachable.
+  const checkGitHub = useCallback(async () => {
+    const status = await core.githubStatus();
+    setGithubStatus(status);
+    if (status.state === "signedIn") {
+      const updated = await core.refreshRepositoryDetails();
+      if (updated.length > 0) await reloadRepositories();
+    }
+  }, [reloadRepositories]);
+
   // Worktrees are read live from git, so pick up ones created or removed while the app was in the
-  // background.
+  // background. Re-check GitHub too, unless it's already fine.
   useEffect(() => {
-    const onFocus = () => void reloadRepositories().catch(() => {});
+    const onFocus = () => {
+      void reloadRepositories().catch(() => {});
+      if (githubStatus?.state !== "signedIn") void checkGitHub().catch(() => {});
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [reloadRepositories]);
+  }, [reloadRepositories, checkGitHub, githubStatus]);
 
   // Startup.
   useEffect(() => {
@@ -58,11 +73,12 @@ export default function App() {
       showError(error);
     });
     core.environment().then(setEnvironment, showError);
+    checkGitHub().catch(showError);
     core.operationCatalog().then(
       (value) => setCatalog({ state: "ready", value }),
       (error) => setCatalog({ state: "error", message: errorMessage(error) }),
     );
-  }, [reloadRepositories, showError]);
+  }, [reloadRepositories, showError, checkGitHub]);
 
   // Keep a valid selection: the first repository when nothing (or something removed) is selected.
   useEffect(() => {
@@ -94,7 +110,12 @@ export default function App() {
       await reloadRepositories();
       setSelectedId(registration.repository.id);
       setView("repositories");
-      showNotice("info", describeRegistration(registration));
+      if (registration.githubWarning) {
+        // Stays until dismissed, like errors: the user should read why details are missing.
+        showNotice("error", `${describeRegistration(registration)} ${registration.githubWarning}`);
+      } else {
+        showNotice("info", describeRegistration(registration));
+      }
     } catch (error) {
       showError(error);
     } finally {
@@ -151,7 +172,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [addRepository, removeRepository, notice, view, selected]);
 
-  const banner = <ToolWarnings environment={environment} />;
+  const banner = <ToolWarnings environment={environment} githubStatus={githubStatus} />;
 
   return (
     <div className="flex h-full">
@@ -170,6 +191,7 @@ export default function App() {
           <SettingsView
             catalog={catalog}
             environment={environment}
+            githubStatus={githubStatus}
             banner={banner}
             onClose={() => setView("repositories")}
           />

@@ -4,7 +4,8 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::{
-    CatalogOperation, Core, Environment, ErrorMessage, Registration, Repository, RepositoryId,
+    CatalogOperation, Core, Environment, ErrorMessage, GitHubStatus, Registration, Repository,
+    RepositoryId,
 };
 use tauri::{AppHandle, Manager};
 
@@ -31,6 +32,16 @@ where
 #[tauri::command]
 pub async fn environment(app: AppHandle) -> Result<Environment, ErrorMessage> {
     with_core(app, |core| Ok(core.environment())).await
+}
+
+#[tauri::command]
+pub async fn github_status(app: AppHandle) -> Result<GitHubStatus, ErrorMessage> {
+    with_core(app, |core| Ok(core.github_status())).await
+}
+
+#[tauri::command]
+pub async fn refresh_repository_details(app: AppHandle) -> Result<Vec<Repository>, ErrorMessage> {
+    with_core(app, |core| core.refresh_repository_details()).await
 }
 
 #[tauri::command]

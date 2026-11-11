@@ -28,6 +28,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::environment,
+            commands::github_status,
+            commands::refresh_repository_details,
             commands::operation_catalog,
             commands::list_repositories,
             commands::register_repository,

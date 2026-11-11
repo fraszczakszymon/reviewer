@@ -12,27 +12,29 @@
 //!   [`registry`] (repository registry), [`catalog`] (GitHub operation catalog),
 //!   [`environment`] (tool and storage status for Settings).
 //!
-//! Integration seams (wired in later):
-//! - **GitHub client** — a `reviewer_github` client goes into [`CoreConfig`] and is held by [`Core`].
-//!   R1 (viewer login) belongs in a startup/status method next to [`Core::environment`]; R2
-//!   (node id, default branch, permission) belongs in [`Core::register_repository`], between local
-//!   resolution and persisting (see the comment there). The `repositories` table already has
-//!   nullable `github_node_id` and `viewer_permission` columns for it.
+//! Integration seams:
+//! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
+//!   (the app uses the `gh` CLI client; tests use `FakeGitHub`). See [`github`].
 //! - **Git layer** — `reviewer_git` takes over git work (fetching, diffs). It should receive the
 //!   same [`ToolEnv`] so it resolves `git` on the user's shell PATH.
 
 pub mod catalog;
 pub mod environment;
 pub mod error;
+pub mod github;
 pub mod registry;
 mod storage;
 pub mod tools;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use reviewer_github::{Client, GitHub};
 
 pub use catalog::CatalogOperation;
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
+pub use github::GitHubStatus;
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use reviewer_github::catalog::{Access, OperationId};
 pub use tools::ToolEnv;
@@ -41,10 +43,24 @@ use storage::Store;
 
 /// How to open a [`Core`]. The caller injects everything environment-specific, so the app passes
 /// its Application Support directory and shell PATH while tests pass temp dirs.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct CoreConfig {
     data_dir: PathBuf,
     tools: ToolEnv,
+    github: Option<SharedGitHub>,
+}
+
+/// The GitHub client the core uses: the `gh` CLI client in the app, `FakeGitHub` in tests.
+pub type SharedGitHub = Arc<dyn GitHub + Send + Sync>;
+
+impl std::fmt::Debug for CoreConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CoreConfig")
+            .field("data_dir", &self.data_dir)
+            .field("tools", &self.tools)
+            .field("github", &self.github.as_ref().map(|_| "custom"))
+            .finish()
+    }
 }
 
 impl CoreConfig {
@@ -53,7 +69,14 @@ impl CoreConfig {
         Self {
             data_dir: data_dir.into(),
             tools: ToolEnv::inherited(),
+            github: None,
         }
+    }
+
+    /// The GitHub client. Defaults to the `gh` CLI client on the same PATH as [`Self::tools`].
+    pub fn github(mut self, github: SharedGitHub) -> Self {
+        self.github = Some(github);
+        self
     }
 
     /// The environment spawned `git`/`gh` processes get (PATH and extra variables).
@@ -69,15 +92,20 @@ impl CoreConfig {
 pub struct Core {
     store: Store,
     tools: ToolEnv,
+    github: SharedGitHub,
 }
 
 impl Core {
     /// Opens (creating if needed) the local database and brings its schema up to date.
     pub fn open(config: CoreConfig) -> Result<Self> {
         let store = Store::open(&config.data_dir)?;
+        let github = config
+            .github
+            .unwrap_or_else(|| Arc::new(Client::gh(config.tools.search_path())));
         Ok(Self {
             store,
             tools: config.tools,
+            github,
         })
     }
 
