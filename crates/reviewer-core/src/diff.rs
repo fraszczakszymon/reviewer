@@ -16,6 +16,17 @@
 //! from the new side (the head commit, at the new path) and their old line numbers follow from a
 //! constant offset. Showing a full file is the same as expanding every gap.
 //!
+//! **Hide whitespace** ([`DiffOptions::ignore_whitespace`], GitHub's `?w=1`): the `*_with`
+//! methods take [`DiffOptions`]. With whitespace hidden, display hunks come from `git diff -w`
+//! while every file keeps the change blocks of the normal diff, because applied state is keyed on
+//! those. Each shown removed or added line carries the index of the normal block that removes the
+//! same old-side line or adds the same new-side line; a line the two diffs aligned differently
+//! has no block (unmapped). Blocks that only change whitespace are shown in no hunk, files whose
+//! changes are all whitespace stay listed without hunks, and additions and deletions count the
+//! shown lines. The mapping itself lives in `reviewer-git` (its `whitespace` module). Gaps follow
+//! the shown hunks; unchanged lines read the same on both sides once whitespace is ignored, and
+//! are read from the new side as always.
+//!
 //! Noise rules are the defaults for now; per-repository patterns arrive with repository settings.
 
 use reviewer_git as git;
@@ -60,11 +71,29 @@ impl DiffCommits {
     }
 }
 
+/// How a diff is computed: the viewer's choices (see the module docs).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DiffOptions {
+    /// Hide whitespace-only changes, like `git diff -w`.
+    pub ignore_whitespace: bool,
+}
+
+impl From<DiffOptions> for git::DiffOptions {
+    fn from(options: DiffOptions) -> Self {
+        Self {
+            ignore_whitespace: options.ignore_whitespace,
+        }
+    }
+}
+
 /// Everything the viewer shows for one diff, file by file in git's order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiffView {
     pub commits: DiffCommits,
+    /// The options this view was computed with; [`Core::diff_file_with`] takes the same.
+    pub options: DiffOptions,
     pub files: Vec<DiffFile>,
     /// Added and removed lines over all files.
     pub additions: u32,
@@ -210,6 +239,16 @@ impl Core {
         repository: RepositoryId,
         revision: &git::Revision,
     ) -> Result<DiffView> {
+        self.diff_revision_with(repository, revision, DiffOptions::default())
+    }
+
+    /// [`Core::diff_revision`] with options, such as hiding whitespace (see the module docs).
+    pub fn diff_revision_with(
+        &self,
+        repository: RepositoryId,
+        revision: &git::Revision,
+        options: DiffOptions,
+    ) -> Result<DiffView> {
         let repo = self.open_git_repo(repository)?;
         for commit in [&revision.head, &revision.merge_base] {
             if !repo.has_commit(commit).map_err(git_error)? {
@@ -217,7 +256,7 @@ impl Core {
             }
         }
         let diff = repo
-            .diff_revision(revision, &git::NoiseRules::default())
+            .diff_revision_with(revision, &git::NoiseRules::default(), &options.into())
             .map_err(git_error)?;
         let files = diff
             .files
@@ -226,6 +265,7 @@ impl Core {
             .collect::<Result<Vec<_>>>()?;
         Ok(DiffView {
             commits: revision.into(),
+            options,
             additions: files.iter().map(|f| f.additions).sum(),
             deletions: files.iter().map(|f| f.deletions).sum(),
             files,
@@ -240,6 +280,17 @@ impl Core {
         repository: RepositoryId,
         base_ref: &str,
         head_ref: &str,
+    ) -> Result<DiffView> {
+        self.diff_between_with(repository, base_ref, head_ref, DiffOptions::default())
+    }
+
+    /// [`Core::diff_between`] with options, such as hiding whitespace.
+    pub fn diff_between_with(
+        &self,
+        repository: RepositoryId,
+        base_ref: &str,
+        head_ref: &str,
+        options: DiffOptions,
     ) -> Result<DiffView> {
         let revision = {
             let repo = self.open_git_repo(repository)?;
@@ -258,7 +309,7 @@ impl Core {
                 merge_base,
             }
         };
-        self.diff_revision(repository, &revision)
+        self.diff_revision_with(repository, &revision, options)
     }
 
     /// One file of a revision's diff with all of its hunks, including a noise file's (which
@@ -269,9 +320,20 @@ impl Core {
         revision: &git::Revision,
         path: &str,
     ) -> Result<DiffFile> {
+        self.diff_file_with(repository, revision, path, DiffOptions::default())
+    }
+
+    /// [`Core::diff_file`] with the options of the view it belongs to ([`DiffView::options`]).
+    pub fn diff_file_with(
+        &self,
+        repository: RepositoryId,
+        revision: &git::Revision,
+        path: &str,
+        options: DiffOptions,
+    ) -> Result<DiffFile> {
         let repo = self.open_git_repo(repository)?;
         let diff = repo
-            .diff_revision(revision, &git::NoiseRules::default())
+            .diff_revision_with(revision, &git::NoiseRules::default(), &options.into())
             .map_err(git_error)?;
         let file = diff.file(path).ok_or_else(|| CoreError::Git {
             command: format!("git diff {}", path),
@@ -530,7 +592,7 @@ fn parse_oid(value: &str) -> Result<git::Oid> {
     })
 }
 
-fn missing_commit(commit: &str) -> CoreError {
+pub(crate) fn missing_commit(commit: &str) -> CoreError {
     CoreError::Git {
         command: format!("git cat-file -e {commit}"),
         stderr: format!(
@@ -540,7 +602,7 @@ fn missing_commit(commit: &str) -> CoreError {
 }
 
 /// `reviewer-git` errors as messages for the user.
-fn git_error(error: git::Error) -> CoreError {
+pub(crate) fn git_error(error: git::Error) -> CoreError {
     match error {
         git::Error::Spawn(source) if source.kind() == std::io::ErrorKind::NotFound => {
             CoreError::GitNotFound

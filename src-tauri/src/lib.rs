@@ -59,6 +59,7 @@ pub fn run() {
             commands::diff_file,
             commands::diff_context,
             commands::diff_full_file,
+            commands::revision_commits,
             commands::sync_now,
             commands::sync_progress,
             commands::newer_revision,

@@ -4,9 +4,9 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::{
-    CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffView, Environment,
-    ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, NewerRevision, PrFilter,
-    PullRequestList, Registration, Repository, RepositoryId,
+    CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions, DiffView,
+    Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, NewerRevision, PrFilter,
+    PullRequestList, Registration, Repository, RepositoryId, RevisionCommit,
 };
 use tauri::{AppHandle, Manager};
 
@@ -258,9 +258,15 @@ pub async fn diff_between(
     repository: RepositoryId,
     base_ref: String,
     head_ref: String,
+    options: Option<DiffOptions>,
 ) -> Result<DiffView, ErrorMessage> {
     with_core(app, move |core| {
-        core.diff_between(repository, &base_ref, &head_ref)
+        core.diff_between_with(
+            repository,
+            &base_ref,
+            &head_ref,
+            options.unwrap_or_default(),
+        )
     })
     .await
 }
@@ -270,9 +276,14 @@ pub async fn diff_revision(
     app: AppHandle,
     repository: RepositoryId,
     commits: DiffCommits,
+    options: Option<DiffOptions>,
 ) -> Result<DiffView, ErrorMessage> {
     with_core(app, move |core| {
-        core.diff_revision(repository, &commits.to_revision()?)
+        core.diff_revision_with(
+            repository,
+            &commits.to_revision()?,
+            options.unwrap_or_default(),
+        )
     })
     .await
 }
@@ -283,9 +294,15 @@ pub async fn diff_file(
     repository: RepositoryId,
     commits: DiffCommits,
     path: String,
+    options: Option<DiffOptions>,
 ) -> Result<DiffFile, ErrorMessage> {
     with_core(app, move |core| {
-        core.diff_file(repository, &commits.to_revision()?, &path)
+        core.diff_file_with(
+            repository,
+            &commits.to_revision()?,
+            &path,
+            options.unwrap_or_default(),
+        )
     })
     .await
 }
@@ -297,6 +314,19 @@ pub async fn diff_context(
     request: ContextRequest,
 ) -> Result<Vec<DiffLine>, ErrorMessage> {
     with_core(app, move |core| core.diff_context(repository, &request)).await
+}
+
+/// The commits of a revision (a followed PR's Commits tab), oldest first. Works offline.
+#[tauri::command]
+pub async fn revision_commits(
+    app: AppHandle,
+    repository: RepositoryId,
+    commits: DiffCommits,
+) -> Result<Vec<RevisionCommit>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.revision_commits(repository, &commits.to_revision()?)
+    })
+    .await
 }
 
 #[tauri::command]
