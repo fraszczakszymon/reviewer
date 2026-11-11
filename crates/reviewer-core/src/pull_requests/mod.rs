@@ -229,6 +229,11 @@ impl Core {
         })
     }
 
+    /// Your GitHub login as R1 last reported it, if it ever did.
+    pub(crate) fn viewer_login(&self) -> Result<Option<String>> {
+        self.store.with(|conn| store::viewer_login(conn))
+    }
+
     /// Remembers your GitHub login (from R1), so the list can tell your PRs apart offline.
     pub(crate) fn remember_viewer_login(&self, login: &str) -> Result<()> {
         self.store

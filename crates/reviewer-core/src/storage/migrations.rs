@@ -62,6 +62,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 12,
         sql: include_str!("migrations/0012_review_threads.sql"),
     },
+    Migration {
+        version: 13,
+        sql: include_str!("migrations/0013_github_audit_log.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {
@@ -102,7 +106,7 @@ mod tests {
         let version: u32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, MIGRATIONS.len() as u32);
+        assert_eq!(version, MIGRATIONS.last().unwrap().version);
         // Re-applying is a no-op.
         apply(&mut conn).unwrap();
     }

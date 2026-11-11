@@ -86,6 +86,9 @@ pub fn run() {
             commands::open_in_editor,
             commands::pull_request_threads,
             commands::mark_pull_request_opened,
+            commands::publish_preview,
+            commands::publish_review,
+            commands::audit_log,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

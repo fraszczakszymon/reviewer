@@ -10,6 +10,7 @@ import { DiscussionsTab } from "../pr/DiscussionsTab";
 import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
+import { useReviewDialog } from "../publish/ReviewButton";
 import { ChangesView } from "../structure/ChangesView";
 import { useMarkOpened, usePrThreads } from "../threads/store";
 import type { ThreadsSource } from "../threads/useThreads";
@@ -106,6 +107,17 @@ export function FollowedPrView({
   );
   useMarkOpened(pr, active, prThreads.generation, onSeen);
 
+  // Publishing (ticket 17): "Review (N)" in the header, or ⌘↵.
+  const review = useReviewDialog({
+    pr,
+    draftCount: drafts?.length ?? null,
+    active,
+    onMoved: (report) => {
+      setMoved(report.pullRequest);
+      onRevisionMoved?.();
+    },
+  });
+
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions.
   useEffect(() => {
     if (!active) return;
@@ -189,11 +201,14 @@ export function FollowedPrView({
         onBack={onBack}
         onUnfollow={onUnfollow}
         actions={
-          <DraftsHeaderButton
-            repositoryId={pr.repositoryId}
-            number={pr.number}
-            count={drafts?.length ?? null}
-          />
+          <>
+            <DraftsHeaderButton
+              repositoryId={pr.repositoryId}
+              number={pr.number}
+              count={drafts?.length ?? null}
+            />
+            {review.button}
+          </>
         }
       />
       {banner}
@@ -238,6 +253,7 @@ export function FollowedPrView({
           );
         })}
       </div>
+      {review.element}
     </div>
   );
 }

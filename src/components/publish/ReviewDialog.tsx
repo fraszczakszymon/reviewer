@@ -1,0 +1,545 @@
+/**
+ * The review dialog (spec: user stories 74–79, 127; ticket 17): the summary, Comment / Approve /
+ * Request changes, and every comment exactly as it will be sent (the core's preview), then
+ * Publish (`⌘↵`). Approve and Request changes are hidden on your own PRs. While publishing it
+ * shows "Posting 2/5 comments…"; a refusal or failure is explained in place, with "Move to
+ * `f00ba12`" when the PR moved on GitHub. Offline it still opens, with Publish disabled.
+ */
+import clsx from "clsx";
+import { AlertIcon, FileIcon } from "@primer/octicons-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  core,
+  errorMessage,
+  onPublishProgress,
+  PublishError,
+  type FollowedPr,
+  type MoveReport,
+  type MovedTo,
+  type PreviewComment,
+  type PublishedReview,
+  type PublishFailure,
+  type PublishPreview,
+  type PublishProgress,
+  type ReviewEvent,
+} from "../../lib/core";
+import { Markdown } from "../conversation/Markdown";
+import { notifyDraftsChanged, usePrDrafts } from "../drafts/store";
+import { shortOid } from "../prs/format";
+import { Button, IconButton, Kbd, RichText } from "../ui";
+import { EVENT_HINT, EVENT_LABEL, plural, previewLocation, progressText } from "./format";
+import { syncAndWait } from "./online";
+
+/** Summaries and events being written, per PR, kept while the dialog is closed. */
+const summaries = new Map<string, string>();
+const events = new Map<string, ReviewEvent>();
+
+const EVENTS: ReviewEvent[] = ["comment", "approve", "requestChanges"];
+
+export function ReviewDialog({
+  pr,
+  offline,
+  onClose,
+  onPublished,
+  onMoved,
+}: {
+  pr: FollowedPr;
+  /** GitHub looks unreachable: Publish is disabled. */
+  offline: boolean;
+  onClose: () => void;
+  onPublished: (review: PublishedReview) => void;
+  /** The review moved to another revision from here. */
+  onMoved: (report: MoveReport) => void;
+}) {
+  const key = `${pr.repositoryId}#${pr.number}`;
+  const [summary, setSummaryState] = useState(() => summaries.get(key) ?? "");
+  const [event, setEventState] = useState<ReviewEvent>(() => events.get(key) ?? "comment");
+  const [writing, setWriting] = useState(true);
+  const [preview, setPreview] = useState<PublishPreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [progress, setProgress] = useState<PublishProgress | null>(null);
+  const [failure, setFailure] = useState<PublishFailure | null>(null);
+  const { drafts } = usePrDrafts(pr.repositoryId, pr.number);
+  const area = useRef<HTMLTextAreaElement>(null);
+
+  const setSummary = (value: string) => {
+    setSummaryState(value);
+    summaries.set(key, value);
+  };
+  const setEvent = (value: ReviewEvent) => {
+    setEventState(value);
+    events.set(key, value);
+  };
+
+  // The preview: exactly what would be sent, reloaded as the summary, the event or the drafts
+  // change (typing is debounced).
+  const loaded = useRef(false);
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(
+      () => {
+        core.publishPreview(pr.repositoryId, pr.number, { body: summary, event }).then(
+          (value) => {
+            if (cancelled) return;
+            loaded.current = true;
+            setPreview(value);
+            setPreviewError(null);
+          },
+          (error) => !cancelled && setPreviewError(errorMessage(error)),
+        );
+      },
+      loaded.current ? 250 : 0,
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [pr.repositoryId, pr.number, pr.pinnedRevision.number, summary, event, drafts]);
+
+  // GitHub refuses Approve and Request changes on your own PR: they aren't offered.
+  const own = preview?.ownPullRequest ?? false;
+  useEffect(() => {
+    if (own && event !== "comment") setEvent("comment");
+    // `setEvent` only writes state and the per-PR memory.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [own, event]);
+
+  // Progress of this PR's publish.
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    onPublishProgress((update) => {
+      if (active && update.repositoryId === pr.repositoryId && update.number === pr.number) {
+        setProgress(update.progress);
+      }
+    }).then(
+      (stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [pr.repositoryId, pr.number]);
+
+  // Grow the summary box with its text.
+  useLayoutEffect(() => {
+    const element = area.current;
+    if (!element) return;
+    element.style.height = "auto";
+    const borders = element.offsetHeight - element.clientHeight;
+    element.style.height = `${Math.min(element.scrollHeight + borders, 240)}px`;
+  }, [summary, writing]);
+
+  useEffect(() => {
+    area.current?.focus();
+  }, []);
+
+  // Esc closes (unless publishing), before the app's Esc leaves the PR.
+  useEffect(() => {
+    const onKeyDown = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key !== "Escape" || keyEvent.defaultPrevented || keyEvent.isComposing) return;
+      keyEvent.preventDefault();
+      keyEvent.stopImmediatePropagation();
+      if (!publishing) onClose();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [publishing, onClose]);
+
+  const blocked = preview?.blocked ?? null;
+  const canPublish = !!preview && !blocked && !offline && !publishing;
+
+  const publish = async () => {
+    if (!canPublish) return;
+    setPublishing(true);
+    setFailure(null);
+    setProgress(null);
+    try {
+      const review = await core.publishReview(pr.repositoryId, pr.number, {
+        body: summary,
+        event,
+      });
+      summaries.delete(key);
+      events.delete(key);
+      notifyDraftsChanged();
+      onPublished(review);
+    } catch (error) {
+      const failed: PublishFailure =
+        error instanceof PublishError
+          ? error.failure
+          : {
+              code: "unknown",
+              message: errorMessage(error),
+              movedTo: null,
+              pendingReviewLeft: false,
+            };
+      setFailure(failed);
+      setProgress(null);
+      setPublishing(false);
+    }
+  };
+
+  const shown = failure ?? blocked;
+  const comments = preview?.comments ?? [];
+  const threads = comments.filter((comment) => comment.placement !== "summary").length;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[8vh]"
+      onMouseDown={(mouse) => {
+        if (mouse.target === mouse.currentTarget && !publishing) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="review-dialog-title"
+        className="flex max-h-[84vh] w-[min(46rem,94vw)] flex-col rounded-lg border border-separator bg-raised text-sm shadow-xl"
+        onKeyDown={(keyEvent) => {
+          // Keys typed here never reach the diff's shortcuts behind the dialog.
+          keyEvent.stopPropagation();
+          if (keyEvent.key === "Enter" && keyEvent.metaKey && !keyEvent.shiftKey) {
+            keyEvent.preventDefault();
+            void publish();
+          }
+        }}
+      >
+        <header className="flex shrink-0 items-center gap-2 border-b border-separator px-4 py-2.5">
+          <h2 id="review-dialog-title" className="min-w-0 truncate text-base font-semibold">
+            Review <span className="font-normal text-muted">#{pr.number}</span>{" "}
+            <span className="font-normal">{pr.title}</span>
+          </h2>
+          <span
+            className="ml-auto shrink-0 font-mono text-xs text-muted"
+            title={`The review is started at the pinned head, ${pr.pinnedRevision.headOid}`}
+          >
+            at {shortOid(pr.pinnedRevision.headOid)}
+          </span>
+          <IconButton label="Close (Esc)" onClick={onClose} disabled={publishing}>
+            <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth={1.4} />
+            </svg>
+          </IconButton>
+        </header>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+          <section aria-label="Summary">
+            <div className="mb-1 flex items-center gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Summary</h3>
+              <span className="ml-auto flex items-center gap-0.5">
+                <Tab selected={writing} onClick={() => setWriting(true)}>
+                  Write
+                </Tab>
+                <Tab selected={!writing} onClick={() => setWriting(false)}>
+                  Preview
+                </Tab>
+              </span>
+            </div>
+            {writing ? (
+              <textarea
+                ref={area}
+                value={summary}
+                disabled={publishing}
+                onChange={(change) => setSummary(change.target.value)}
+                rows={3}
+                placeholder="Leave a summary (markdown, optional with comments)."
+                className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
+              />
+            ) : (
+              <div className="min-h-[4.5rem] rounded border border-separator bg-window px-3 py-2">
+                {preview?.body.trim() ? (
+                  // Exactly as sent: with any comments that can only go into the summary.
+                  <Markdown>{preview.body}</Markdown>
+                ) : (
+                  <p className="text-subtle">No summary.</p>
+                )}
+              </div>
+            )}
+          </section>
+
+          <fieldset>
+            <legend className="sr-only">Review outcome</legend>
+            <div className="flex flex-wrap gap-2">
+              {EVENTS.filter((choice) => choice === "comment" || !own).map((choice) => (
+                <label
+                  key={choice}
+                  title={EVENT_HINT[choice]}
+                  className={clsx(
+                    "flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1",
+                    event === choice ? "border-accent/60 bg-accent/10" : "border-separator",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`review-event-${key}`}
+                    className="accent-[rgb(var(--accent))]"
+                    checked={event === choice}
+                    disabled={publishing}
+                    onChange={() => setEvent(choice)}
+                  />
+                  <span className="font-medium">{EVENT_LABEL[choice]}</span>
+                </label>
+              ))}
+              {own && (
+                <span className="self-center text-xs text-subtle">
+                  Your own PR: GitHub only takes comments.
+                </span>
+              )}
+            </div>
+          </fieldset>
+
+          <section aria-label="Comments to send">
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+              {preview
+                ? comments.length === 0
+                  ? "No comments"
+                  : `${plural(comments.length, "comment")} as they'll be sent`
+                : "Comments"}
+            </h3>
+            {previewError && <p className="selectable text-danger">{previewError}</p>}
+            {!preview && !previewError ? (
+              <p className="text-subtle">Loading…</p>
+            ) : (
+              <ol className="space-y-2">
+                {comments.map((comment) => (
+                  <li key={comment.draftId}>
+                    <CommentPreview comment={comment} />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+
+        {shown && (
+          <Problem
+            failure={shown}
+            pr={pr}
+            onMoved={(report) => {
+              setFailure(null);
+              onMoved(report);
+            }}
+          />
+        )}
+
+        <footer className="flex shrink-0 items-center gap-2 border-t border-separator px-4 py-2.5">
+          <p className="min-w-0 flex-1 truncate text-xs text-muted" role="status">
+            {publishing ? (
+              <span className="text-fg">{progress ? progressText(progress) : "Publishing…"}</span>
+            ) : offline ? (
+              <>
+                <span className="text-warning">You're offline. Drafts stay saved.</span>{" "}
+                <button
+                  type="button"
+                  onClick={() => void core.syncNow().catch(() => {})}
+                  className="rounded-sm text-accent hover:underline"
+                  title="Sync now to check whether GitHub can be reached (⌘⇧R)"
+                >
+                  Check again
+                </button>
+              </>
+            ) : preview ? (
+              summaryLine(threads, comments.length - threads, event)
+            ) : null}
+          </p>
+          <span className="flex items-center gap-1 text-2xs text-subtle">
+            <Kbd>⌘↵</Kbd> publish
+          </span>
+          <Button onClick={onClose} disabled={publishing}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!canPublish}
+            onClick={() => void publish()}
+            title={
+              offline
+                ? "You're offline. Drafts stay saved."
+                : (blocked?.message ?? "Publish the review on GitHub (⌘↵)")
+            }
+          >
+            {publishing ? "Publishing…" : "Publish"}
+          </Button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+/** "3 threads, 1 in the summary · Comment". */
+function summaryLine(threads: number, inSummary: number, event: ReviewEvent): string {
+  const inBody = inSummary > 0 ? `, ${inSummary} in the summary` : "";
+  return `${plural(threads, "thread")}${inBody} · ${EVENT_LABEL[event]}`;
+}
+
+/** One comment as it will be sent: where it goes, how, and its rendered body. */
+function CommentPreview({ comment }: { comment: PreviewComment }) {
+  const location = previewLocation(comment);
+  return (
+    <article className="rounded-md border border-separator bg-surface">
+      <header className="flex items-center gap-2 border-b border-separator px-2.5 py-1 text-xs">
+        <FileIcon size={12} className="shrink-0 text-subtle" />
+        <span className="min-w-0 truncate font-mono" title={comment.path}>
+          {comment.path}
+        </span>
+        <span className="shrink-0 text-muted">· {location}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          {comment.kind === "suggestion" && <Tag>Suggestion</Tag>}
+          {comment.placement === "line" ? (
+            <Tag>Line comment</Tag>
+          ) : comment.placement === "file" ? (
+            <Tag tone={comment.outsideDiff ? "warning" : "neutral"}>
+              {comment.outsideDiff ? "File comment (outside the diff)" : "File comment"}
+            </Tag>
+          ) : (
+            <Tag tone="warning">In the summary (file not in the diff)</Tag>
+          )}
+        </span>
+      </header>
+      <div className="px-3 py-2">
+        <Markdown>{comment.body}</Markdown>
+      </div>
+    </article>
+  );
+}
+
+/** Why publishing is refused or failed, with what can be done about it. */
+function Problem({
+  failure,
+  pr,
+  onMoved,
+}: {
+  failure: PublishFailure;
+  pr: FollowedPr;
+  onMoved: (report: MoveReport) => void;
+}) {
+  // A failure that cleaned up after itself is a warning; the rest need attention.
+  const tone =
+    failure.code === "publish_failed"
+      ? "border-warning/40 bg-warning/10"
+      : "border-danger/30 bg-danger/[0.07]";
+  return (
+    <div
+      role="alert"
+      className={clsx("mx-4 mb-2 flex shrink-0 items-start gap-2 rounded-md border px-3 py-2", tone)}
+    >
+      <AlertIcon size={14} className="mt-0.5 shrink-0 text-warning" />
+      <div className="selectable min-w-0 flex-1 space-y-1.5">
+        <p>
+          <RichText text={failure.message} />
+        </p>
+        {failure.movedTo && <MoveAction pr={pr} movedTo={failure.movedTo} onMoved={onMoved} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Move to `f00ba12`": fetches the revision first when no sync has yet, then moves the review
+ * there with the existing move. Honest about what follows: drafts stay on the old revision until
+ * re-anchoring (ticket 16) exists.
+ */
+function MoveAction({
+  pr,
+  movedTo,
+  onMoved,
+}: {
+  pr: FollowedPr;
+  movedTo: MovedTo;
+  onMoved: (report: MoveReport) => void;
+}) {
+  const [moving, setMoving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pinned = shortOid(pr.pinnedRevision.headOid);
+
+  const move = async () => {
+    setError(null);
+    try {
+      let revision = movedTo.revision;
+      if (revision === null) {
+        setMoving("Fetching…");
+        await syncAndWait();
+        const fresh = await core.followedPullRequest(pr.repositoryId, pr.number);
+        const found =
+          fresh.latest.headOid === movedTo.headOid &&
+          fresh.latest.number !== fresh.pinnedRevision.number;
+        if (!found) {
+          throw new Error(
+            `Reviewer couldn't fetch ${movedTo.name} yet. Check the sync status in the sidebar, then try again.`,
+          );
+        }
+        revision = fresh.latest.number;
+      }
+      setMoving("Moving…");
+      const report = await core.moveToRevision(pr.repositoryId, pr.number, revision);
+      setMoving(null);
+      onMoved(report);
+    } catch (failure) {
+      setMoving(null);
+      setError(errorMessage(failure));
+    }
+  };
+
+  return (
+    <>
+      <p className="text-muted">
+        Moving keeps your drafts, but they stay written against <code className="font-mono">{pinned}</code>:
+        carrying them over to a new revision (re-anchoring) isn't built yet, so they can't be
+        published from <code className="font-mono">{movedTo.name}</code>. You'd copy what you need
+        into new drafts there.
+      </p>
+      <div className="flex items-center gap-2">
+        <Button disabled={moving !== null} onClick={() => void move()}>
+          {moving ?? (
+            <>
+              Move to <span className="font-mono">{movedTo.name}</span>
+            </>
+          )}
+        </Button>
+        {error && <span className="text-danger">{error}</span>}
+      </div>
+    </>
+  );
+}
+
+function Tag({ tone = "neutral", children }: { tone?: "neutral" | "warning"; children: ReactNode }) {
+  return (
+    <span
+      className={clsx(
+        "rounded px-1.5 py-px text-2xs font-medium",
+        tone === "neutral" ? "bg-fg/[0.06] text-muted" : "bg-warning/15 text-warning",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function Tab({
+  selected,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={clsx(
+        "h-5 rounded px-1.5 text-xs",
+        selected ? "bg-fg/10 font-medium text-fg" : "text-muted hover:text-fg",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
