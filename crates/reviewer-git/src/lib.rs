@@ -5,8 +5,16 @@
 //!   compute merge-bases and [`Revision`]s, delete a PR's refs. Nothing is
 //!   ever checked out; HEAD, index and working tree of every worktree stay
 //!   untouched.
+//! - **Diffs** ([`Repo::diff_revision`], [`Repo::diff`]): GitHub's three-dot
+//!   diff (merge-base → head) with rename detection, produced by the `git`
+//!   CLI with user configuration neutralized, parsed into [`FileDiff`]s with
+//!   numbered [`DisplayHunk`]s.
+//! - **Change block engine** ([`ChangeBlock`], [`BlockId`]): zero-context
+//!   blocks with content-based identities, mapped onto display hunks, plus
+//!   [`diff_of_diffs`].
 //! - **Blob reads** ([`Repo::read_file`], [`Repo::read_lines`]) with gix,
 //!   offline.
+//! - **Noise files** ([`NoiseRules`], [`Repo::classify_noise`]).
 //! - **Worktrees** for the editor launcher ([`Repo::worktrees`],
 //!   [`Repo::add_managed_worktree`] …).
 //!
@@ -14,15 +22,26 @@
 //! Requires git ≥ 2.40 ([`MIN_GIT_VERSION`]).
 
 mod blob;
+mod blocks;
 mod command;
+mod diff;
 mod error;
+mod noise;
 mod oid;
 mod repo;
 mod worktree;
 
 pub use blob::{LineSlice, looks_binary, split_lines};
+pub use blocks::{
+    AppliedState, BlockId, BlockKind, ChangeBlock, DiffOfDiffsChange, DiffOfDiffsLine, block_hash,
+    diff_of_diffs,
+};
 pub use command::{Git, GitVersion, MIN_GIT_VERSION};
+pub use diff::{Diff, DiffDelta, DiffLine, DisplayHunk, FileDiff, FileStatus, LineKind};
 pub use error::{Error, Result};
+pub use noise::{
+    DEFAULT_NOISE_PATTERNS, NoiseAttributes, NoiseReason, NoiseRules, glob_match, is_migration,
+};
 pub use oid::Oid;
 pub use repo::{Repo, Revision, refs};
 pub use worktree::Worktree;
