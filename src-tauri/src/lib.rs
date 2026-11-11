@@ -34,6 +34,12 @@ pub fn run() {
             commands::list_repositories,
             commands::register_repository,
             commands::remove_repository,
+            commands::pull_request_list,
+            commands::refresh_pull_request_list,
+            commands::follow_pull_request,
+            commands::unfollow_pull_request,
+            commands::list_followed_pull_requests,
+            commands::followed_pull_request,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");
