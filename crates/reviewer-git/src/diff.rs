@@ -8,6 +8,10 @@
 //! the head commit rather than from any working tree. That keeps hunks
 //! identical to GitHub's for comment anchoring and keeps block identities
 //! stable from one machine state to the next.
+//!
+//! [`DiffOptions::ignore_whitespace`] swaps the display hunks for `git diff
+//! -w` ones while keeping the normal diff's change blocks (see the
+//! `whitespace` module).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -18,6 +22,7 @@ use crate::error::{Error, Result};
 use crate::noise::NoiseRules;
 use crate::oid::Oid;
 use crate::repo::{Repo, Revision};
+use crate::whitespace;
 
 /// Global `git -c` overrides applied to every diff (and attribute) run.
 const DIFF_CONFIG: &[&str] = &[
@@ -57,6 +62,19 @@ const DIFF_FLAGS: &[&str] = &[
     "--submodule=short",
     "--inter-hunk-context=0",
 ];
+
+/// How a diff is computed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DiffOptions {
+    /// Hide whitespace-only changes, like `git diff -w` (GitHub's `?w=1`).
+    /// Only the display hunks change: every file keeps the change blocks of
+    /// the normal diff (applied state is keyed on them), and each shown line
+    /// points at the normal block that changes the same line, or at none
+    /// when the two diffs aligned it differently. A file whose changes are
+    /// all whitespace stays listed, without hunks. Additions and deletions
+    /// count the shown lines.
+    pub ignore_whitespace: bool,
+}
 
 /// What happened to a file between the two commits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -251,20 +269,52 @@ impl Repo {
     /// For GitHub's three-dot semantics pass the merge-base as `from`, or use
     /// [`Repo::diff_revision`].
     pub fn diff(&self, from: &Oid, to: &Oid, is_noise: impl Fn(&str) -> bool) -> Result<Diff> {
+        self.diff_with(from, to, is_noise, &DiffOptions::default())
+    }
+
+    /// [`Repo::diff`] with options (see [`DiffOptions`]).
+    pub fn diff_with(
+        &self,
+        from: &Oid,
+        to: &Oid,
+        is_noise: impl Fn(&str) -> bool,
+        options: &DiffOptions,
+    ) -> Result<Diff> {
         let entries = self.raw_entries(from, to)?;
         let display = parse_patch(&self.run_diff(from, to, &["-p", "-U3"])?)?;
         let zero = parse_patch(&self.run_diff(from, to, &["-p", "-U0"])?)?;
-        assemble(from, to, entries, display, zero, is_noise)
+        if !options.ignore_whitespace {
+            return assemble(from, to, entries, display, zero, is_noise);
+        }
+        let owners = section_owners(&entries, &display);
+        let hidden =
+            parse_patch(&self.run_diff(from, to, &["-p", "-U3", "--ignore-all-space"])?)?;
+        let mut diff = assemble(from, to, entries, display, zero, is_noise)?;
+        whitespace::hide_whitespace(&mut diff, &owners, hidden)?;
+        Ok(diff)
     }
 
     /// The three-dot diff of a revision (merge-base → head), with noise files
     /// classified from `.gitattributes` at the head plus `rules`.
     pub fn diff_revision(&self, revision: &Revision, rules: &NoiseRules) -> Result<Diff> {
+        self.diff_revision_with(revision, rules, &DiffOptions::default())
+    }
+
+    /// [`Repo::diff_revision`] with options (see [`DiffOptions`]).
+    pub fn diff_revision_with(
+        &self,
+        revision: &Revision,
+        rules: &NoiseRules,
+        options: &DiffOptions,
+    ) -> Result<Diff> {
         let paths = self.changed_paths(&revision.merge_base, &revision.head)?;
         let noise = self.classify_noise(&revision.head, &paths, rules)?;
-        self.diff(&revision.merge_base, &revision.head, |path| {
-            noise.contains_key(path)
-        })
+        self.diff_with(
+            &revision.merge_base,
+            &revision.head,
+            |path| noise.contains_key(path),
+            options,
+        )
     }
 
     fn raw_entries(&self, from: &Oid, to: &Oid) -> Result<Vec<RawEntry>> {
@@ -388,6 +438,8 @@ fn parse_raw(out: &[u8]) -> Result<Vec<RawEntry>> {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PatchSection {
+    /// The `diff --git a/… b/…` line that opens the section.
+    pub header: Vec<u8>,
     pub binary: bool,
     pub hunks: Vec<PatchHunk>,
 }
@@ -434,7 +486,10 @@ fn parse_patch(out: &[u8]) -> Result<Vec<PatchSection>> {
         let line = lines[i];
         i += 1;
         if line.starts_with(b"diff --git ") {
-            sections.push(PatchSection::default());
+            sections.push(PatchSection {
+                header: line.to_vec(),
+                ..PatchSection::default()
+            });
             continue;
         }
         let Some(section) = sections.last_mut() else {
@@ -575,6 +630,19 @@ pub(crate) fn walk_hunk(hunk: &PatchHunk) -> (Vec<DiffLine>, Vec<Run>) {
         });
     }
     (lines, runs)
+}
+
+/// Which file (index into `entries`) each patch section belongs to, with the
+/// section's header line.
+fn section_owners(entries: &[RawEntry], sections: &[PatchSection]) -> Vec<(usize, Vec<u8>)> {
+    let mut sections = sections.iter();
+    let mut owners = Vec::with_capacity(sections.len());
+    for (file, entry) in entries.iter().enumerate() {
+        for section in sections.by_ref().take(entry.patch_sections()) {
+            owners.push((file, section.header.clone()));
+        }
+    }
+    owners
 }
 
 fn assemble(

@@ -8,7 +8,10 @@
 //! - **Diffs** ([`Repo::diff_revision`], [`Repo::diff`]): GitHub's three-dot
 //!   diff (merge-base → head) with rename detection, produced by the `git`
 //!   CLI with user configuration neutralized, parsed into [`FileDiff`]s with
-//!   numbered [`DisplayHunk`]s.
+//!   numbered [`DisplayHunk`]s. [`DiffOptions`] can hide whitespace-only
+//!   changes while keeping the normal diff's change blocks.
+//! - **Commits** of a range ([`Repo::commits_between`]), for a PR's Commits
+//!   tab.
 //! - **Change block engine** ([`ChangeBlock`], [`BlockId`]): zero-context
 //!   blocks with content-based identities, mapped onto display hunks, plus
 //!   [`diff_of_diffs`].
@@ -24,11 +27,13 @@
 mod blob;
 mod blocks;
 mod command;
+mod commits;
 mod diff;
 mod error;
 mod noise;
 mod oid;
 mod repo;
+mod whitespace;
 mod worktree;
 
 pub use blob::{LineSlice, looks_binary, split_lines};
@@ -37,7 +42,10 @@ pub use blocks::{
     diff_of_diffs,
 };
 pub use command::{Git, GitVersion, MIN_GIT_VERSION};
-pub use diff::{Diff, DiffDelta, DiffLine, DisplayHunk, FileDiff, FileStatus, LineKind};
+pub use commits::CommitInfo;
+pub use diff::{
+    Diff, DiffDelta, DiffLine, DiffOptions, DisplayHunk, FileDiff, FileStatus, LineKind,
+};
 pub use error::{Error, Result};
 pub use noise::{
     DEFAULT_NOISE_PATTERNS, NoiseAttributes, NoiseReason, NoiseRules, glob_match, is_migration,
