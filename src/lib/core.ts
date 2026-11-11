@@ -79,6 +79,105 @@ export interface Environment {
   databasePath: string;
 }
 
+// ─── Diff viewer (mirror reviewer-core `diff`) ──────────────────────────────
+
+/** The commits a diff compares: GitHub's three-dot diff runs from `mergeBase` to `head`. */
+export interface DiffCommits {
+  head: string;
+  base: string;
+  mergeBase: string;
+}
+
+export type DiffFileStatus =
+  | "added"
+  | "deleted"
+  | "modified"
+  | "renamed"
+  | "copied"
+  | "typeChanged";
+
+export type DiffLineKind = "context" | "removed" | "added";
+
+export interface DiffLine {
+  kind: DiffLineKind;
+  /** Old (merge-base) side; null for added lines. */
+  oldLine: number | null;
+  /** New (head) side; null for removed lines. */
+  newLine: number | null;
+  text: string;
+  /** The file ends after this line without a newline. */
+  noNewline: boolean;
+  /** Index of the file's change block this removed or added line belongs to. */
+  block: number | null;
+}
+
+/** A display hunk: a context-padded grouping of change blocks. */
+export interface DiffHunk {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  /** `@@ -a,b +c,d @@`. */
+  header: string;
+  /** Function context after the header (cosmetic). */
+  section: string;
+  lines: DiffLine[];
+  /** Indexes of the file's change blocks shown in this hunk. */
+  blocks: number[];
+}
+
+/** Unchanged lines around hunks, collapsed by default. */
+export interface DiffGap {
+  oldStart: number;
+  newStart: number;
+  lines: number;
+}
+
+export interface DiffFile {
+  /** New path, or the old one for a deletion. */
+  path: string;
+  oldPath: string | null;
+  newPath: string | null;
+  status: DiffFileStatus;
+  oldMode: string | null;
+  newMode: string | null;
+  similarity: number | null;
+  binary: boolean;
+  pureRename: boolean;
+  noise: boolean;
+  additions: number;
+  deletions: number;
+  hunks: DiffHunk[];
+  /** Hunks left out of the payload (noise files); `core.diffFile` loads them. */
+  hunksOmitted: boolean;
+  /** `hunks.length + 1` gaps (gap i precedes hunk i) when context can be expanded; else empty. */
+  gaps: DiffGap[];
+  newLineCount: number | null;
+}
+
+export interface DiffView {
+  commits: DiffCommits;
+  files: DiffFile[];
+  additions: number;
+  deletions: number;
+}
+
+export interface ContextRequest {
+  /** The diff's head commit. */
+  commit: string;
+  /** The file's new path. */
+  path: string;
+  oldStart: number;
+  newStart: number;
+  count: number;
+}
+
+export interface FullFileRequest {
+  commit: string;
+  path: string;
+  gaps: DiffGap[];
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -127,6 +226,21 @@ export const core = {
   listRepositories: () => call<Repository[]>("list_repositories"),
   registerRepository: (path: string) => call<Registration>("register_repository", { path }),
   removeRepository: (id: RepositoryId) => call<void>("remove_repository", { id }),
+  /** Three-dot diff of `headRef` against `baseRef`, both resolved locally (`git rev-parse`). */
+  diffBetween: (repository: RepositoryId, baseRef: string, headRef: string) =>
+    call<DiffView>("diff_between", { repository, baseRef, headRef }),
+  /** Three-dot diff of a revision (a followed PR's pinned revision). */
+  diffRevision: (repository: RepositoryId, commits: DiffCommits) =>
+    call<DiffView>("diff_revision", { repository, commits }),
+  /** One file of a revision's diff with all its hunks (noise files included). */
+  diffFile: (repository: RepositoryId, commits: DiffCommits, path: string) =>
+    call<DiffFile>("diff_file", { repository, commits, path }),
+  /** Unchanged lines around hunks, read from the object store. */
+  diffContext: (repository: RepositoryId, request: ContextRequest) =>
+    call<DiffLine[]>("diff_context", { repository, request }),
+  /** The lines of every gap of a file, one entry per requested gap. */
+  diffFullFile: (repository: RepositoryId, request: FullFileRequest) =>
+    call<DiffLine[][]>("diff_full_file", { repository, request }),
 };
 
 // ─── Native dialogs ─────────────────────────────────────────────────────────

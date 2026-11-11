@@ -9,10 +9,13 @@ export function RepositoryView({
   repository,
   banner,
   onRemove,
+  onCompare,
 }: {
   repository: Repository;
   banner?: ReactNode;
   onRemove: () => void;
+  /** TEMPORARY: open the diff of a worktree's branch against the default branch. */
+  onCompare?: (branch: string) => void;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -59,6 +62,17 @@ export function RepositoryView({
                     <BranchIcon width={12} height={12} />
                     {folder.branch ?? "detached"}
                   </span>
+                  {/* TEMPORARY (until followed PRs exist): diff a branch against the default
+                      branch. The followed-PR view replaces this action. */}
+                  {onCompare && folder.branch && folder.branch !== repository.defaultBranch && (
+                    <Button
+                      className="h-6 px-2 text-xs"
+                      title={`Diff ${folder.branch} against ${repository.defaultBranch}, from local refs`}
+                      onClick={() => onCompare(folder.branch!)}
+                    >
+                      Compare with {repository.defaultBranch}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>

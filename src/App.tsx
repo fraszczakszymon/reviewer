@@ -3,6 +3,7 @@ import { Sidebar } from "./components/Sidebar";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
+import { DiffViewer } from "./components/diff/DiffViewer";
 import {
   confirmRemoveRepository,
   core,
@@ -29,6 +30,11 @@ export default function App() {
   const [catalog, setCatalog] = useState<Loadable<CatalogOperation[]>>({ state: "loading" });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [adding, setAdding] = useState(false);
+  // TEMPORARY (until followed PRs exist): a worktree branch diffed against the default branch,
+  // opened from the repository view. The followed-PR view replaces it.
+  const [comparison, setComparison] = useState<{ repository: Repository; branch: string } | null>(
+    null,
+  );
   const addingRef = useRef(false);
 
   const showNotice = useCallback((tone: Notice["tone"], message: string) => {
@@ -87,6 +93,17 @@ export default function App() {
     }
   }, [repositories, selectedId]);
 
+  // TEMPORARY: a comparison closes when its repository is removed.
+  useEffect(() => {
+    if (
+      comparison &&
+      repositories &&
+      !repositories.some((r) => r.id === comparison.repository.id)
+    ) {
+      setComparison(null);
+    }
+  }, [repositories, comparison]);
+
   // Informational notices fade on their own; errors stay until dismissed.
   useEffect(() => {
     if (notice?.tone !== "info") return;
@@ -110,6 +127,7 @@ export default function App() {
       await reloadRepositories();
       setSelectedId(registration.repository.id);
       setView("repositories");
+      setComparison(null);
       if (registration.githubWarning) {
         // Stays until dismissed, like errors: the user should read why details are missing.
         showNotice("error", `${describeRegistration(registration)} ${registration.githubWarning}`);
@@ -141,6 +159,7 @@ export default function App() {
   const selectRepository = useCallback((id: RepositoryId) => {
     setSelectedId(id);
     setView("repositories");
+    setComparison(null);
   }, []);
 
   // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, Esc dismiss / close settings.
@@ -158,6 +177,7 @@ export default function App() {
         command &&
         event.key === "Backspace" &&
         view === "repositories" &&
+        !comparison &&
         selected &&
         !isEditable(event.target)
       ) {
@@ -170,7 +190,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [addRepository, removeRepository, notice, view, selected]);
+  }, [addRepository, removeRepository, notice, view, selected, comparison]);
 
   const banner = <ToolWarnings environment={environment} githubStatus={githubStatus} />;
 
@@ -187,6 +207,30 @@ export default function App() {
         onOpenSettings={() => setView("settings")}
       />
       <main className="relative min-w-0 flex-1">
+        {/* TEMPORARY: the branch comparison stays mounted (laid out but invisible, which keeps
+            its scroll position) while Settings is open, so its expanded state survives. The
+            followed-PR view replaces it. */}
+        {comparison && (
+          <div className={view === "repositories" ? "h-full" : "invisible absolute inset-0"}>
+            <DiffViewer
+              key={`${comparison.repository.id}:${comparison.branch}`}
+              repositoryId={comparison.repository.id}
+              source={{
+                kind: "refs",
+                baseRef: `${comparison.repository.remoteName}/${comparison.repository.defaultBranch}`,
+                headRef: `refs/heads/${comparison.branch}`,
+              }}
+              header={{
+                title: `${comparison.branch} compared with ${comparison.repository.defaultBranch}`,
+                baseLabel: `${comparison.repository.remoteName}/${comparison.repository.defaultBranch}`,
+                headLabel: comparison.branch,
+              }}
+              active={view === "repositories"}
+              banner={banner}
+              onClose={() => setComparison(null)}
+            />
+          </div>
+        )}
         {view === "settings" ? (
           <SettingsView
             catalog={catalog}
@@ -195,11 +239,12 @@ export default function App() {
             banner={banner}
             onClose={() => setView("repositories")}
           />
-        ) : selected ? (
+        ) : comparison ? null : selected ? (
           <RepositoryView
             repository={selected}
             banner={banner}
             onRemove={() => void removeRepository(selected)}
+            onCompare={(branch) => setComparison({ repository: selected, branch })}
           />
         ) : repositories ? (
           <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />

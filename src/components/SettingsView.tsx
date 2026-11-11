@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { CatalogOperation, Environment, GitHubStatus, ToolStatus } from "../lib/core";
 import { displayPath } from "../lib/format";
+import { ViewerSettings } from "./diff/ViewerSettings";
 import { Badge, Button, RichText } from "./ui";
 
 export type Loadable<T> =
@@ -48,6 +49,8 @@ export function SettingsView({
             <GitHubStatusLine status={githubStatus} />
             <CatalogTable catalog={catalog} />
           </section>
+
+          <ViewerSettings />
 
           <section aria-labelledby="tools">
             <h2 id="tools" className="text-lg font-semibold">

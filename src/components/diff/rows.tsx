@@ -1,0 +1,489 @@
+/**
+ * The rows of the diff stream. Every row draws its slice of a file "card" (header with a rounded
+ * top, bordered body rows, an end cap), so the virtualized list still reads as one card per file.
+ *
+ * Integration points for later tickets:
+ * - `hunkActions` renders into each hunk header's leading slot (ticket 07: the eye toggle).
+ * - `fileActions` renders into each file header (ticket 07: apply the whole file; ticket 12: a
+ *   file comment).
+ * - Line rows keep their number gutter free of controls; the comment gutter action (ticket 12)
+ *   goes there.
+ */
+import clsx from "clsx";
+import { memo, useEffect, type ReactNode } from "react";
+import type { DiffFile, DiffFileStatus, DiffLine } from "../../lib/core";
+import { Badge } from "../ui";
+import type { Highlighter } from "./highlight";
+import { ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
+import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
+
+/** Fixed heights (px) per row type; code lines are the minimum and grow when they wrap. */
+export const ROW_HEIGHT = {
+  file: 44,
+  hunk: 28,
+  line: 20,
+  expander: 28,
+  loading: 28,
+  notice: 40,
+  error: 32,
+  end: 16,
+} as const satisfies Record<Row["type"], number>;
+
+export type ExpandDirection = "up" | "down" | "all";
+
+/** What rows need from the viewer. */
+export interface RowContext {
+  /** Files as shown (a noise file's loaded diff replaces its summary). */
+  files: DiffFile[];
+  states: Record<number, FileState>;
+  /** Per file: whether it currently shows in full. */
+  fullFile: boolean[];
+  /** Per file: its highlighting language. */
+  languages: (string | null)[];
+  highlighter: Highlighter;
+  focus: { file: number; hunk: number | null } | null;
+  onToggleCollapsed: (file: number) => void;
+  onToggleFullFile: (file: number) => void;
+  onExpand: (file: number, gap: number, direction: ExpandDirection) => void;
+  /** A full-file placeholder came into view: read the file. */
+  onNeedFullFile: (file: number) => void;
+  onShowNoise: (file: number, show: boolean) => void;
+  onFocus: (file: number, hunk: number | null) => void;
+  /** Ticket 07 slot: the apply toggle of a display hunk. */
+  hunkActions?: (file: DiffFile, fileIndex: number, hunk: number) => ReactNode;
+  /** Ticket 07/12 slot: file-level actions in the header. */
+  fileActions?: (file: DiffFile, fileIndex: number) => ReactNode;
+}
+
+export const RowView = memo(function RowView({
+  row,
+  context,
+  pinned,
+}: {
+  row: Row;
+  context: RowContext;
+  pinned: boolean;
+}) {
+  switch (row.type) {
+    case "file":
+      return <FileHeaderRow file={row.file} context={context} pinned={pinned} />;
+    case "notice":
+      return <NoticeRow file={row.file} notice={row.notice} context={context} />;
+    case "error":
+      return (
+        <Card>
+          <div className="flex h-8 items-center px-3 text-sm text-danger">{row.message}</div>
+        </Card>
+      );
+    case "hunk":
+      return <HunkHeaderRow file={row.file} hunk={row.hunk} context={context} />;
+    case "line":
+      return <LineRow row={row} context={context} />;
+    case "expander":
+      return (
+        <ExpanderRow
+          file={row.file}
+          gap={row.gap}
+          hidden={row.hidden}
+          edge={row.edge}
+          context={context}
+        />
+      );
+    case "loading":
+      return <LoadingRow file={row.file} lines={row.lines} context={context} />;
+    case "end":
+      return (
+        <div className="h-4 px-4">
+          <div className="h-1 rounded-b-md border-x border-b border-separator" />
+        </div>
+      );
+  }
+});
+
+/** A body row of a file card. */
+function Card({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className="px-4">
+      <div className={clsx("border-x border-separator", className)}>{children}</div>
+    </div>
+  );
+}
+
+const STATUS: Record<DiffFileStatus, { letter: string; label: string; tone: string }> = {
+  added: { letter: "A", label: "Added", tone: "text-success" },
+  deleted: { letter: "D", label: "Deleted", tone: "text-danger" },
+  modified: { letter: "M", label: "Modified", tone: "text-warning" },
+  renamed: { letter: "R", label: "Renamed", tone: "text-accent" },
+  copied: { letter: "C", label: "Copied", tone: "text-accent" },
+  typeChanged: { letter: "T", label: "Type changed", tone: "text-warning" },
+};
+
+export function StatusLetter({
+  status,
+  className,
+}: {
+  status: DiffFileStatus;
+  className?: string;
+}) {
+  const { letter, label, tone } = STATUS[status];
+  return (
+    <span
+      title={label}
+      className={clsx("w-3 shrink-0 text-center font-mono text-xs font-semibold", tone, className)}
+    >
+      {letter}
+    </span>
+  );
+}
+
+export function Counts({ additions, deletions }: { additions: number; deletions: number }) {
+  return (
+    <span className="shrink-0 font-mono text-xs tabular-nums">
+      <span className="text-success">+{additions}</span>{" "}
+      <span className="text-danger">−{deletions}</span>
+    </span>
+  );
+}
+
+function FileHeaderRow({
+  file: fileIndex,
+  context,
+  pinned,
+}: {
+  file: number;
+  context: RowContext;
+  pinned: boolean;
+}) {
+  const file = context.files[fileIndex];
+  const state = context.states[fileIndex];
+  const focused = context.focus?.file === fileIndex && context.focus.hunk === null;
+  const collapsed = !!state?.collapsed;
+  const renamed = file.oldPath && file.newPath && file.oldPath !== file.newPath;
+  return (
+    <div className="bg-window px-4 pt-2">
+      <div
+        className={clsx(
+          "flex h-9 items-center gap-2 rounded-t-md border bg-surface pl-1 pr-2",
+          focused ? "border-accent" : "border-separator",
+          pinned && "shadow-[0_2px_4px_rgb(0_0_0/0.06)]",
+        )}
+        onClick={() => context.onFocus(fileIndex, null)}
+      >
+        <button
+          type="button"
+          aria-label={collapsed ? "Expand file" : "Collapse file"}
+          title={collapsed ? "Expand file" : "Collapse file"}
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-fg/10"
+          onClick={(event) => {
+            event.stopPropagation();
+            context.onToggleCollapsed(fileIndex);
+          }}
+        >
+          <ChevronIcon className={clsx("transition-transform", !collapsed && "rotate-90")} />
+        </button>
+        <StatusLetter status={file.status} />
+        <span
+          className="selectable min-w-0 truncate font-mono text-sm"
+          title={renamed ? `${file.oldPath} → ${file.newPath}` : file.path}
+        >
+          {renamed && <span className="text-muted">{file.oldPath} → </span>}
+          {file.path}
+        </span>
+        <Counts additions={file.additions} deletions={file.deletions} />
+        {file.noise && <Badge>generated</Badge>}
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          {context.fileActions?.(file, fileIndex)}
+          {file.noise && state?.showNoise && (
+            <HeaderButton onClick={() => context.onShowNoise(fileIndex, false)}>
+              Hide diff
+            </HeaderButton>
+          )}
+          {file.gaps.length > 0 && !collapsed && (
+            <HeaderButton
+              pressed={context.fullFile[fileIndex]}
+              title="Show the whole file with changes inline"
+              onClick={() => context.onToggleFullFile(fileIndex)}
+            >
+              Full file
+            </HeaderButton>
+          )}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function HeaderButton({
+  pressed,
+  title,
+  onClick,
+  children,
+}: {
+  pressed?: boolean;
+  title?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-pressed={pressed}
+      className={clsx(
+        "h-6 rounded px-2 text-xs font-medium transition-colors",
+        pressed ? "bg-accent/15 text-accent" : "text-muted hover:bg-fg/10 hover:text-fg",
+      )}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function NoticeRow({
+  file: fileIndex,
+  notice,
+  context,
+}: {
+  file: number;
+  notice: NoticeKind;
+  context: RowContext;
+}) {
+  const file = context.files[fileIndex];
+  const busy = !!context.states[fileIndex]?.busy;
+  return (
+    <Card className="bg-surface/60">
+      <div className="flex h-10 items-center gap-2 px-3 text-sm text-muted">
+        <span className="min-w-0 truncate">{describe(file, notice)}</span>
+        {notice === "noise" && file.hunksOmitted && (
+          <button
+            type="button"
+            disabled={busy}
+            className="ml-auto h-6 shrink-0 rounded px-2 text-xs font-medium text-accent hover:bg-accent/10 disabled:opacity-50"
+            onClick={() => context.onShowNoise(fileIndex, true)}
+          >
+            {busy ? "Loading…" : "Show diff"}
+          </button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function describe(file: DiffFile, notice: NoticeKind): string {
+  switch (notice) {
+    case "binary":
+      return file.status === "added"
+        ? "Binary file added."
+        : file.status === "deleted"
+          ? "Binary file deleted."
+          : "Binary file changed.";
+    case "pureRename":
+      return `Renamed from ${file.oldPath} without changes.`;
+    case "noise":
+      return "Generated or lock file, collapsed.";
+    case "metadata":
+      if (file.oldMode && file.newMode && file.oldMode !== file.newMode) {
+        return `File mode changed from ${file.oldMode} to ${file.newMode}.`;
+      }
+      if (file.status === "copied") return `Copied from ${file.oldPath} without changes.`;
+      if (file.status === "added") return "Empty file added.";
+      if (file.status === "deleted") return "Empty file deleted.";
+      return "No content changes.";
+  }
+}
+
+function HunkHeaderRow({
+  file: fileIndex,
+  hunk: hunkIndex,
+  context,
+}: {
+  file: number;
+  hunk: number;
+  context: RowContext;
+}) {
+  const file = context.files[fileIndex];
+  const hunk = file.hunks[hunkIndex];
+  const focused = context.focus?.file === fileIndex && context.focus.hunk === hunkIndex;
+  return (
+    <Card>
+      <div
+        className={clsx(
+          "flex h-7 items-center gap-2 pr-3 font-mono text-xs",
+          focused
+            ? "bg-accent/15 text-fg shadow-[inset_2px_0_0_rgb(var(--accent))]"
+            : "bg-accent/[0.06] text-muted",
+        )}
+        onClick={() => context.onFocus(fileIndex, hunkIndex)}
+      >
+        {/* Ticket 07: the eye toggle (apply / un-apply this hunk) goes in this slot. */}
+        <span className="flex w-8 shrink-0 justify-center" data-slot="hunk-actions">
+          {context.hunkActions?.(file, fileIndex, hunkIndex)}
+        </span>
+        <span className="shrink-0">{hunk.header}</span>
+        {hunk.section && <span className="truncate text-subtle">{hunk.section}</span>}
+      </div>
+    </Card>
+  );
+}
+
+const LINE_TONE = {
+  added: { row: "bg-success/[0.09]", gutter: "bg-success/[0.14] text-success/80", sign: "+" },
+  removed: { row: "bg-danger/[0.08]", gutter: "bg-danger/[0.13] text-danger/80", sign: "−" },
+  context: { row: "", gutter: "text-subtle", sign: "" },
+} as const;
+
+function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; context: RowContext }) {
+  const { line } = row;
+  const tone = LINE_TONE[line.kind];
+  const focused =
+    row.hunk !== null && context.focus?.file === row.file && context.focus.hunk === row.hunk;
+  return (
+    <Card>
+      <div
+        className={clsx(
+          "flex min-h-5 font-mono text-[12px] leading-5",
+          tone.row,
+          focused && "shadow-[inset_2px_0_0_rgb(var(--accent))]",
+        )}
+      >
+        <span className={clsx("w-11 shrink-0 select-none pr-2 text-right", tone.gutter)}>
+          {line.oldLine ?? ""}
+        </span>
+        <span className={clsx("w-11 shrink-0 select-none pr-2 text-right", tone.gutter)}>
+          {line.newLine ?? ""}
+        </span>
+        <span className="w-5 shrink-0 select-none text-center text-subtle">{tone.sign}</span>
+        <code className="selectable diff-code min-w-0 flex-1 whitespace-pre-wrap pr-3 [overflow-wrap:anywhere]">
+          <LineText line={line} row={row} context={context} />
+          {line.noNewline && (
+            <span
+              className="ml-1 select-none text-danger/70"
+              title="No newline at end of file"
+              aria-label="No newline at end of file"
+            >
+              ⊘
+            </span>
+          )}
+        </code>
+      </div>
+    </Card>
+  );
+}
+
+function LineText({
+  line,
+  row,
+  context,
+}: {
+  line: DiffLine;
+  row: Extract<Row, { type: "line" }>;
+  context: RowContext;
+}) {
+  const tokens = context.highlighter.line(row.highlight, context.languages[row.file]);
+  if (!tokens) return <>{line.text}</>;
+  return (
+    <>
+      {tokens.map((token, index) =>
+        token.className ? (
+          <span key={index} className={token.className}>
+            {token.text}
+          </span>
+        ) : (
+          token.text
+        ),
+      )}
+    </>
+  );
+}
+
+function ExpanderRow({
+  file: fileIndex,
+  gap,
+  hidden,
+  edge,
+  context,
+}: {
+  file: number;
+  gap: number;
+  hidden: number;
+  edge: GapEdge;
+  context: RowContext;
+}) {
+  const busy = !!context.states[fileIndex]?.busy;
+  const expand = (direction: ExpandDirection) => context.onExpand(fileIndex, gap, direction);
+  const small = hidden <= EXPAND_STEP;
+  return (
+    <Card>
+      <div className="flex h-7 items-center gap-1 bg-accent/[0.04] pl-2 pr-3 text-xs text-muted">
+        {!small && edge !== "start" && (
+          <ExpandButton disabled={busy} label="Expand down" onClick={() => expand("down")}>
+            <ExpandDownIcon />
+          </ExpandButton>
+        )}
+        {!small && edge !== "end" && (
+          <ExpandButton disabled={busy} label="Expand up" onClick={() => expand("up")}>
+            <ExpandUpIcon />
+          </ExpandButton>
+        )}
+        <ExpandButton disabled={busy} label="Expand all" onClick={() => expand("all")}>
+          <UnfoldIcon />
+        </ExpandButton>
+        <span className="ml-1">
+          {busy ? "Loading…" : `${hidden} unchanged ${hidden === 1 ? "line" : "lines"}`}
+        </span>
+      </div>
+    </Card>
+  );
+}
+
+function ExpandButton({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      className="inline-flex h-6 w-6 items-center justify-center rounded text-muted hover:bg-accent/15 hover:text-accent disabled:opacity-50"
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+function LoadingRow({
+  file,
+  lines,
+  context,
+}: {
+  file: number;
+  lines: number;
+  context: RowContext;
+}) {
+  const { onNeedFullFile } = context;
+  useEffect(() => onNeedFullFile(file), [file, onNeedFullFile]);
+  return (
+    <Card className="h-full">
+      <div
+        className="px-3 py-1.5 text-xs text-subtle"
+        style={{ height: Math.max(ROW_HEIGHT.loading, lines * ROW_HEIGHT.line) }}
+      >
+        Loading {lines} unchanged {lines === 1 ? "line" : "lines"}…
+      </div>
+    </Card>
+  );
+}
