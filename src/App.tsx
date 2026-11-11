@@ -311,6 +311,19 @@ export default function App() {
     saveTabs({ tabs, active: selectedPr });
   }, [tabs, selectedPr]);
 
+  // "Set up in Settings › LLM" from a view deep inside a PR: open Settings at that section.
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const section = (event as CustomEvent<string>).detail;
+      setView("settings");
+      if (section) {
+        window.setTimeout(() => document.getElementById(section)?.scrollIntoView(), 50);
+      }
+    };
+    window.addEventListener("reviewer:open-settings", onOpen);
+    return () => window.removeEventListener("reviewer:open-settings", onOpen);
+  }, []);
+
   // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, Esc dismiss / close settings.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

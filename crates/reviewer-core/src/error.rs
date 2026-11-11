@@ -134,6 +134,20 @@ pub enum CoreError {
         "Reviewer is read-only with this GitHub token: it has no write permission. Your drafts and queued items stay saved; to publish or send, give the token Pull requests: write (or switch to the GitHub CLI) in Settings › GitHub access."
     )]
     ReadOnly,
+
+    /// No Anthropic API key is set, so LLM features are off.
+    #[error("Add an Anthropic API key in Settings › LLM to use LLM features.")]
+    LlmNotConfigured,
+
+    /// An LLM call failed (a rejected key, a rate limit, a refusal, output that doesn't match the
+    /// schema…), phrased for the user. Usage the API still billed is recorded anyway.
+    #[error("{message}")]
+    Llm { message: String },
+
+    /// An ordering or follow-up that can't be made or shown as asked (nothing to order, a run
+    /// already in progress, a question about a stale ordering…), phrased for the user.
+    #[error("{message}")]
+    Ordering { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -180,6 +194,9 @@ impl CoreError {
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
             Self::InvalidLlmSettings { .. } => "invalid_llm_settings",
             Self::ReadOnly => "read_only",
+            Self::LlmNotConfigured => "llm_not_configured",
+            Self::Llm { .. } => "llm",
+            Self::Ordering { .. } => "ordering",
         }
     }
 

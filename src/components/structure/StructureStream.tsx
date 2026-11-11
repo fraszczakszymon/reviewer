@@ -25,9 +25,11 @@ import {
   LAYER_ROW_HEIGHT,
   MODULE_ROW_HEIGHT,
   NODE_ROW_HEIGHT,
+  OVERLAY_ROW_ESTIMATE,
   layerAt,
   nodeAt,
   sectionAt,
+  type OverlayRow,
   type Section,
   type StructureModel,
   type StructureRow,
@@ -65,6 +67,11 @@ function estimate(row: StructureRow | undefined): number {
       return NODE_ROW_HEIGHT;
     case "loading":
       return Math.max(ROW_HEIGHT.expander, row.lines * ROW_HEIGHT.line);
+    case "summary":
+    case "layerIntro":
+    case "transition":
+    case "nodeNotes":
+      return OVERLAY_ROW_ESTIMATE[row.type];
     default:
       return ROW_HEIGHT[row.type];
   }
@@ -91,11 +98,22 @@ export const StructureStream = forwardRef<
     renderLayer: (layer: number, pinned: boolean, node: number) => ReactNode;
     renderModule: (layer: number, module: number) => ReactNode;
     renderNode: (node: number) => ReactNode;
+    /** The ordering run's rows (summary, narratives, transitions, notes). */
+    renderOverlay?: (row: OverlayRow) => ReactNode;
     /** The node at the top of the view (under the pinned headers); -1 for none. */
     onActiveNodeChange: (node: number) => void;
   }
 >(function StructureStream(
-  { model, sections, context, renderLayer, renderModule, renderNode, onActiveNodeChange },
+  {
+    model,
+    sections,
+    context,
+    renderLayer,
+    renderModule,
+    renderNode,
+    renderOverlay,
+    onActiveNodeChange,
+  },
   ref,
 ) {
   const { rows, fileRows, sectionEnds, layerRows } = model;
@@ -248,6 +266,11 @@ export const StructureStream = forwardRef<
         return renderModule(row.layer, row.module);
       case "node":
         return renderNode(row.node);
+      case "summary":
+      case "layerIntro":
+      case "transition":
+      case "nodeNotes":
+        return renderOverlay?.(row) ?? null;
       default:
         return <RowView row={row} context={context} pinned={pinned} />;
     }

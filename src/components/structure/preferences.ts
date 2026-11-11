@@ -16,6 +16,16 @@ export function useChangesMode(): [ChangesMode, (mode: ChangesMode) => void] {
   return [value === "topToBottom" ? "topToBottom" : "tree", setValue];
 }
 
+/** With an ordering run: the model's layers and order, or the structure engine's. */
+export type OrderingMode = "llm" | "graph";
+
+const ORDERING_MODE = "viewer.orderingMode";
+
+export function useOrderingMode(): [OrderingMode, (mode: OrderingMode) => void] {
+  const [value, setValue] = usePreference(ORDERING_MODE, "llm");
+  return [value === "graph" ? "graph" : "llm", setValue];
+}
+
 export function useReadingDirection(): [ReadingDirection, (direction: ReadingDirection) => void] {
   const [value, setValue] = usePreference(READING_DIRECTION, "dependencies_first");
   return [value === "entry_points_first" ? "entry_points_first" : "dependencies_first", setValue];

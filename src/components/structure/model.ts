@@ -270,7 +270,37 @@ export type StructureRow =
   | { type: "layer"; key: string; file: number; layer: number }
   | { type: "module"; key: string; file: number; layer: number; module: number }
   /** A node's label, inside its section's card. `node` indexes the stream's nodes. */
-  | { type: "node"; key: string; file: number; node: number };
+  | { type: "node"; key: string; file: number; node: number }
+  | OverlayRow;
+
+/**
+ * Rows an ordering run adds (tickets 26–29): the summary card at the top, a layer's narrative
+ * under its header and its transition note after its last section, and a node's notes
+ * (explanation, answers, the Ask box) under its label, or under its file header for a whole-file
+ * node.
+ */
+export type OverlayRow =
+  | { type: "summary"; key: string; file: number }
+  | { type: "layerIntro"; key: string; file: number; layer: number }
+  | { type: "transition"; key: string; file: number; layer: number }
+  | { type: "nodeNotes"; key: string; file: number; node: number };
+
+/** Which overlay rows the stream shows. */
+export interface StreamOverlayRows {
+  summary: boolean;
+  layerIntro: (layer: number) => boolean;
+  transition: (layer: number) => boolean;
+  /** `node` indexes the stream's nodes. */
+  nodeNotes: (node: number) => boolean;
+}
+
+/** Estimated heights (px) of the overlay rows; they're measured once rendered. */
+export const OVERLAY_ROW_ESTIMATE: Record<OverlayRow["type"], number> = {
+  summary: 120,
+  layerIntro: 56,
+  transition: 32,
+  nodeNotes: 64,
+};
 
 export interface StructureModel {
   rows: StructureRow[];
@@ -296,6 +326,7 @@ export function layoutStream(
   layout: StreamLayout,
   layers: StructureLayer[],
   model: StreamModel,
+  overlay: StreamOverlayRows | null = null,
 ): StructureModel {
   const { sections, nodes } = layout;
   const rows: StructureRow[] = [];
@@ -305,10 +336,26 @@ export function layoutStream(
   const nodeRows = new Array<number>(nodes.length);
   const moved = new Map<number, number>();
   let previous: Section | null = null;
+  /** A layer's transition note, after its last section (`last` indexes the sections). */
+  const transitionAfter = (layer: number, last: number) => {
+    if (overlay?.transition(layer)) {
+      rows.push({ type: "transition", key: `llm:t${layer}`, file: last, layer });
+    }
+  };
+  if (overlay?.summary) rows.push({ type: "summary", key: "llm:summary", file: 0 });
   sections.forEach((section, index) => {
     if (!previous || previous.layer !== section.layer) {
+      if (previous) transitionAfter(previous.layer, index - 1);
       layerRows[section.layer] = rows.length;
       rows.push({ type: "layer", key: `L${section.layer}`, file: index, layer: section.layer });
+      if (overlay?.layerIntro(section.layer)) {
+        rows.push({
+          type: "layerIntro",
+          key: `llm:i${section.layer}`,
+          file: index,
+          layer: section.layer,
+        });
+      }
     }
     if (!previous || previous.layer !== section.layer || previous.module !== section.module) {
       rows.push({
@@ -331,10 +378,16 @@ export function layoutStream(
     let hunks = false;
     /** The hunk whose rows these are; null in a gap. */
     let lastHunk: number | null = null;
+    const notes = (node: number) => {
+      if (overlay?.nodeNotes(node)) {
+        rows.push({ type: "nodeNotes", key: `llm:n${node}`, file: index, node });
+      }
+    };
     const label = (node: number) => {
       if (!nodes[node].labelled) return;
       nodeRows[node] = rows.length;
       rows.push({ type: "node", key: `${index}n${node - first}`, file: index, node });
+      notes(node);
     };
     /** Labels up to `hunk`'s owner, then those stacked under it (sharing `hunk`). */
     const labelsFor = (hunk: number) => {
@@ -372,11 +425,18 @@ export function layoutStream(
       }
       moved.set(row, rows.length);
       rows.push(current);
+      // Whole-file nodes have no label: their notes go under the file header, unless the file
+      // is collapsed (then its header is all it shows).
+      if (current.type === "file" && model.rows[row + 1]?.type !== "end") {
+        for (let node = first; node < end; node++) if (!nodes[node].labelled) notes(node);
+      }
     }
     for (let node = first; node < end; node++) nodeRows[node] ??= header;
     sectionEnds.push(rows.length);
     previous = section;
   });
+  const last = sections[sections.length - 1];
+  if (last) transitionAfter(last.layer, sections.length - 1);
   const stops = model.stops.map((stop) => ({ ...stop, row: moved.get(stop.row) ?? stop.row }));
   return { rows, fileRows, sectionEnds, layerRows, nodeRows, stops };
 }

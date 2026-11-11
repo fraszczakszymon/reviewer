@@ -86,10 +86,13 @@ const MIGRATIONS: &[Migration] = &[
         version: 18,
         sql: include_str!("migrations/0018_llm.sql"),
     },
-    // 19 is reserved for the ordering run (another branch); this branch skips it.
     Migration {
         version: 19,
         sql: include_str!("migrations/0019_github_access.sql"),
+    },
+    Migration {
+        version: 20,
+        sql: include_str!("migrations/0020_orderings.sql"),
     },
 ];
 

@@ -1585,6 +1585,49 @@ export const core = {
       repository: pr?.repository ?? null,
       number: pr?.number ?? null,
     }),
+  /** The stored ordering for the pinned revision, else the latest one marked stale; no LLM call. */
+  ordering: (repositoryId: RepositoryId, number: number) =>
+    call<PrOrdering | null>("ordering", { repositoryId, number }),
+  /** Token count and estimated cost of an ordering run (token counting: free, but online). */
+  estimateOrdering: (repositoryId: RepositoryId, number: number) =>
+    call<OrderingCostEstimate>("estimate_ordering", { repositoryId, number }),
+  /** Runs an ordering run (spends money): only after the reviewer confirmed the estimate. */
+  runOrdering: (repositoryId: RepositoryId, number: number) =>
+    call<PrOrdering>("run_ordering", { repositoryId, number }),
+  setExplanationDismissed: (
+    repositoryId: RepositoryId,
+    number: number,
+    orderingId: number,
+    nodeId: string,
+    dismissed: boolean,
+  ) =>
+    call<void>("set_explanation_dismissed", {
+      repositoryId,
+      number,
+      orderingId,
+      nodeId,
+      dismissed,
+    }),
+  /** What a follow-up would cost; higher when the cached conversation has expired. */
+  estimateFollowup: (
+    repositoryId: RepositoryId,
+    number: number,
+    target: FollowUpTarget,
+    question: string,
+  ) => call<FollowUpCostEstimate>("estimate_followup", { repositoryId, number, target, question }),
+  /** Asks a follow-up (spends money), continuing the ordering run's cached conversation. */
+  askFollowup: (
+    repositoryId: RepositoryId,
+    number: number,
+    target: FollowUpTarget,
+    question: string,
+  ) => call<FollowUp>("ask_followup", { repositoryId, number, target, question }),
+  deleteFollowup: (
+    repositoryId: RepositoryId,
+    number: number,
+    orderingId: number,
+    followupId: number,
+  ) => call<void>("delete_followup", { repositoryId, number, orderingId, followupId }),
   /** The most recent writes to GitHub, newest first. */
   auditLog: (limit?: number) => call<AuditEntry[]>("audit_log", { limit: limit ?? null }),
   /** Your pending review on github.com adopted on a followed PR (works offline); null if none. */
@@ -1959,4 +2002,99 @@ export interface ConnectionTest {
   number: number;
   checks: ConnectionCheck[];
   allPassed: boolean;
+}
+
+// ─── Ordering runs and follow-ups (mirror reviewer-core `ordering`) ─────────────
+
+/** One LLM call's model, tokens, duration and cost (the cost badge). */
+export interface LlmCall {
+  model: string;
+  createdUnix: number;
+  durationMs: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWrite5mTokens: number;
+  cacheWrite1hTokens: number;
+  outputTokens: number;
+  /** Dollars, as computed when the call finished. */
+  cost: number;
+  pricingDate: string;
+}
+
+export type OrderingLayerKind = "placed" | "unplaced" | "noise";
+
+export interface OrderingNode {
+  /** A node id of the pinned revision's structure. */
+  nodeId: string;
+  /** Only where the model judged the change non-obvious. */
+  explanation: string | null;
+  explanationDismissed: boolean;
+  /** "Look closely", with its one-line reason. */
+  lookClosely: string | null;
+  /** Changed or new since the ordering was generated (it's in Unplaced). */
+  changed: boolean;
+}
+
+export interface OrderingLayer {
+  title: string;
+  narrative: string;
+  /** How it leads into the next layer; null on the last placed layer, Unplaced and noise. */
+  transition: string | null;
+  kind: OrderingLayerKind;
+  nodes: OrderingNode[];
+}
+
+/** What a follow-up is about: a node, a layer (by title) or the whole PR. */
+export type FollowUpTarget =
+  | { kind: "node"; id: string }
+  | { kind: "layer"; title: string }
+  | { kind: "pr" };
+
+export interface FollowUp {
+  id: number;
+  target: FollowUpTarget;
+  question: string;
+  /** Markdown. */
+  answer: string;
+  call: LlmCall;
+}
+
+export interface PrOrdering {
+  id: number;
+  generatedFor: { headOid: string; mergeBaseOid: string };
+  /** Made for another revision: unchanged nodes carried over, changed or new ones in Unplaced. */
+  stale: boolean;
+  summary: string;
+  /** The model's layers, then Unplaced, then noise files; every node is in exactly one. */
+  layers: OrderingLayer[];
+  /** Nodes in Unplaced because they changed or are new since the ordering was generated. */
+  changedNodes: number;
+  unknownIds: string[];
+  unplacedByModel: string[];
+  run: LlmCall;
+  followups: FollowUp[];
+  /** Until when (unix seconds) the conversation is believed to be cached. */
+  cacheWarmUntilUnix: number;
+}
+
+export interface OrderingCostEstimate {
+  model: string;
+  inputTokens: number;
+  assumedOutputTokens: number;
+  /** Dollars. */
+  cost: number;
+  pricingDate: string;
+  nodes: number;
+  noiseFiles: number;
+}
+
+export interface FollowUpCostEstimate {
+  model: string;
+  prefixTokens: number;
+  totalInputTokens: number;
+  /** False when the cached prefix has probably expired and is written again (costs more). */
+  cacheWarm: boolean;
+  assumedOutputTokens: number;
+  cost: number;
+  pricingDate: string;
 }
