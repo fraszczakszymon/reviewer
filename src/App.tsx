@@ -3,6 +3,7 @@ import { Sidebar } from "./components/Sidebar";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
+import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
@@ -399,6 +400,7 @@ export default function App() {
 
   return (
     <div className="flex h-full">
+      <ShortcutsOverlay />
       <Sidebar
         repositories={repositories}
         selectedId={openPr ? null : selectedId}
