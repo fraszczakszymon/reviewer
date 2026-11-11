@@ -11,6 +11,8 @@ import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { ChangesView } from "../structure/ChangesView";
+import { useMarkOpened, usePrThreads } from "../threads/store";
+import type { ThreadsSource } from "../threads/useThreads";
 import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
 import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
@@ -36,6 +38,7 @@ export function FollowedPrView({
   onUnfollow,
   stackLinks,
   onRevisionMoved,
+  onSeen,
 }: {
   pr: FollowedPr;
   repository: Repository | null;
@@ -49,6 +52,8 @@ export function FollowedPrView({
   stackLinks?: StackLinks;
   /** The review moved to another revision (ticket 11): reload the followed PRs. */
   onRevisionMoved?: () => void;
+  /** Opening the PR cleared its "new replies" badge (ticket 14): reload the followed PRs. */
+  onSeen?: () => void;
 }) {
   // After a move, show the PR as the move left it until the host's copy catches up.
   const [moved, setMoved] = useState<FollowedPr | null>(null);
@@ -91,6 +96,15 @@ export function FollowedPrView({
     () => ({ drafts, reveal, onRevealed }),
     [drafts, reveal, onRevealed],
   );
+
+  // Review threads (ticket 14): inline in Changes, placed on the pinned revision. Showing the PR
+  // marks its replies seen (once the threads loaded, so this visit still marks the new ones).
+  const prThreads = usePrThreads(pr);
+  const threadsSource = useMemo<ThreadsSource>(
+    () => ({ data: prThreads.threads }),
+    [prThreads.threads],
+  );
+  useMarkOpened(pr, active, prThreads.generation, onSeen);
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions.
   useEffect(() => {
@@ -154,6 +168,7 @@ export function FollowedPrView({
                 review={{ number: pr.number }}
                 onViewChange={setDiff}
                 drafts={draftsSource}
+                threads={threadsSource}
                 toolbarExtras={
                   <>
                     {viewToggle}

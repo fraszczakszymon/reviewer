@@ -54,10 +54,11 @@ function isRemovedLine(row: Row | undefined): boolean {
   return row?.type === "line" && row.line.kind === "removed";
 }
 
-/** Rows that come and go while reading: removed lines (applying, ⌥ peek) and drafts or the
- * comment box (ticket 12). The scroll anchor is never one of them. */
+/** Rows that come and go while reading: removed lines (applying, ⌥ peek), drafts or the
+ * comment box (ticket 12) and review threads (ticket 14). The scroll anchor is never one of
+ * them. */
 function isTransient(row: Row | undefined): boolean {
-  return isRemovedLine(row) || row?.type === "draft";
+  return isRemovedLine(row) || row?.type === "draft" || row?.type === "thread";
 }
 
 /** Rows that end a display hunk: nothing after them belongs to the hunk above. */
