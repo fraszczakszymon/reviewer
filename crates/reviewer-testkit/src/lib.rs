@@ -96,6 +96,13 @@ pub fn rename(from: &str, to: &str) -> Change {
     }
 }
 
+/// A file map: one [`write`] per `(path, content)`.
+pub fn files(map: &[(&str, &str)]) -> Vec<Change> {
+    map.iter()
+        .map(|(path, content)| write(path, content))
+        .collect()
+}
+
 /// `"<prefix> <n>\n"` for every `n` in `range`: handy for files with many
 /// distinct lines.
 pub fn numbered_lines(prefix: &str, range: RangeInclusive<u32>) -> String {
@@ -109,7 +116,13 @@ pub fn numbered_lines(prefix: &str, range: RangeInclusive<u32>) -> String {
 /// Deterministic bytes that git classifies as binary (they contain NULs).
 pub fn binary_content(seed: u8, len: usize) -> Vec<u8> {
     (0..len)
-        .map(|i| if i % 7 == 0 { 0 } else { seed.wrapping_add(i as u8) })
+        .map(|i| {
+            if i % 7 == 0 {
+                0
+            } else {
+                seed.wrapping_add(i as u8)
+            }
+        })
         .collect()
 }
 
@@ -206,7 +219,16 @@ impl Fixture {
             _tmp: tmp,
         };
         let origin = fixture.origin.to_string_lossy().into_owned();
-        fixture.git(&fixture.root, &["init", "--quiet", "--bare", "--initial-branch=main", &origin]);
+        fixture.git(
+            &fixture.root,
+            &[
+                "init",
+                "--quiet",
+                "--bare",
+                "--initial-branch=main",
+                &origin,
+            ],
+        );
         let initial = fixture.make_commit(None, "Initial commit", &changes);
         fixture.update_ref("refs/heads/main", &initial);
         let clone = fixture.clone.to_string_lossy().into_owned();
@@ -273,8 +295,13 @@ impl Fixture {
     /// Run git in `dir` with the fixture's own isolated environment and return
     /// its stdout without the trailing newline. Panics on failure.
     pub fn git(&self, dir: &Path, args: &[&str]) -> String {
-        self.try_git(dir, args)
-            .unwrap_or_else(|err| panic!("git {} (in {}) failed: {err}", args.join(" "), dir.display()))
+        self.try_git(dir, args).unwrap_or_else(|err| {
+            panic!(
+                "git {} (in {}) failed: {err}",
+                args.join(" "),
+                dir.display()
+            )
+        })
     }
 
     /// Like [`Fixture::git`], returning stderr on failure instead of panicking.
@@ -296,7 +323,13 @@ impl Fixture {
         cmd.args(args);
         run(cmd, None)
             .map(|out| trim_newline(&out))
-            .unwrap_or_else(|err| panic!("git {} (in {}) failed: {err}", args.join(" "), dir.display()))
+            .unwrap_or_else(|err| {
+                panic!(
+                    "git {} (in {}) failed: {err}",
+                    args.join(" "),
+                    dir.display()
+                )
+            })
     }
 
     /// Run git in the origin.
@@ -311,12 +344,22 @@ impl Fixture {
 
     /// Resolve a revision in the origin to a full object id.
     pub fn rev_parse(&self, rev: &str) -> String {
-        self.origin_git(&["rev-parse", "--verify", "--end-of-options", &format!("{rev}^{{object}}")])
+        self.origin_git(&[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{rev}^{{object}}"),
+        ])
     }
 
     /// Resolve a revision in the clone to a full object id.
     pub fn clone_rev_parse(&self, rev: &str) -> String {
-        self.clone_git(&["rev-parse", "--verify", "--end-of-options", &format!("{rev}^{{object}}")])
+        self.clone_git(&[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{rev}^{{object}}"),
+        ])
     }
 
     // ----- branches on origin ----------------------------------------------
@@ -520,7 +563,11 @@ impl Fixture {
         let base = self.branch_tip(&pr.base_branch);
         let head = self.pr_head(number);
         let tree = self.merge_trees(None, &base, &head);
-        let commit = self.commit_tree(&tree, &[&base, &head], &format!("Merge pull request #{number}"));
+        let commit = self.commit_tree(
+            &tree,
+            &[&base, &head],
+            &format!("Merge pull request #{number}"),
+        );
         self.set_branch(&pr.base_branch, &commit);
         self.with_pr(number, |pr| pr.state = PrState::Merged);
         commit
@@ -559,8 +606,14 @@ impl Fixture {
 
     /// Capture HEAD, index, working tree files and user refs of a worktree.
     pub fn snapshot(&self, worktree: &Path) -> WorktreeSnapshot {
-        let head_path = PathBuf::from(self.git(worktree, &["rev-parse", "--path-format=absolute", "--git-path", "HEAD"]));
-        let index_path = PathBuf::from(self.git(worktree, &["rev-parse", "--path-format=absolute", "--git-path", "index"]));
+        let head_path = PathBuf::from(self.git(
+            worktree,
+            &["rev-parse", "--path-format=absolute", "--git-path", "HEAD"],
+        ));
+        let index_path = PathBuf::from(self.git(
+            worktree,
+            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+        ));
         let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let index_digest = match std::fs::read(&index_path) {
             Ok(bytes) => {
@@ -610,7 +663,8 @@ impl Fixture {
             .env("GIT_COMMITTER_NAME", AUTHOR_NAME)
             .env("GIT_COMMITTER_EMAIL", AUTHOR_EMAIL);
         let date = format!("{} +0000", EPOCH + self.clock.get() * 60);
-        cmd.env("GIT_AUTHOR_DATE", &date).env("GIT_COMMITTER_DATE", &date);
+        cmd.env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date);
         cmd
     }
 
@@ -657,7 +711,11 @@ impl Fixture {
         }
         for change in changes {
             match change {
-                Change::Write { path, content, mode } => {
+                Change::Write {
+                    path,
+                    content,
+                    mode,
+                } => {
                     let mut cmd = self.origin_command();
                     cmd.args(["hash-object", "-w", "--stdin"]);
                     let oid = trim_newline(&run(cmd, Some(content)).expect("hash-object"));
@@ -685,7 +743,8 @@ impl Fixture {
             info.push(0);
         }
         let mut cmd = self.origin_command();
-        cmd.env("GIT_INDEX_FILE", &index).args(["update-index", "-z", "--index-info"]);
+        cmd.env("GIT_INDEX_FILE", &index)
+            .args(["update-index", "-z", "--index-info"]);
         run(cmd, Some(&info)).expect("update-index");
         let mut cmd = self.origin_command();
         cmd.env("GIT_INDEX_FILE", &index).arg("write-tree");
@@ -809,10 +868,16 @@ fn run(cmd: Command, stdin: Option<&[u8]>) -> Result<String, String> {
 }
 
 fn run_bytes(mut cmd: Command, stdin: Option<&[u8]>) -> Result<Vec<u8>, String> {
-    cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|err| format!("cannot spawn git: {err}"))?;
+    cmd.stdin(if stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|err| format!("cannot spawn git: {err}"))?;
     if let Some(input) = stdin {
         let mut pipe = child.stdin.take().expect("stdin pipe");
         let input = input.to_vec();
@@ -895,8 +960,15 @@ mod tests {
     fn git_is_isolated_from_developer_config() {
         let fx = Fixture::new();
         assert_eq!(fx.clone_git(&["config", "user.name"]), AUTHOR_NAME);
-        assert_eq!(fx.user_git(fx.clone_dir(), &["config", "user.name"]), USER_NAME);
-        assert!(fx.try_git(fx.clone_dir(), &["config", "--system", "--list"]).unwrap_or_default().is_empty());
+        assert_eq!(
+            fx.user_git(fx.clone_dir(), &["config", "user.name"]),
+            USER_NAME
+        );
+        assert!(
+            fx.try_git(fx.clone_dir(), &["config", "--system", "--list"])
+                .unwrap_or_default()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -919,8 +991,21 @@ mod tests {
         let fx = Fixture::new();
         let pr = fx.open_fork_pr("main", "fork change", vec![write("f.txt", "fork\n")]);
         let head = fx.pr_head(pr);
-        let containing = fx.origin_git(&["for-each-ref", "--contains", &head, "--format=%(refname)"]);
+        let containing =
+            fx.origin_git(&["for-each-ref", "--contains", &head, "--format=%(refname)"]);
         assert_eq!(containing, format!("refs/pull/{pr}/head"));
+    }
+
+    #[test]
+    fn commits_from_file_maps() {
+        let fx = Fixture::new();
+        let c = fx.commit(
+            "main",
+            "map",
+            files(&[("a.txt", "a\n"), ("dir/b.txt", "b\n")]),
+        );
+        let listing = fx.origin_git(&["ls-tree", "-r", "--name-only", &c]);
+        assert_eq!(listing, "README.md\na.txt\ndir/b.txt");
     }
 
     #[test]
@@ -943,7 +1028,10 @@ mod tests {
         );
         let listing = fx.origin_git(&["ls-tree", "-r", "--name-only", &c]);
         assert_eq!(listing, "blob.bin\ndir/new name.txt\nlink\nrun.sh");
-        assert_eq!(fx.origin_git(&["show", &format!("{c}:dir/new name.txt")]), "content\nmore");
+        assert_eq!(
+            fx.origin_git(&["show", &format!("{c}:dir/new name.txt")]),
+            "content\nmore"
+        );
         let modes = fx.origin_git(&["ls-tree", "-r", "--format=%(objectmode) %(path)", &c]);
         assert!(modes.contains("100755 run.sh"));
         assert!(modes.contains("120000 link"));
@@ -983,7 +1071,11 @@ mod tests {
     fn amend_rewrites_the_tip() {
         let fx = Fixture::new();
         fx.create_branch("feature", "main");
-        fx.commit("feature", "work", vec![write("a.txt", "a\n"), write("b.txt", "b\n")]);
+        fx.commit(
+            "feature",
+            "work",
+            vec![write("a.txt", "a\n"), write("b.txt", "b\n")],
+        );
         let pr = fx.open_pr("feature", "main");
         let before = fx.pr_head(pr);
         let after = fx.amend_pr(pr, vec![write("b.txt", "B\n")]);
@@ -1009,6 +1101,9 @@ mod tests {
         let wt = fx.add_worktree("wt-feature", &tip);
         assert_eq!(fx.git(&wt, &["rev-parse", "HEAD"]), tip);
         let branch = fx.add_worktree_branch("wt-branch", "local", "origin/feature");
-        assert_eq!(fx.git(&branch, &["symbolic-ref", "HEAD"]), "refs/heads/local");
+        assert_eq!(
+            fx.git(&branch, &["symbolic-ref", "HEAD"]),
+            "refs/heads/local"
+        );
     }
 }
