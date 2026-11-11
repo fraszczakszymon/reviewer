@@ -5,6 +5,7 @@
 mod commands;
 mod shell_path;
 mod state;
+mod terminals;
 
 use tauri::Manager;
 
@@ -35,6 +36,7 @@ pub fn run() {
             commands::register_repository,
             commands::remove_repository,
             commands::open_repository,
+            commands::list_terminals,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

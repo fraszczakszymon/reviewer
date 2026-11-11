@@ -1,3 +1,4 @@
+import { RepoIcon as OcticonRepo } from "@primer/octicons-react";
 import type { ReactNode, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
@@ -61,11 +62,22 @@ export const FolderIcon = (props: IconProps) => (
   </Icon>
 );
 
-export const RepoIcon = (props: IconProps) => (
-  <Icon {...props}>
-    <path d="M4 2.5h8.5v9H4.75A1.25 1.25 0 0 0 3.5 12.75M3.5 12.75A1.25 1.25 0 0 0 4.75 14h7.75v-2.5M3.5 12.75V3A.5.5 0 0 1 4 2.5" />
-  </Icon>
-);
+/**
+ * GitHub's own repository icon (Octicons, MIT). Drawn natively at 16 and 24 px, so it stays crisp:
+ * sizes above 16 use the 24 px drawing, scaled down by CSS.
+ */
+export const RepoIcon = ({ width = 16, className }: IconProps) => {
+  const size = Number(width);
+  return (
+    <span
+      className={`inline-flex shrink-0 ${className ?? ""}`}
+      style={{ width: size, height: size }}
+      aria-hidden
+    >
+      <OcticonRepo size={size > 16 ? 24 : 16} className="h-full w-full" />
+    </span>
+  );
+};
 
 export const PullRequestIcon = (props: IconProps) => (
   <Icon {...props}>

@@ -1,5 +1,14 @@
-import type { ReactNode } from "react";
-import type { CatalogOperation, Environment, GitHubStatus, ToolStatus } from "../lib/core";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  preferredTerminal,
+  setPreferredTerminal,
+  terminals as detectTerminals,
+  type CatalogOperation,
+  type Environment,
+  type GitHubStatus,
+  type Terminals,
+  type ToolStatus,
+} from "../lib/core";
 import { displayPath } from "../lib/format";
 import { Badge, Button, RichText } from "./ui";
 
@@ -47,6 +56,13 @@ export function SettingsView({
             </p>
             <GitHubStatusLine status={githubStatus} />
             <CatalogTable catalog={catalog} />
+          </section>
+
+          <section aria-labelledby="open-in">
+            <h2 id="open-in" className="text-lg font-semibold">
+              Open in
+            </h2>
+            <TerminalSetting />
           </section>
 
           <section aria-labelledby="tools">
@@ -175,5 +191,48 @@ function GitHubStatusLine({ status }: { status: GitHubStatus | null }) {
         <RichText text={text} />
       </span>
     </p>
+  );
+}
+
+/** Which terminal "Open › In Terminal" uses. */
+function TerminalSetting() {
+  const [available, setAvailable] = useState<Terminals | null>(null);
+  const [choice, setChoice] = useState<string | null>(() => preferredTerminal());
+
+  useEffect(() => {
+    // Re-detect on every visit, so a newly installed terminal shows up.
+    detectTerminals(true).then(setAvailable, () => setAvailable({ installed: [], automatic: "terminal" }));
+  }, []);
+
+  const automaticName =
+    available?.installed.find((app) => app.id === available.automatic)?.name ?? "Terminal";
+
+  return (
+    <div className="mt-2 flex items-center gap-3">
+      <label htmlFor="terminal-choice" className="w-24 text-sm text-muted">
+        Terminal
+      </label>
+      <select
+        id="terminal-choice"
+        className="h-7 rounded-md border border-separator bg-raised px-2 text-sm"
+        value={choice ?? ""}
+        disabled={!available}
+        onChange={(event) => {
+          const value = event.target.value || null;
+          setChoice(value);
+          setPreferredTerminal(value);
+        }}
+      >
+        <option value="">Automatic ({available ? automaticName : "detecting…"})</option>
+        {available?.installed.map((app) => (
+          <option key={app.id} value={app.id}>
+            {app.name}
+          </option>
+        ))}
+      </select>
+      <p className="text-sm text-subtle">
+        Automatic picks the third-party terminal you have installed, otherwise Terminal.
+      </p>
+    </div>
   );
 }

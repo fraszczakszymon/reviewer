@@ -59,6 +59,19 @@ export type Access = "read" | "write";
 /** Where "Open" sends a repository's folder. */
 export type OpenTarget = "finder" | "terminal";
 
+export interface TerminalApp {
+  /** `terminal`, `iterm`, `ghostty`, `warp`, `wezterm`, `kitty`, `alacritty`. */
+  id: string;
+  name: string;
+  lastUsed: string | null;
+}
+
+export interface Terminals {
+  installed: TerminalApp[];
+  /** What "Automatic" resolves to: a third-party terminal if one is installed, else Terminal. */
+  automatic: string;
+}
+
 export interface CatalogOperation {
   /** `R1`…`R11`, `W1`…`W8`. */
   id: string;
@@ -132,8 +145,9 @@ export const core = {
   listRepositories: () => call<Repository[]>("list_repositories"),
   registerRepository: (path: string) => call<Registration>("register_repository", { path }),
   removeRepository: (id: RepositoryId) => call<void>("remove_repository", { id }),
-  openRepository: (id: RepositoryId, target: OpenTarget) =>
-    call<void>("open_repository", { id, target }),
+  openRepository: (id: RepositoryId, target: OpenTarget, terminal?: string | null) =>
+    call<void>("open_repository", { id, target, terminal: terminal ?? null }),
+  listTerminals: () => call<Terminals>("list_terminals"),
 };
 
 // ─── Native dialogs ─────────────────────────────────────────────────────────
@@ -182,6 +196,7 @@ export async function showRepositoryMenu(
   { onRemove, onError }: { onRemove?: () => void; onError: (error: unknown) => void },
 ): Promise<void> {
   const prefix = onRemove ? "Open in " : "In ";
+  const terminal = await resolvedTerminal().catch(() => null);
   const items = [
     {
       id: "open-finder",
@@ -190,8 +205,9 @@ export async function showRepositoryMenu(
     },
     {
       id: "open-terminal",
-      text: `${prefix}Terminal`,
-      action: () => core.openRepository(repository.id, "terminal").catch(onError),
+      text: `${prefix}${terminal?.name ?? "Terminal"}`,
+      action: () =>
+        core.openRepository(repository.id, "terminal", preferredTerminal()).catch(onError),
     },
     { id: "open-ide", text: `${prefix}IDE (soon)`, enabled: false },
   ];
@@ -205,4 +221,50 @@ export async function showRepositoryMenu(
       : items,
   });
   await menu.popup(new LogicalPosition(at.x, at.y));
+}
+
+// ─── Terminal preference ────────────────────────────────────────────────────
+
+const TERMINAL_KEY = "reviewer.terminal";
+
+/** The terminal chosen in Settings, or null for automatic. Stored per machine in localStorage. */
+export function preferredTerminal(): string | null {
+  try {
+    return window.localStorage.getItem(TERMINAL_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setPreferredTerminal(id: string | null): void {
+  try {
+    if (id) window.localStorage.setItem(TERMINAL_KEY, id);
+    else window.localStorage.removeItem(TERMINAL_KEY);
+  } catch {
+    // Storage unavailable: the choice just won't persist.
+  }
+}
+
+let terminalsCache: Promise<Terminals> | null = null;
+
+/** Installed terminals, detected once per session (Settings refreshes it). */
+export function terminals(refresh = false): Promise<Terminals> {
+  if (!terminalsCache || refresh) {
+    terminalsCache = core.listTerminals().catch((error) => {
+      terminalsCache = null;
+      throw error;
+    });
+  }
+  return terminalsCache;
+}
+
+/** The terminal "Open in Terminal" will use: the Settings choice if installed, else automatic. */
+export async function resolvedTerminal(): Promise<TerminalApp | null> {
+  const { installed, automatic } = await terminals();
+  const chosen = preferredTerminal();
+  return (
+    installed.find((app) => app.id === chosen) ??
+    installed.find((app) => app.id === automatic) ??
+    null
+  );
 }

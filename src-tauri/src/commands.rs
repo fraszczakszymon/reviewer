@@ -10,6 +10,7 @@ use reviewer_core::{
 use tauri::{AppHandle, Manager};
 
 use crate::state::AppState;
+use crate::terminals::{self, Terminals};
 
 async fn with_core<T, F>(app: AppHandle, f: F) -> Result<T, ErrorMessage>
 where
@@ -67,27 +68,26 @@ pub async fn register_repository(
 #[serde(rename_all = "camelCase")]
 pub enum OpenTarget {
     Finder,
-    /// Terminal.app. A choice of terminal can come with the editor setting (ticket 13).
     Terminal,
 }
 
-impl OpenTarget {
-    fn label(self) -> &'static str {
-        match self {
-            OpenTarget::Finder => "Finder",
-            OpenTarget::Terminal => "Terminal",
-        }
-    }
+/// Installed terminal apps and the automatic choice, for Settings and the Open menu.
+#[tauri::command]
+pub async fn list_terminals() -> Result<Terminals, ErrorMessage> {
+    tauri::async_runtime::spawn_blocking(terminals::detect)
+        .await
+        .map_err(|error| ErrorMessage::new("internal", error.to_string()))
 }
 
-/// Opens the repository's main clone (or, failing that, its first worktree) in Finder or
-/// Terminal. Takes an id rather than a path, so the UI can only open folders of registered
-/// repositories.
+/// Opens the repository's main clone (or, failing that, its first worktree) in Finder or a
+/// terminal: `terminal` is an id from [`list_terminals`], or `None` for the automatic choice.
+/// Takes a repository id rather than a path, so the UI can only open registered repositories.
 #[tauri::command]
 pub async fn open_repository(
     app: AppHandle,
     id: RepositoryId,
     target: OpenTarget,
+    terminal: Option<String>,
 ) -> Result<(), ErrorMessage> {
     let repository = with_core(app, move |core| core.repository(id)).await?;
     let folder = repository
@@ -95,6 +95,7 @@ pub async fn open_repository(
         .iter()
         .find(|folder| folder.is_main)
         .or_else(|| repository.folders.first())
+        .map(|folder| folder.path.clone())
         .ok_or_else(|| {
             ErrorMessage::new(
                 "folder_not_found",
@@ -104,24 +105,22 @@ pub async fn open_repository(
                 ),
             )
         })?;
-    let mut open = std::process::Command::new("/usr/bin/open");
-    if let OpenTarget::Terminal = target {
-        open.args(["-a", "Terminal"]);
-    }
-    let status = open.arg(&folder.path).status().map_err(|error| {
-        ErrorMessage::new(
-            "open_failed",
-            format!("Couldn't open {}: {error}", target.label()),
-        )
-    })?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(ErrorMessage::new(
-            "open_failed",
-            format!("{} couldn't open {}.", target.label(), folder.path),
-        ))
-    }
+    tauri::async_runtime::spawn_blocking(move || match target {
+        OpenTarget::Finder => std::process::Command::new("/usr/bin/open")
+            .arg(&folder)
+            .status()
+            .map_err(|error| error.to_string())
+            .and_then(|status| {
+                status
+                    .success()
+                    .then_some(())
+                    .ok_or_else(|| format!("Finder couldn't open {folder}."))
+            }),
+        OpenTarget::Terminal => terminals::open(&folder, terminal.as_deref()).map(|_| ()),
+    })
+    .await
+    .map_err(|error| ErrorMessage::new("internal", error.to_string()))?
+    .map_err(|message| ErrorMessage::new("open_failed", message))
 }
 
 #[tauri::command]
