@@ -233,8 +233,8 @@ function FileHeaderRow({
           oldPath={renamed ? file.oldPath : null}
           title={renamed ? `${file.oldPath} → ${file.newPath}` : file.path}
         />
-        <Counts additions={file.additions} deletions={file.deletions} />
         <CopyPathButton path={file.path} />
+        <Counts additions={file.additions} deletions={file.deletions} />
         {file.noise && <Badge>generated</Badge>}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {context.fileActions?.(file, fileIndex)}
@@ -243,10 +243,17 @@ function FileHeaderRow({
               Hide diff
             </HeaderButton>
           )}
-          {file.gaps.length > 0 && !collapsed && (
+          {!collapsed && !isSingleItem(file) && (
+            // Always present for files with hunks, so the header doesn't shift; disabled when the
+            // diff already covers the whole file (a new file, or one changed top to bottom).
             <HeaderButton
               pressed={context.fullFile[fileIndex]}
-              title="Show the whole file with changes inline"
+              disabled={file.gaps.every((gap) => gap.lines === 0)}
+              title={
+                file.gaps.every((gap) => gap.lines === 0)
+                  ? "The whole file is already shown"
+                  : "Show the whole file with changes inline"
+              }
               onClick={() => context.onToggleFullFile(fileIndex)}
             >
               Full file
@@ -344,11 +351,13 @@ function ApplyToggle({
 
 function HeaderButton({
   pressed,
+  disabled,
   title,
   onClick,
   children,
 }: {
   pressed?: boolean;
+  disabled?: boolean;
   title?: string;
   onClick: () => void;
   children: ReactNode;
@@ -358,13 +367,19 @@ function HeaderButton({
       type="button"
       title={title}
       aria-pressed={pressed}
+      aria-disabled={disabled || undefined}
       className={clsx(
         "h-6 rounded px-2 text-xs font-medium transition-colors",
-        pressed ? "bg-accent/15 text-accent" : "text-muted hover:bg-fg/10 hover:text-fg",
+        disabled
+          ? "cursor-default text-subtle opacity-60"
+          : pressed
+            ? "bg-accent/15 text-accent"
+            : "text-muted hover:bg-fg/10 hover:text-fg",
       )}
       onClick={(event) => {
         event.stopPropagation();
-        onClick();
+        // aria-disabled rather than disabled, so the tooltip still explains why.
+        if (!disabled) onClick();
       }}
     >
       {children}
