@@ -17,7 +17,9 @@
  *   goes there.
  */
 import clsx from "clsx";
-import { memo, useEffect, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CheckIcon, CopyIcon } from "@primer/octicons-react";
+import { copyText } from "../pr/CopyChip";
 import type {
   AppliedSource,
   AppliedState,
@@ -226,14 +228,13 @@ function FileHeaderRow({
           <ChevronIcon className={clsx("transition-transform", !collapsed && "rotate-90")} />
         </button>
         <StatusLetter status={file.status} />
-        <span
-          className="selectable min-w-0 truncate font-mono text-sm"
+        <FilePath
+          path={file.path}
+          oldPath={renamed ? file.oldPath : null}
           title={renamed ? `${file.oldPath} → ${file.newPath}` : file.path}
-        >
-          {renamed && <span className="text-muted">{file.oldPath} → </span>}
-          {file.path}
-        </span>
+        />
         <Counts additions={file.additions} deletions={file.deletions} />
+        <CopyPathButton path={file.path} />
         {file.noise && <Badge>generated</Badge>}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {context.fileActions?.(file, fileIndex)}
@@ -647,5 +648,62 @@ function LoadingRow({
         Loading {lines} unchanged {lines === 1 ? "line" : "lines"}…
       </div>
     </Card>
+  );
+}
+
+/**
+ * A file's path in its header: one line that scrolls sideways when it's long (trackpad or shift +
+ * wheel), starting scrolled to the end so the file name is what shows.
+ */
+function FilePath({
+  path,
+  oldPath,
+  title,
+}: {
+  path: string;
+  oldPath: string | null;
+  title: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (element) element.scrollLeft = element.scrollWidth;
+  }, [path, oldPath]);
+  return (
+    <span
+      ref={ref}
+      className="selectable no-scrollbar min-w-0 overflow-x-auto whitespace-nowrap font-mono text-sm"
+      title={title}
+    >
+      {oldPath && <span className="text-muted">{oldPath} → </span>}
+      {path}
+    </span>
+  );
+}
+
+/** Copies a file's path; a check shows briefly once it's on the clipboard. */
+function CopyPathButton({ path }: { path: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      aria-label={copied ? "Path copied" : "Copy path"}
+      title={copied ? "Copied" : "Copy path"}
+      className={clsx(
+        "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-fg/10",
+        copied ? "text-success" : "text-muted",
+      )}
+      onClick={(event) => {
+        event.stopPropagation();
+        void copyText(path).then((ok) => ok && setCopied(true));
+      }}
+    >
+      {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+    </button>
   );
 }
