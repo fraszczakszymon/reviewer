@@ -255,6 +255,27 @@ function RepositoryInfo({
                   <BranchIcon width={12} height={12} />
                   {folder.branch ?? "detached"}
                 </span>
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-label={`Open ${displayPath(folder.path)}`}
+                  title="Open in Finder, your terminal or your editor"
+                  className={clsx(
+                    "inline-flex h-6 shrink-0 items-center gap-px rounded px-1 text-muted hover:bg-fg/10 hover:text-fg",
+                    focusRing,
+                  )}
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    void showRepositoryMenu(
+                      repository,
+                      { x: rect.left, y: rect.bottom + 4 },
+                      { onError, folder: folder.path },
+                    ).catch(onError);
+                  }}
+                >
+                  <OpenIcon width={14} height={14} />
+                  <ChevronDownIcon width={10} height={10} />
+                </button>
               </li>
             ))}
           </ul>

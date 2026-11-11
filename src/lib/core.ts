@@ -845,8 +845,13 @@ export const core = {
   listRepositories: () => call<Repository[]>("list_repositories"),
   registerRepository: (path: string) => call<Registration>("register_repository", { path }),
   removeRepository: (id: RepositoryId) => call<void>("remove_repository", { id }),
-  openRepository: (id: RepositoryId, target: OpenTarget, choice?: string | null) =>
-    call<void>("open_repository", { id, target, choice: choice ?? null }),
+  /** Opens the main clone, or `folder` when given (one of the repository's worktrees). */
+  openRepository: (
+    id: RepositoryId,
+    target: OpenTarget,
+    choice?: string | null,
+    folder?: string | null,
+  ) => call<void>("open_repository", { id, target, choice: choice ?? null, folder: folder ?? null }),
   listTerminals: () => call<Terminals>("list_terminals"),
   listEditors: () => call<Editors>("list_editors"),
   /** The last loaded list, from this machine (works offline). */
@@ -1004,7 +1009,16 @@ export interface MenuAnchor {
 export async function showRepositoryMenu(
   repository: Repository,
   at: MenuAnchor,
-  { onRemove, onError }: { onRemove?: () => void; onError: (error: unknown) => void },
+  {
+    onRemove,
+    onError,
+    folder,
+  }: {
+    onRemove?: () => void;
+    onError: (error: unknown) => void;
+    /** A worktree to open instead of the main clone. */
+    folder?: string;
+  },
 ): Promise<void> {
   const prefix = onRemove ? "Open in " : "In ";
   const [terminal, editor] = await Promise.all([
@@ -1015,20 +1029,24 @@ export async function showRepositoryMenu(
     {
       id: "open-finder",
       text: `${prefix}Finder`,
-      action: () => core.openRepository(repository.id, "finder").catch(onError),
+      action: () => core.openRepository(repository.id, "finder", null, folder).catch(onError),
     },
     {
       id: "open-terminal",
       text: `${prefix}${terminal?.name ?? "Terminal"}`,
       action: () =>
-        core.openRepository(repository.id, "terminal", preferredTerminal()).catch(onError),
+        core
+          .openRepository(repository.id, "terminal", preferredTerminal(), folder)
+          .catch(onError),
     },
     editor
       ? {
           id: "open-editor",
           text: `${prefix}${editor.name}`,
           action: () =>
-            core.openRepository(repository.id, "editor", preferredEditor()).catch(onError),
+            core
+              .openRepository(repository.id, "editor", preferredEditor(), folder)
+              .catch(onError),
         }
       : { id: "open-editor", text: `${prefix}IDE (none found)`, enabled: false },
   ];

@@ -99,30 +99,39 @@ pub async fn list_editors() -> Result<Editors, ErrorMessage> {
 /// Opens the repository's main clone (or, failing that, its first worktree) in Finder, a
 /// terminal or an editor: `choice` is an id from [`list_terminals`] or [`list_editors`], or
 /// `None` for the automatic choice.
-/// Takes a repository id rather than a path, so the UI can only open registered repositories.
+/// Takes a repository id rather than a path, so the UI can only open registered repositories;
+/// `folder` picks one of its worktrees and must be one of them.
 #[tauri::command]
 pub async fn open_repository(
     app: AppHandle,
     id: RepositoryId,
     target: OpenTarget,
     choice: Option<String>,
+    folder: Option<String>,
 ) -> Result<(), ErrorMessage> {
     let repository = with_core(app, move |core| core.repository(id)).await?;
-    let folder = repository
-        .folders
-        .iter()
-        .find(|folder| folder.is_main)
-        .or_else(|| repository.folders.first())
-        .map(|folder| folder.path.clone())
-        .ok_or_else(|| {
-            ErrorMessage::new(
-                "folder_not_found",
-                format!(
-                    "No local folder of {} was found. Was the clone moved or deleted?",
-                    repository.full_name
-                ),
-            )
-        })?;
+    let folder = match folder {
+        Some(wanted) => repository
+            .folders
+            .iter()
+            .find(|candidate| candidate.path == wanted)
+            .map(|candidate| candidate.path.clone()),
+        None => repository
+            .folders
+            .iter()
+            .find(|folder| folder.is_main)
+            .or_else(|| repository.folders.first())
+            .map(|folder| folder.path.clone()),
+    }
+    .ok_or_else(|| {
+        ErrorMessage::new(
+            "folder_not_found",
+            format!(
+                "No local folder of {} was found. Was the clone moved or deleted?",
+                repository.full_name
+            ),
+        )
+    })?;
     tauri::async_runtime::spawn_blocking(move || match target {
         OpenTarget::Finder => std::process::Command::new("/usr/bin/open")
             .arg(&folder)
