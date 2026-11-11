@@ -72,8 +72,15 @@ export function fileProgress(file: DiffFile, flags: boolean[]): Progress {
     return { applied: fileState(flags) === "applied" ? 1 : 0, total: 1 };
   }
   let applied = 0;
-  for (const hunk of file.hunks) if (stateOf(flags, hunk.blocks) === "applied") applied++;
-  return { applied, total: file.hunks.length };
+  let total = 0;
+  for (const hunk of file.hunks) {
+    // With whitespace hidden, a hunk whose lines the diffs aligned differently has no blocks:
+    // there is nothing in it to apply, so it doesn't count.
+    if (hunk.blocks.length === 0) continue;
+    total++;
+    if (stateOf(flags, hunk.blocks) === "applied") applied++;
+  }
+  return { applied, total };
 }
 
 export interface ReviewProgressSummary {

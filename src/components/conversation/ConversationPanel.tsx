@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { core, type Conversation, type ConversationItem, type FollowedPr } from "../../lib/core";
 import { absoluteTime, relativeTime, useNow } from "../prs/format";
-import { Badge, IconButton } from "../ui";
+import { Badge } from "../ui";
 import { isCodeRabbitWalkthrough, walkthroughId, walkthroughSummary } from "./coderabbit";
 import "./conversation.css";
 import { Markdown } from "./Markdown";
@@ -51,7 +51,7 @@ export function useConversation(pr: FollowedPr): ConversationState {
   return loaded;
 }
 
-/** Reviews and comments (the description doesn't count), for the toggle's badge. */
+/** Reviews and comments (the description doesn't count), for the Discussions tab's count. */
 export function conversationCount(loaded: ConversationState): number | null {
   return loaded.state === "ready"
     ? loaded.conversation.items.filter((item) => item.kind !== "description").length
@@ -73,22 +73,26 @@ function useOnline(): boolean {
 }
 
 /**
- * The conversation of a followed PR as a right-hand drawer over the diff: description, review
- * summaries and top-level comments in time order, as GitHub-flavoured markdown. Everything comes
- * from the local cache; sync refreshes it.
+ * The conversation of a followed PR as a full-height view (the Discussions tab): review
+ * summaries and top-level comments in time order, as GitHub-flavoured markdown, with bots marked,
+ * CodeRabbit's walkthrough collapsed and a "Hide bots" filter. The description comes first unless
+ * `showDescription` is off (the Overview tab shows it). Everything comes from the local cache;
+ * sync refreshes it.
  */
-export function ConversationPanel({
+export function ConversationView({
   loaded,
-  onClose,
+  showDescription = true,
 }: {
   loaded: ConversationState;
-  onClose: () => void;
+  showDescription?: boolean;
 }) {
   const [hideBots, setHideBots] = useState(readHideBots);
   const online = useOnline();
   const now = useNow(30_000);
   const conversation = loaded.state === "ready" ? loaded.conversation : null;
-  const items = conversation?.items ?? [];
+  const items = (conversation?.items ?? []).filter(
+    (item) => showDescription || item.kind !== "description",
+  );
   const walkthrough = walkthroughId(items);
   const shown = hideBots
     ? items.filter((item) => !(item.isBot && item.kind !== "description"))
@@ -96,15 +100,23 @@ export function ConversationPanel({
   const hidden = items.length - shown.length;
 
   return (
-    <aside
-      aria-label="Conversation"
-      className="absolute inset-y-0 right-0 z-30 flex w-[34rem] max-w-[90%] flex-col border-l border-separator bg-window shadow-2xl"
-    >
-      <header className="flex items-center gap-2 border-b border-separator px-3 py-1.5">
-        <h2 className="text-base font-semibold">Conversation</h2>
-        <label className="ml-auto flex items-center gap-1.5 text-sm text-muted">
+    <section aria-label="Discussions" className="flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-separator px-4 text-xs text-muted">
+        {!online && <Badge tone="warning">Offline</Badge>}
+        <span title={conversation?.fetchedAt ? absoluteTime(conversation.fetchedAt) : undefined}>
+          {conversation?.fetchedAt
+            ? `${online ? "Last synced" : "Showing the cached conversation from"} ${relativeTime(conversation.fetchedAt, now)}`
+            : "Not synced yet"}
+        </span>
+        {hidden > 0 && (
+          <span>
+            · {hidden} bot {hidden === 1 ? "item" : "items"} hidden
+          </span>
+        )}
+        <label className="ml-auto flex items-center gap-1.5">
           <input
             type="checkbox"
+            className="accent-[rgb(var(--accent))]"
             checked={hideBots}
             onChange={(event) => {
               setHideBots(event.target.checked);
@@ -113,39 +125,27 @@ export function ConversationPanel({
           />
           Hide bots
         </label>
-        <IconButton label="Close (⌘⇧C)" onClick={onClose}>
-          <span aria-hidden="true">✕</span>
-        </IconButton>
-      </header>
-      <div className="flex items-center gap-2 border-b border-separator px-3 py-1 text-xs text-muted">
-        {!online && <Badge tone="warning">Offline</Badge>}
-        <span title={conversation?.fetchedAt ? absoluteTime(conversation.fetchedAt) : undefined}>
-          {conversation?.fetchedAt
-            ? `${online ? "Last synced" : "Showing the cached conversation from"} ${relativeTime(conversation.fetchedAt, now)}`
-            : "Not synced yet"}
-        </span>
-        {hidden > 0 && (
-          <span className="ml-auto">
-            {hidden} bot {hidden === 1 ? "item" : "items"} hidden
-          </span>
-        )}
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        {loaded.state === "loading" && <p className="text-muted">Loading…</p>}
-        {loaded.state === "error" && <p className="text-danger">{loaded.message}</p>}
-        {loaded.state === "ready" && shown.length === 0 && (
-          <p className="text-muted">Nothing here yet.</p>
-        )}
-        {shown.map((item) => (
-          <Entry
-            key={`${item.kind}-${item.id}`}
-            item={item}
-            now={now}
-            collapsible={item.id === walkthrough && isCodeRabbitWalkthrough(item)}
-          />
-        ))}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl space-y-3 p-4">
+          {loaded.state === "loading" && <p className="text-muted">Loading…</p>}
+          {loaded.state === "error" && <p className="text-danger">{loaded.message}</p>}
+          {loaded.state === "ready" && shown.length === 0 && (
+            <p className="text-muted">
+              {hidden > 0 ? "Only bots have commented." : "No reviews or comments yet."}
+            </p>
+          )}
+          {shown.map((item) => (
+            <Entry
+              key={`${item.kind}-${item.id}`}
+              item={item}
+              now={now}
+              collapsible={item.id === walkthrough && isCodeRabbitWalkthrough(item)}
+            />
+          ))}
+        </div>
       </div>
-    </aside>
+    </section>
   );
 }
 

@@ -409,11 +409,38 @@ export interface DiffFile {
   blocks: DiffBlock[];
 }
 
+/**
+ * How a diff is computed. `ignoreWhitespace` is "Hide whitespace" (`git diff -w`): hunks show only
+ * real changes, while every file keeps the normal diff's change blocks; a shown line's `block`
+ * is the normal block changing that line, or null when the two diffs aligned it differently.
+ */
+export interface DiffOptions {
+  ignoreWhitespace: boolean;
+}
+
 export interface DiffView {
   commits: DiffCommits;
+  /** The options the view was computed with; pass them on to `core.diffFile`. */
+  options: DiffOptions;
   files: DiffFile[];
   additions: number;
   deletions: number;
+}
+
+/** One commit of a revision (a followed PR's Commits tab). */
+export interface RevisionCommit {
+  oid: string;
+  /** More than one for a merge commit. */
+  parents: string[];
+  authorName: string;
+  authorEmail: string;
+  /** ISO 8601. */
+  authoredAt: string;
+  committedAt: string;
+  /** The message's first line. */
+  subject: string;
+  /** The rest of the message; empty when there is none. */
+  body: string;
 }
 
 export interface ContextRequest {
@@ -558,14 +585,25 @@ export const core = {
   /** Opens a web link in the default browser. */
   openUrl: (url: string) => call<void>("open_url", { url }),
   /** Three-dot diff of `headRef` against `baseRef`, both resolved locally (`git rev-parse`). */
-  diffBetween: (repository: RepositoryId, baseRef: string, headRef: string) =>
-    call<DiffView>("diff_between", { repository, baseRef, headRef }),
+  diffBetween: (
+    repository: RepositoryId,
+    baseRef: string,
+    headRef: string,
+    options?: DiffOptions,
+  ) => call<DiffView>("diff_between", { repository, baseRef, headRef, options: options ?? null }),
   /** Three-dot diff of a revision (a followed PR's pinned revision). */
-  diffRevision: (repository: RepositoryId, commits: DiffCommits) =>
-    call<DiffView>("diff_revision", { repository, commits }),
+  diffRevision: (repository: RepositoryId, commits: DiffCommits, options?: DiffOptions) =>
+    call<DiffView>("diff_revision", { repository, commits, options: options ?? null }),
   /** One file of a revision's diff with all its hunks (noise files included). */
-  diffFile: (repository: RepositoryId, commits: DiffCommits, path: string) =>
-    call<DiffFile>("diff_file", { repository, commits, path }),
+  diffFile: (
+    repository: RepositoryId,
+    commits: DiffCommits,
+    path: string,
+    options?: DiffOptions,
+  ) => call<DiffFile>("diff_file", { repository, commits, path, options: options ?? null }),
+  /** The commits of a revision (`git log mergeBase..head`), oldest first. Works offline. */
+  revisionCommits: (repository: RepositoryId, commits: DiffCommits) =>
+    call<RevisionCommit[]>("revision_commits", { repository, commits }),
   /** Unchanged lines around hunks, read from the object store. */
   diffContext: (repository: RepositoryId, request: ContextRequest) =>
     call<DiffLine[]>("diff_context", { repository, request }),

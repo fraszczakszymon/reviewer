@@ -12,8 +12,9 @@
 //!   [`registry`] (repository registry), [`catalog`] (GitHub operation catalog),
 //!   [`environment`] (tool and storage status for Settings), [`pull_requests`] (the PR list),
 //!   [`follow`] (followed PRs, their refs and revisions), [`diff`] (the diff viewer's view
-//!   model, context and full-file reads), [`sync`] (background sync, new revisions, ref
-//!   cleanup), [`review_state`] (applied change blocks and progress).
+//!   model, context and full-file reads), [`commits`] (a revision's commits), [`sync`]
+//!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks and
+//!   progress).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -23,6 +24,7 @@
 //!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
 pub mod catalog;
+pub mod commits;
 pub mod conversation;
 pub mod diff;
 pub mod environment;
@@ -42,10 +44,11 @@ use std::sync::{Arc, Mutex};
 use reviewer_github::{Client, GitHub};
 
 pub use catalog::CatalogOperation;
+pub use commits::RevisionCommit;
 pub use conversation::{Conversation, ConversationItem, ItemKind};
 pub use diff::{
     ContextRequest, DiffBlock, DiffBlockKind, DiffCommits, DiffFile, DiffFileStatus, DiffGap,
-    DiffHunk, DiffLine, DiffLineKind, DiffView, FullFileRequest,
+    DiffHunk, DiffLine, DiffLineKind, DiffOptions, DiffView, FullFileRequest,
 };
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};

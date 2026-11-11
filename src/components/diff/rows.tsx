@@ -410,7 +410,7 @@ function HunkHeaderRow({
         onClick={() => context.onFocus(fileIndex, hunkIndex)}
       >
         <span className="flex min-w-8 shrink-0 justify-center" data-slot="hunk-actions">
-          {review && state && (
+          {review && state && hunk.blocks.length > 0 && (
             <ApplyToggle
               state={state}
               scope="hunk"

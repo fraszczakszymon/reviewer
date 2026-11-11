@@ -1,4 +1,4 @@
-/* Markdown in the conversation panel (no typography plugin: just what GitHub content needs). */
+/* GitHub-flavoured markdown in Discussions and the PR description (no typography plugin: just what GitHub content needs). */
 .conversation-markdown {
   font-size: 13px;
   line-height: 1.5;

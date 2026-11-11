@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use reviewer_core::{
     ContextRequest, Core, CoreConfig, DiffFile, DiffFileStatus, DiffGap, DiffLine, DiffLineKind,
-    DiffView, FullFileRequest, RepositoryId, ToolEnv,
+    DiffOptions, DiffView, FullFileRequest, RepositoryId, ToolEnv,
 };
 use reviewer_github::fake::FakeGitHub;
 use reviewer_testkit::{
@@ -611,4 +611,156 @@ fn an_unchanged_branch_has_an_empty_diff() {
     let view = setup.compare("origin/main", "origin/same");
     assert!(view.files.is_empty());
     assert_eq!((view.additions, view.deletions), (0, 0));
+}
+
+const HIDE_WHITESPACE: DiffOptions = DiffOptions {
+    ignore_whitespace: true,
+};
+
+/// `(kind, old, new, text, block)` of a changed line.
+type Change<'a> = (
+    DiffLineKind,
+    Option<u32>,
+    Option<u32>,
+    &'a str,
+    Option<usize>,
+);
+
+/// The removed and added lines of a file.
+fn changes(file: &DiffFile) -> Vec<Change<'_>> {
+    file.hunks
+        .iter()
+        .flat_map(|h| &h.lines)
+        .filter(|l| l.kind != DiffLineKind::Context)
+        .map(|l| (l.kind, l.old_line, l.new_line, l.text.as_str(), l.block))
+        .collect()
+}
+
+#[test]
+fn hiding_whitespace_shows_real_changes_on_the_normal_blocks() {
+    let setup = Setup::new(Fixture::with_initial_files(vec![
+        write("src/indent.py", "def f():\n  return 1\n"),
+        write(
+            "src/mixed.py",
+            numbered("    body", 30, |lines| lines[0] = "def run():".into()),
+        ),
+    ]));
+    setup.fx.create_branch("feature", "main");
+    setup.fx.commit(
+        "feature",
+        "reformat and fix",
+        vec![
+            // Whitespace only.
+            write("src/indent.py", "def f():\n    return 1\n"),
+            // One block re-indents line 2 and edits line 3; line 25 only gains a trailing space.
+            write(
+                "src/mixed.py",
+                numbered("    body", 30, |lines| {
+                    lines[0] = "def run():".into();
+                    lines[1] = "        body 2".into();
+                    lines[2] = "    body three".into();
+                    lines[24] = "    body 25 ".into();
+                }),
+            ),
+        ],
+    );
+    setup.fx.user_fetch();
+    let normal = setup.compare("origin/main", "origin/feature");
+    let hidden = setup
+        .core
+        .diff_between_with(
+            setup.repository,
+            "origin/main",
+            "origin/feature",
+            HIDE_WHITESPACE,
+        )
+        .expect("diff hiding whitespace");
+
+    assert!(!normal.options.ignore_whitespace);
+    assert!(hidden.options.ignore_whitespace);
+    assert_eq!(paths(&hidden), paths(&normal), "every file stays listed");
+    // The same change blocks in both modes, so applying addresses the same identities.
+    for (n, h) in normal.files.iter().zip(&hidden.files) {
+        assert_eq!(h.blocks, n.blocks, "{}", n.path);
+    }
+    // Cached diffs are kept per option: asking again gives each mode its own hunks.
+    assert_eq!(setup.compare("origin/main", "origin/feature"), normal);
+
+    // A whitespace-only file: listed, nothing to show.
+    let indent = file(&hidden, "src/indent.py");
+    assert!(indent.hunks.is_empty() && indent.gaps.is_empty());
+    assert_eq!((indent.additions, indent.deletions), (0, 0));
+    assert_eq!(file(&normal, "src/indent.py").hunks.len(), 1);
+
+    // Normal: block 0 rewrites lines 2–3, block 1 line 25.
+    let before = file(&normal, "src/mixed.py");
+    assert_eq!(before.hunks.len(), 2);
+    assert_eq!(
+        changes(before),
+        [
+            (DiffLineKind::Removed, Some(2), None, "    body 2", Some(0)),
+            (DiffLineKind::Removed, Some(3), None, "    body 3", Some(0)),
+            (
+                DiffLineKind::Added,
+                None,
+                Some(2),
+                "        body 2",
+                Some(0)
+            ),
+            (
+                DiffLineKind::Added,
+                None,
+                Some(3),
+                "    body three",
+                Some(0)
+            ),
+            (
+                DiffLineKind::Removed,
+                Some(25),
+                None,
+                "    body 25",
+                Some(1)
+            ),
+            (DiffLineKind::Added, None, Some(25), "    body 25 ", Some(1)),
+        ]
+    );
+    // Hidden: only the real edit, still on block 0; block 1 isn't shown.
+    let mixed = file(&hidden, "src/mixed.py");
+    assert_eq!(mixed.hunks.len(), 1);
+    assert_eq!(
+        changes(mixed),
+        [
+            (DiffLineKind::Removed, Some(3), None, "    body 3", Some(0)),
+            (
+                DiffLineKind::Added,
+                None,
+                Some(3),
+                "    body three",
+                Some(0)
+            ),
+        ]
+    );
+    assert_eq!(mixed.hunks[0].blocks, [0]);
+    assert_eq!(mixed.hunks[0].header, "@@ -1,6 +1,6 @@");
+    assert_eq!((mixed.additions, mixed.deletions), (1, 1));
+    assert_eq!((hidden.additions, hidden.deletions), (1, 1));
+
+    // The gaps follow the shown hunk, and read like any other context.
+    assert_eq!(mixed.gaps, [gap(1, 1, 0), gap(7, 7, 24)]);
+    let after = setup.context(&hidden, "src/mixed.py", 24, 24, 2);
+    assert_eq!(
+        numbers_and_texts(&after),
+        [
+            (24, 24, "    body 24".to_owned()),
+            (25, 25, "    body 25 ".to_owned())
+        ]
+    );
+
+    // Loading a file on its own takes the view's options.
+    let revision = hidden.commits.to_revision().unwrap();
+    let alone = setup
+        .core
+        .diff_file_with(setup.repository, &revision, "src/mixed.py", hidden.options)
+        .unwrap();
+    assert_eq!(&alone, mixed);
 }
