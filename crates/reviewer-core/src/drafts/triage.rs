@@ -178,7 +178,7 @@ pub enum TriageAction {
 /// What re-anchoring found for a draft that wasn't carried, as stored (`drafts.triage`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Pending {
-    Probable(Suggestion),
+    Probable(Box<Suggestion>),
     Orphaned(Orphan),
 }
 
@@ -196,7 +196,7 @@ pub(crate) enum Orphan {
 
 /// A draft's outcome on the new revision.
 enum Outcome {
-    Carried(Anchor),
+    Carried(Box<Anchor>),
     Pending(Pending),
 }
 
@@ -314,7 +314,11 @@ impl Core {
     /// The drafts publishing sends (ticket 17): every draft of the PR except those waiting for
     /// triage. Line and file drafts are on the pinned revision; general ones
     /// ([`Draft::general`]) go into the review summary.
-    pub fn publishable_drafts(&self, repository_id: RepositoryId, number: u64) -> Result<Vec<Draft>> {
+    pub fn publishable_drafts(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+    ) -> Result<Vec<Draft>> {
         Ok(self
             .pull_request_drafts(repository_id, number)?
             .into_iter()
@@ -437,8 +441,13 @@ impl Core {
                         }
                     }
                     Outcome::Pending(pending) => {
-                        if store::set_pending(&tx, draft.id, draft.revision, target.number, pending)?
-                        {
+                        if store::set_pending(
+                            &tx,
+                            draft.id,
+                            draft.revision,
+                            target.number,
+                            pending,
+                        )? {
                             match pending {
                                 Pending::Probable(_) => counts.probable += 1,
                                 Pending::Orphaned(_) => counts.orphaned += 1,
@@ -463,11 +472,13 @@ fn outcome(original: &Anchor, found: Reanchored) -> Outcome {
         Reanchored::Carried(anchor) if left_the_diff(&anchor) => {
             Outcome::Pending(Pending::Orphaned(Orphan::FileNotInDiff))
         }
-        Reanchored::Carried(anchor) => Outcome::Carried(anchor),
+        Reanchored::Carried(anchor) => Outcome::Carried(Box::new(anchor)),
         Reanchored::Probable(suggestion) if left_the_diff(&suggestion.anchor) => {
             Outcome::Pending(Pending::Orphaned(Orphan::FileNotInDiff))
         }
-        Reanchored::Probable(suggestion) => Outcome::Pending(Pending::Probable(suggestion)),
+        Reanchored::Probable(suggestion) => {
+            Outcome::Pending(Pending::Probable(Box::new(suggestion)))
+        }
         Reanchored::Orphaned(reason) => Outcome::Pending(Pending::Orphaned(reason.into())),
     }
 }
@@ -519,10 +530,26 @@ fn excerpt(anchor: &Anchor) -> Option<CodeExcerpt> {
         commented,
     };
     let first = lines.start.saturating_sub(lines.before.len() as u32);
-    let excerpt = (lines.before.iter().zip(first..).map(|(t, n)| line(n, t, false)))
-        .chain(lines.text.iter().zip(lines.start..).map(|(t, n)| line(n, t, true)))
-        .chain(lines.after.iter().zip(lines.end + 1..).map(|(t, n)| line(n, t, false)))
-        .collect();
+    let excerpt = (lines
+        .before
+        .iter()
+        .zip(first..)
+        .map(|(t, n)| line(n, t, false)))
+    .chain(
+        lines
+            .text
+            .iter()
+            .zip(lines.start..)
+            .map(|(t, n)| line(n, t, true)),
+    )
+    .chain(
+        lines
+            .after
+            .iter()
+            .zip(lines.end + 1..)
+            .map(|(t, n)| line(n, t, false)),
+    )
+    .collect();
     Some(CodeExcerpt {
         path,
         side: lines.side,
