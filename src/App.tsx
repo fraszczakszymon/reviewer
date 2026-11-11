@@ -5,6 +5,8 @@ import { SettingsView, type Loadable } from "./components/SettingsView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
 import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
+import { useDraftsChanged } from "./components/drafts/store";
+import { TriagePanelHost } from "./components/triage/TriagePanel";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { TabStrip } from "./components/tabs/TabStrip";
@@ -86,6 +88,8 @@ export default function App() {
     void reloadFollowed().catch(() => {});
   }, [reloadFollowed]);
   const { progress: syncProgress, syncNow } = useSync(reloadFollowedQuietly);
+  // Followed PRs count their drafts (waiting for triage; left on a merged or closed PR).
+  useDraftsChanged(reloadFollowedQuietly);
 
   // R1, then fill in GitHub details (R2) for repositories registered while GitHub was unreachable.
   const checkGitHub = useCallback(async () => {
@@ -491,6 +495,7 @@ export default function App() {
         {notice && <Toast notice={notice} onDismiss={() => setNotice(null)} />}
       </main>
       <DraftsPanelHost followed={followed} onOpenPr={selectPr} />
+      <TriagePanelHost followed={followed} onOpenPr={selectPr} />
     </div>
   );
 }

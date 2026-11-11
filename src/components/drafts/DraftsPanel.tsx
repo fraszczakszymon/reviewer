@@ -7,6 +7,7 @@ import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { FollowedPr, PullRequestDrafts, RepositoryId } from "../../lib/core";
 import { OutboxSection } from "../outbox/OutboxList";
+import { openDraftTriage } from "../triage/store";
 import { IconButton, Kbd } from "../ui";
 import { Composer } from "./Composer";
 import { DraftCard } from "./DraftRow";
@@ -171,7 +172,7 @@ function DraftsPanel({
                         <DraftCard
                           draft={draft}
                           compact
-                          stale={draft.headOid !== group.pinnedHeadOid}
+                          stale={draft.headOid !== group.pinnedHeadOid && !draft.general}
                           onEdit={() => setEditing(draft.id)}
                           onDelete={() => draftActions.remove(draft.id)}
                           extra={
@@ -211,6 +212,7 @@ function GroupHeader({
   onOpen: () => void;
 }) {
   const count = group.drafts.length;
+  const waiting = group.drafts.filter((draft) => draft.needsTriage).length;
   return (
     <div className="flex items-baseline gap-2">
       <button
@@ -225,9 +227,25 @@ function GroupHeader({
         {group.title} <span className="font-normal text-muted">#{group.number}</span>
       </button>
       {group.state !== "open" && (
-        <span className="shrink-0 rounded bg-warning/15 px-1.5 py-px text-2xs font-medium text-warning">
-          {group.state === "merged" ? "Merged" : "Closed"}
+        <span
+          className="shrink-0 rounded bg-warning/15 px-1.5 py-px text-2xs font-medium text-warning"
+          title={`This PR was ${group.state}, and these drafts aren't published: publish them, or they stay on this Mac only.`}
+        >
+          {group.state === "merged" ? "Merged" : "Closed"} · unpublished
         </span>
+      )}
+      {waiting > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            onOpen();
+            openDraftTriage(group);
+          }}
+          className="shrink-0 rounded bg-warning/15 px-1.5 py-px text-2xs font-medium text-warning hover:bg-warning/25"
+          title="These drafts couldn't be carried over to the revision you're reviewing: triage them"
+        >
+          Triage {waiting}
+        </button>
       )}
       <span
         className="shrink-0 text-xs text-subtle"

@@ -44,14 +44,17 @@ export function ReviewDialog({
   onClose,
   onPublished,
   onMoved,
+  onTriage,
 }: {
   pr: FollowedPr;
   /** GitHub looks unreachable: Publish is disabled. */
   offline: boolean;
   onClose: () => void;
   onPublished: (review: PublishedReview) => void;
-  /** The review moved to another revision from here. */
+  /** The review moved to another revision from here (drafts re-anchored, ticket 16). */
   onMoved: (report: MoveReport) => void;
+  /** Drafts wait for triage: go through it, then come back here. */
+  onTriage: () => void;
 }) {
   const key = `${pr.repositoryId}#${pr.number}`;
   const [summary, setSummaryState] = useState(() => summaries.get(key) ?? "");
@@ -331,6 +334,7 @@ export function ReviewDialog({
               setFailure(null);
               onMoved(report);
             }}
+            onTriage={onTriage}
           />
         )}
 
@@ -407,6 +411,8 @@ function CommentPreview({ comment }: { comment: PreviewComment }) {
             <Tag tone={comment.outsideDiff ? "warning" : "neutral"}>
               {comment.outsideDiff ? "File comment (outside the diff)" : "File comment"}
             </Tag>
+          ) : comment.general ? (
+            <Tag>In the summary (PR comment)</Tag>
           ) : (
             <Tag tone="warning">In the summary (file not in the diff)</Tag>
           )}
@@ -424,10 +430,12 @@ function Problem({
   failure,
   pr,
   onMoved,
+  onTriage,
 }: {
   failure: PublishFailure;
   pr: FollowedPr;
   onMoved: (report: MoveReport) => void;
+  onTriage: () => void;
 }) {
   // A failure that cleaned up after itself is a warning; the rest need attention.
   const tone =
@@ -445,6 +453,14 @@ function Problem({
           <RichText text={failure.message} />
         </p>
         {failure.movedTo && <MoveAction pr={pr} movedTo={failure.movedTo} onMoved={onMoved} />}
+        {failure.code === "drafts_need_triage" && (
+          <Button
+            onClick={onTriage}
+            title="Confirm, move, dismiss or convert them one at a time, then come back here"
+          >
+            Triage
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -452,8 +468,8 @@ function Problem({
 
 /**
  * "Move to `f00ba12`": fetches the revision first when no sync has yet, then moves the review
- * there with the existing move. Honest about what follows: drafts stay on the old revision until
- * re-anchoring (ticket 16) exists.
+ * there. Moving re-anchors the drafts (ticket 16); when some need triage, the dialog hands over
+ * to the triage flow and comes back once it's done (see `useReviewDialog`).
  */
 function MoveAction({
   pr,
@@ -466,7 +482,6 @@ function MoveAction({
 }) {
   const [moving, setMoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pinned = shortOid(pr.pinnedRevision.headOid);
 
   const move = async () => {
     setError(null);
@@ -499,10 +514,8 @@ function MoveAction({
   return (
     <>
       <p className="text-muted">
-        Moving keeps your drafts, but they stay written against <code className="font-mono">{pinned}</code>:
-        carrying them over to a new revision (re-anchoring) isn't built yet, so they can't be
-        published from <code className="font-mono">{movedTo.name}</code>. You'd copy what you need
-        into new drafts there.
+        Moving carries your drafts over to <code className="font-mono">{movedTo.name}</code>. Any
+        that can't be placed on their own go through triage first, then you're back here.
       </p>
       <div className="flex items-center gap-2">
         <Button disabled={moving !== null} onClick={() => void move()}>

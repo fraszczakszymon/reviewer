@@ -288,6 +288,12 @@ export interface FollowedPr {
   refsDeletedAt: string | null;
   /** Review thread comments that arrived since you last opened the PR, not counting yours. */
   newReplies: number;
+  /** Unpublished drafts on the PR. */
+  drafts: number;
+  /** Drafts waiting for triage after a revision move ("Resume triage (N)"). */
+  draftsNeedingTriage: number;
+  /** Merged or closed with unpublished drafts: warn in the list and the PR header. */
+  unpublishedDraftsWarning: boolean;
 }
 
 // Sync (ticket 10).
@@ -593,6 +599,13 @@ export interface Draft {
   /** The revision it was written on: number (internal) and head commit (what the UI shows). */
   revision: number;
   headOid: string;
+  /**
+   * The review moved and re-anchoring couldn't carry it over: it still sits where it was written
+   * and is never published until triaged (ticket 16).
+   */
+  needsTriage: boolean;
+  /** Turned into a general PR comment in triage: no position; published in the summary. */
+  general: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -609,6 +622,81 @@ export interface PullRequestDrafts {
   /** File order, file-level drafts first, then by line. */
   drafts: Draft[];
 }
+
+// ─── Draft triage (mirror reviewer-core `drafts::triage`, ticket 16) ────────
+
+/** What re-anchoring a PR's drafts did when the review moved. */
+export interface DraftsReanchored {
+  /** Moved to the new revision without asking. */
+  carried: number;
+  /** Found nearby: a suggested place waits for confirmation. */
+  probable: number;
+  /** No place found. */
+  orphaned: number;
+  /** Need triage now (probable, orphaned, and any re-anchoring couldn't reach). */
+  needsTriage: number;
+}
+
+/** A few lines of one side of a file at one revision. */
+export interface CodeExcerpt {
+  path: string;
+  side: DiffSide;
+  /** Head commit of the revision the lines are from. */
+  headOid: string;
+  lines: { number: number; text: string; commented: boolean }[];
+}
+
+/** Where a probable draft would go on the pinned revision. */
+export interface SuggestedPlace {
+  path: string;
+  /** Null for a file-level place. */
+  side: DiffSide | null;
+  startLine: number | null;
+  endLine: number | null;
+  /** It would post as a file comment. */
+  outsideDiff: boolean;
+  code: CodeExcerpt | null;
+}
+
+export type TriageOutcome =
+  | { kind: "probable"; confidence: number; suggestion: SuggestedPlace }
+  | { kind: "orphaned" };
+
+/** One draft waiting for triage. */
+export interface TriageDraft {
+  /** Still where it was written (`headOid` names that revision). */
+  draft: Draft;
+  outcome: TriageOutcome;
+  /** Why it wasn't carried over, for the reviewer. */
+  reason: string;
+  /** The commented lines and their surroundings, where the draft was written; null for a file. */
+  oldCode: CodeExcerpt | null;
+}
+
+/** A followed PR's drafts that need triage. */
+export interface DraftTriage {
+  repositoryId: RepositoryId;
+  number: number;
+  /** The pinned revision drafts are re-anchored onto. */
+  revision: number;
+  headOid: string;
+  /** The revision the last move left, when drafts were re-anchored by a move. */
+  fromHeadOid: string | null;
+  summary: { carried: number; probable: number; orphaned: number };
+  /** In file and line order. */
+  drafts: TriageDraft[];
+}
+
+/** How a draft is resolved in triage. */
+export type TriageAction =
+  /** Take the suggested place (probable drafts only). */
+  | { action: "confirm" }
+  /** Put it on lines (or the whole file) of the pinned revision. */
+  | { action: "moveTo"; path: string; target: DraftTarget }
+  /** Delete it. */
+  | { action: "dismiss" }
+  /** Keep it as a general PR comment, published in the summary (orphaned drafts only). */
+  | { action: "convertToPrComment" };
 
 // ─── Review threads (mirror reviewer-core `threads`) ────────────────────────
 
@@ -735,6 +823,8 @@ export interface PreviewComment {
   endLine: number | null;
   /** Outside the diff: posted as a file comment with a quote and a permalink. */
   outsideDiff: boolean;
+  /** Turned into a general PR comment in triage: it goes into the summary. */
+  general: boolean;
   /** The markdown sent, quote and permalink included. */
   body: string;
 }
@@ -754,7 +844,7 @@ export interface MovedTo {
 
 /** Why a publish didn't happen (or didn't finish). `message` is for the user. */
 export interface PublishFailure {
-  /** `revision_moved`, `drafts_on_other_revision`, `own_pull_request`, `empty_review`,
+  /** `revision_moved`, `drafts_need_triage`, `own_pull_request`, `empty_review`,
    * `pending_review_exists`, `offline`, `publish_failed`, `rollback_failed`,
    * `publish_unconfirmed`, or a core error code. */
   code: string;
@@ -989,6 +1079,8 @@ export interface MoveReport {
   /** Blocks of `to` that `from` didn't have and nothing applied. */
   new: number;
   total: number;
+  /** What re-anchoring the PR's drafts onto `to` did. */
+  drafts: DraftsReanchored;
   /** The PR as it is now, pinned to `to`. */
   pullRequest: FollowedPr;
 }
@@ -1308,6 +1400,12 @@ export const core = {
     call<Draft[]>("pull_request_drafts", { repositoryId, number }),
   /** Every draft on every followed PR, grouped by PR. */
   listDrafts: () => call<PullRequestDrafts[]>("list_drafts"),
+  /** A followed PR's drafts waiting for triage after a revision move (works offline). */
+  draftTriage: (repositoryId: RepositoryId, number: number) =>
+    call<DraftTriage>("draft_triage", { repositoryId, number }),
+  /** Confirms, moves, dismisses or converts a draft in triage; null once dismissed. */
+  resolveDraft: (id: number, action: TriageAction) =>
+    call<Draft | null>("resolve_draft", { id, action }),
   /** A followed PR's review threads placed on its pinned revision (works offline). */
   pullRequestThreads: (repositoryId: RepositoryId, number: number) =>
     call<PullRequestThreads>("pull_request_threads", { repositoryId, number }),
