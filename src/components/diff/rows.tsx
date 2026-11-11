@@ -8,13 +8,15 @@
  *
  * Integration points for later tickets:
  * - `hunkActions` renders into each hunk header's leading slot, after the eye toggle.
- * - `fileActions` renders into each file header (ticket 12: a file comment).
- * - Line rows keep their number gutter free of controls; the comment gutter action (ticket 12)
- *   goes there.
+ * - `fileActions` renders into each file header.
+ * - Drafts (ticket 12, `../drafts/`): with `comments`, line rows get the comment gutter (select
+ *   lines, "+"), file headers a comment button, and `draft` rows show drafts and the comment box.
  */
 import clsx from "clsx";
 import { memo, useEffect, type CSSProperties, type ReactNode } from "react";
 import type { AppliedState, DiffFile, DiffFileStatus, DiffLine } from "../../lib/core";
+import { CommentGutter, DraftRowView, FileCommentButton } from "../drafts/DraftRow";
+import type { RowComments } from "../drafts/useComments";
 import { Badge } from "../ui";
 import type { Highlighter } from "./highlight";
 import { AppliedIcon, ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
@@ -31,6 +33,8 @@ export const ROW_HEIGHT = {
   notice: 40,
   error: 32,
   end: 16,
+  /** An estimate: drafts and the comment box are measured. */
+  draft: 80,
 } as const satisfies Record<Row["type"], number>;
 
 export type ExpandDirection = "up" | "down" | "all";
@@ -68,8 +72,10 @@ export interface RowContext {
   review: RowReview | null;
   /** Extra actions in a display hunk's header, after the eye toggle. */
   hunkActions?: (file: DiffFile, fileIndex: number, hunk: number) => ReactNode;
-  /** Extra file-level actions in the header (ticket 12: a file comment). */
+  /** Extra file-level actions in the header. */
   fileActions?: (file: DiffFile, fileIndex: number) => ReactNode;
+  /** Drafts and the comment box (ticket 12); null when the diff isn't a followed PR's review. */
+  comments?: RowComments | null;
 }
 
 export const RowView = memo(function RowView({
@@ -114,6 +120,8 @@ export const RowView = memo(function RowView({
           <div className="h-1 rounded-b-md border-x border-b border-separator" />
         </div>
       );
+    case "draft":
+      return <DraftRowView row={row} context={context} />;
   }
 });
 
@@ -210,6 +218,7 @@ function FileHeaderRow({
         {file.noise && <Badge>generated</Badge>}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {context.fileActions?.(file, fileIndex)}
+          {context.comments && <FileCommentButton file={fileIndex} comments={context.comments} />}
           {file.noise && state?.showNoise && (
             <HeaderButton onClick={() => context.onShowNoise(fileIndex, false)}>
               Hide diff
@@ -454,7 +463,11 @@ function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; contex
   return (
     <Card>
       <div
-        className={clsx("flex min-h-5 font-mono text-[12px] leading-5", tone.row)}
+        className={clsx(
+          "flex min-h-5 font-mono text-[12px] leading-5",
+          tone.row,
+          context.comments && "group/line relative",
+        )}
         style={style}
         title={
           row.removedAbove || row.removedBelow
@@ -462,6 +475,7 @@ function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; contex
             : undefined
         }
       >
+        {context.comments && <CommentGutter row={row} comments={context.comments} />}
         <span className={clsx("w-11 shrink-0 select-none pr-2 text-right", tone.gutter)}>
           {line.oldLine ?? ""}
         </span>

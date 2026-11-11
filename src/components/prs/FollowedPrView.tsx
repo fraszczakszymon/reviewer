@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DiffView, FollowedPr, Repository } from "../../lib/core";
 import { conversationCount, useConversation } from "../conversation/ConversationPanel";
 import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
+import { DraftsHeaderButton, ShowDraftsToggle } from "../drafts/DraftsButtons";
+import { useDraftReveal, usePrDrafts } from "../drafts/store";
+import type { DraftsSource } from "../drafts/useComments";
 import { CommitsTab, useRevisionCommits } from "../pr/CommitsTab";
 import { DiscussionsTab } from "../pr/DiscussionsTab";
 import { OverviewTab } from "../pr/OverviewTab";
@@ -15,7 +18,8 @@ import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
  * A followed PR, laid out like GitHub's: a header shared by every tab (back, title, state, branch
  * chips, pinned revision, Unfollow), the sync banners and stack breadcrumb, then the tabs
  * Overview · Commits · Discussions · Changes. Everything is read locally: the diff and commits of
- * the pinned revision from the clone, the description and conversation from the cache.
+ * the pinned revision from the clone, the description and conversation from the cache. Drafts are
+ * written in Changes; the header's "Drafts (N)" opens the drafts panel at this PR.
  *
  * Tabs: click, `⌥⌘1`–`⌥⌘4`, or `⌘⇧C` for Discussions (again to go back). The active tab is
  * remembered per PR for the session; Changes is the default. A tab mounts on first visit and then
@@ -63,6 +67,18 @@ export function FollowedPrView({
   const commits = useRevisionCommits(pr);
   const [diff, setDiff] = useState<DiffView | null>(null);
   const comments = conversationCount(conversation);
+
+  // Drafts (ticket 12): written in Changes, counted in the header. A jump from the drafts panel
+  // lands on Changes, where the diff scrolls to the draft.
+  const { drafts } = usePrDrafts(pr.repositoryId, pr.number);
+  const [reveal, onRevealed] = useDraftReveal(pr.repositoryId, pr.number);
+  useEffect(() => {
+    if (reveal) selectTab("changes");
+  }, [reveal, selectTab]);
+  const draftsSource = useMemo<DraftsSource>(
+    () => ({ drafts, reveal, onRevealed }),
+    [drafts, reveal, onRevealed],
+  );
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions.
   useEffect(() => {
@@ -119,6 +135,8 @@ export function FollowedPrView({
             active={active && tab === "changes"}
             review={{ number: pr.number }}
             onViewChange={setDiff}
+            drafts={draftsSource}
+            toolbarExtras={<ShowDraftsToggle />}
           />
         );
     }
@@ -126,7 +144,18 @@ export function FollowedPrView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PrHeader pr={pr} onBack={onBack} onUnfollow={onUnfollow} />
+      <PrHeader
+        pr={pr}
+        onBack={onBack}
+        onUnfollow={onUnfollow}
+        actions={
+          <DraftsHeaderButton
+            repositoryId={pr.repositoryId}
+            number={pr.number}
+            count={drafts?.length ?? null}
+          />
+        }
+      />
       {banner}
       <PrSyncBanners pr={pr} />
       <div className="flex border-b border-separator px-4 py-1">

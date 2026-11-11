@@ -9,6 +9,7 @@ import {
   type RepositoryId,
   type SyncProgress,
 } from "../lib/core";
+import { DraftsFooterButton } from "./drafts/DraftsButtons";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter } from "./prs/sync";
 import { GearIcon, PlusIcon, RepoIcon } from "./icons";
@@ -92,6 +93,7 @@ export function Sidebar({
 
       <div className="border-t border-separator p-2">
         <SyncFooter progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
+        <DraftsFooterButton followed={followed} />
         <button
           type="button"
           onClick={onOpenSettings}

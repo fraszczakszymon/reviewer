@@ -514,6 +514,64 @@ export interface ReviewState {
   progress: ReviewProgress;
 }
 
+// ─── Drafts (mirror reviewer-core `drafts`) ─────────────────────────────────
+
+/** LEFT is the old file (merge-base), RIGHT the new one (head), as on GitHub. */
+export type DiffSide = "LEFT" | "RIGHT";
+
+/** What a new draft comments on: a whole file, or lines of one side (never both). */
+export type DraftTarget =
+  | { kind: "file" }
+  | { kind: "lines"; side: DiffSide; start: number; end: number };
+
+export interface NewDraft {
+  /** The file's `DiffFile.path`. */
+  path: string;
+  target: DraftTarget;
+  /** Markdown, as it will be published. */
+  body: string;
+}
+
+/** A ```suggestion block in a line or range draft makes it a suggestion. */
+export type DraftKind = "line" | "range" | "suggestion" | "file";
+
+/** An unpublished comment, anchored to a revision of a followed PR. Local only. */
+export interface Draft {
+  id: number;
+  repositoryId: RepositoryId;
+  number: number;
+  kind: DraftKind;
+  body: string;
+  /** The file's path in the diff. */
+  path: string;
+  /** Null for a file-level draft. */
+  side: DiffSide | null;
+  startLine: number | null;
+  endLine: number | null;
+  /** The lines are outside the diff: it will post as a file comment, with a quote and link. */
+  outsideDiff: boolean;
+  /** The commented lines as they read when the draft was written. */
+  quote: string[];
+  /** The revision it was written on: number (internal) and head commit (what the UI shows). */
+  revision: number;
+  headOid: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One followed PR's drafts, for the drafts panel. */
+export interface PullRequestDrafts {
+  repositoryId: RepositoryId;
+  /** `owner/repo`. */
+  repository: string;
+  number: number;
+  title: string;
+  state: PrState;
+  pinnedHeadOid: string;
+  /** File order, file-level drafts first, then by line. */
+  drafts: Draft[];
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -628,6 +686,18 @@ export const core = {
   /** Un-applies change blocks, in this PR only. */
   unapplyBlocks: (repositoryId: RepositoryId, number: number, blocks: BlockId[]) =>
     call<ReviewState>("unapply_blocks", { repositoryId, number, blocks }),
+  /** Writes a draft on a followed PR's pinned revision (works offline). */
+  createDraft: (repositoryId: RepositoryId, number: number, draft: NewDraft) =>
+    call<Draft>("create_draft", { repositoryId, number, draft }),
+  /** Replaces a draft's text; its anchor stays put. */
+  updateDraft: (id: number, body: string) => call<Draft>("update_draft", { id, body }),
+  /** Deletes a draft (a no-op if it's already gone). */
+  deleteDraft: (id: number) => call<void>("delete_draft", { id }),
+  /** A followed PR's drafts, in file and line order. */
+  pullRequestDrafts: (repositoryId: RepositoryId, number: number) =>
+    call<Draft[]>("pull_request_drafts", { repositoryId, number }),
+  /** Every draft on every followed PR, grouped by PR. */
+  listDrafts: () => call<PullRequestDrafts[]>("list_drafts"),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────
@@ -767,8 +837,17 @@ export async function resolvedTerminal(): Promise<TerminalApp | null> {
 }
 
 export async function confirmUnfollowPullRequest(pr: FollowedPr): Promise<boolean> {
+  // Drafts go with the PR (see reviewer-core `drafts`): say so when there are any.
+  const drafts = await core
+    .pullRequestDrafts(pr.repositoryId, pr.number)
+    .then((list) => list.length)
+    .catch(() => 0);
+  const lost =
+    drafts === 0
+      ? ""
+      : ` Your ${drafts === 1 ? "unpublished draft is" : `${drafts} unpublished drafts are`} deleted too.`;
   return ask(
-    `Reviewer deletes the commits it fetched for #${pr.number} and everything it stored about it. Your branches and worktrees aren't touched, and you can follow it again any time.`,
+    `Reviewer deletes the commits it fetched for #${pr.number} and everything it stored about it.${lost} Your branches and worktrees aren't touched, and you can follow it again any time.`,
     {
       title: `Unfollow #${pr.number}?`,
       kind: "warning",
