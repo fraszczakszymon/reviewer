@@ -11,7 +11,8 @@ export type ShortcutSection =
   | "Pull request"
   | "Diff"
   | "Comment box"
-  | "Review dialog";
+  | "Review dialog"
+  | "Draft triage";
 
 export interface Shortcut {
   /** Keys as displayed, one entry per key cap (e.g. ["⌥", "⌘", "1–4"]). */
@@ -27,6 +28,7 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
   "Diff",
   "Comment box",
   "Review dialog",
+  "Draft triage",
 ];
 
 export const SHORTCUTS: Shortcut[] = [
@@ -62,4 +64,10 @@ export const SHORTCUTS: Shortcut[] = [
 
   { section: "Review dialog", keys: ["⌘", "↵"], description: "Publish the review" },
   { section: "Review dialog", keys: ["Esc"], description: "Close (the summary is kept)" },
+
+  { section: "Draft triage", keys: ["↵"], description: "Confirm the suggested place" },
+  { section: "Draft triage", keys: ["m"], description: "Move: pick the new place in the diff" },
+  { section: "Draft triage", keys: ["d"], description: "Dismiss (press twice)" },
+  { section: "Draft triage", keys: ["←", "→"], description: "Previous / next draft" },
+  { section: "Draft triage", keys: ["Esc"], description: "Cancel Move, else pause triage" },
 ];

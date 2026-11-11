@@ -82,6 +82,8 @@ pub fn run() {
             commands::delete_draft,
             commands::pull_request_drafts,
             commands::list_drafts,
+            commands::draft_triage,
+            commands::resolve_draft,
             commands::editor_location,
             commands::open_in_editor,
             commands::pull_request_threads,

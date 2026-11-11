@@ -10,6 +10,7 @@ import { CodeReviewIcon } from "@primer/octicons-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { core, type FollowedPr, type MoveReport, type PublishedReview } from "../../lib/core";
 import { CloseIcon } from "../icons";
+import { openDraftTriage } from "../triage/store";
 import { IconButton, focusRing } from "../ui";
 import { useOffline } from "./online";
 import { ReviewDialog } from "./ReviewDialog";
@@ -34,6 +35,17 @@ export function useReviewDialog({
   const [published, setPublished] = useState<PublishedReview | null>(null);
   const offline = useOffline();
   const close = useCallback(() => setOpen(false), []);
+
+  // Drafts waiting for triage (after "Move to …", or a refusal): the dialog steps aside for the
+  // triage flow (ticket 16) and comes back once every draft is triaged.
+  const { repositoryId, number } = pr;
+  const triage = useCallback(() => {
+    setOpen(false);
+    openDraftTriage(
+      { repositoryId, number },
+      { onDone: (end) => end === "finished" && setOpen(true) },
+    );
+  }, [repositoryId, number]);
 
   // ⌘↵ opens the dialog when no comment box (or other field) has focus; inside a comment box it
   // saves the draft instead, and inside the dialog it publishes.
@@ -88,7 +100,11 @@ export function useReviewDialog({
             setOpen(false);
             setPublished(review);
           }}
-          onMoved={onMoved}
+          onMoved={(report) => {
+            onMoved(report);
+            if (report.drafts.needsTriage > 0) triage();
+          }}
+          onTriage={triage}
         />
       )}
       {published && (

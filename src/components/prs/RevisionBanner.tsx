@@ -7,6 +7,8 @@ import {
   type NewerRevision,
 } from "../../lib/core";
 import { CloseIcon } from "../icons";
+import { attentionText, carriedText } from "../triage/format";
+import { openDraftTriage } from "../triage/store";
 import { Button, IconButton } from "../ui";
 import { absoluteTime, relativeTime, revisionName, useNow } from "./format";
 import { RefreshIcon } from "./icons";
@@ -143,7 +145,7 @@ export function NewRevisionBanner({
       <Button
         disabled={moving}
         onClick={move}
-        title={`Review revision ${latestName} instead: unchanged changes stay applied, reworked ones reopen`}
+        title={`Review revision ${latestName} instead: unchanged changes stay applied, reworked ones reopen, and drafts are carried over (any that can't be wait for triage)`}
       >
         {moving ? (
           "Moving…"
@@ -165,29 +167,50 @@ export function MovedNotice({ report, onDismiss }: { report: MoveReport; onDismi
     `${report.reopened} reopened`,
     `${report.new} new`,
   ];
+  // Drafts were re-anchored too (ticket 16): "5 drafts carried over automatically · 3 drafts
+  // need your attention", with Triage.
+  const carried = carriedText(report.drafts.carried);
+  const attention = attentionText(report.drafts.needsTriage);
   return (
     <div
       role="status"
       className="flex items-center gap-2 border-b border-separator bg-accent/[0.06] px-4 py-1.5 text-sm"
     >
       <RefreshIcon width={14} height={14} className="shrink-0 text-accent" />
-      <p
-        className="min-w-0 flex-1 truncate"
-        title={
-          report.reopened > 0
-            ? "Reopened changes were applied before and changed since: they show what changed as a diff of diffs."
-            : undefined
-        }
-      >
-        <span className="font-medium">
-          Moved to <span className="font-mono">{name}</span>
-        </span>
-        : {parts.join(", ")}
-        <span className="text-muted">
-          {" "}
-          (from <span className="font-mono">{revisionName(report.from, report.to)}</span>)
-        </span>
-      </p>
+      <div className="min-w-0 flex-1">
+        <p
+          className="truncate"
+          title={
+            report.reopened > 0
+              ? "Reopened changes were applied before and changed since: they show what changed as a diff of diffs."
+              : undefined
+          }
+        >
+          <span className="font-medium">
+            Moved to <span className="font-mono">{name}</span>
+          </span>
+          : {parts.join(", ")}
+          <span className="text-muted">
+            {" "}
+            (from <span className="font-mono">{revisionName(report.from, report.to)}</span>)
+          </span>
+        </p>
+        {(carried || attention) && (
+          <p className="truncate text-muted">
+            {carried}
+            {carried && attention && " · "}
+            {attention && <span className="font-medium text-warning">{attention}</span>}
+          </p>
+        )}
+      </div>
+      {report.drafts.needsTriage > 0 && (
+        <Button
+          onClick={() => openDraftTriage(report.pullRequest)}
+          title="Go through the drafts that couldn't be carried over, one at a time"
+        >
+          Triage
+        </Button>
+      )}
       <IconButton label="Dismiss" onClick={onDismiss}>
         <CloseIcon width={12} height={12} />
       </IconButton>
@@ -221,6 +244,13 @@ export function ClosedPrNotice({ pr }: { pr: FollowedPr }) {
         This PR was {verb}
         {since}.
       </span>{" "}
+      {pr.unpublishedDraftsWarning && (
+        <span className="font-medium text-warning">
+          You still have {plural(pr.drafts, "unpublished draft")} on it: publish{" "}
+          {pr.drafts === 1 ? "it" : "them"}, or {pr.drafts === 1 ? "it stays" : "they stay"} on
+          this Mac only.{" "}
+        </span>
+      )}
       {commits}
     </div>
   );

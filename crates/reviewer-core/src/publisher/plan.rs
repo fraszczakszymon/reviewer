@@ -29,10 +29,12 @@ pub(super) struct PlannedThread {
 }
 
 /// Works out what publishing `drafts` with `request` sends. `repo` and `pinned` give the
-/// permalinks of drafts outside the diff.
+/// permalinks of drafts outside the diff; a general PR comment (converted in triage) links the
+/// revision it was written on, found in `revisions`.
 pub(super) fn plan(
     repo: &RepoRef,
     pinned: &RevisionInfo,
+    revisions: &[RevisionInfo],
     drafts: Vec<Draft>,
     request: &PublishRequest,
 ) -> Plan {
@@ -41,6 +43,21 @@ pub(super) fn plan(
     let mut general = Vec::new();
     for draft in &drafts {
         let lines = draft.anchor.lines();
+        if draft.general {
+            // No position on the pinned revision any more: the summary, with where it was
+            // written (those lines, at that revision).
+            let written_on = revisions
+                .iter()
+                .find(|revision| revision.number == draft.revision)
+                .unwrap_or(pinned);
+            let body = format!(
+                "{}\n\n{}",
+                quote(repo, written_on, &draft.anchor, lines),
+                draft.body
+            );
+            general.push((draft, body));
+            continue;
+        }
         match draft.anchor.thread_anchor() {
             Some(anchor) => {
                 let (placement, body) = match &anchor {
@@ -123,6 +140,7 @@ fn preview(draft: &Draft, placement: PreviewPlacement, body: &str) -> PreviewCom
         start_line: draft.start_line,
         end_line: draft.end_line,
         outside_diff: draft.outside_diff,
+        general: draft.general,
         body: body.to_owned(),
     }
 }

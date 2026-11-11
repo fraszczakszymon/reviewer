@@ -66,7 +66,11 @@ pub use diff::{
     ContextRequest, DiffBlock, DiffBlockKind, DiffCommits, DiffFile, DiffFileStatus, DiffGap,
     DiffHunk, DiffLine, DiffLineKind, DiffOptions, DiffView, FullFileRequest,
 };
-pub use drafts::{Draft, DraftId, DraftKind, DraftTarget, NewDraft, PullRequestDrafts};
+pub use drafts::{
+    CodeExcerpt, Draft, DraftId, DraftKind, DraftTarget, DraftTriage, DraftsReanchored,
+    ExcerptLine, NewDraft, PullRequestDrafts, SuggestedPlace, TriageAction, TriageDraft,
+    TriageOutcome, TriageSummary,
+};
 pub use editor::{EditorLocation, WorktreeKind};
 pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};

@@ -13,6 +13,7 @@ import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { useReviewDialog } from "../publish/ReviewButton";
 import { ChangesView } from "../structure/ChangesView";
 import { useMarkOpened, usePrThreads } from "../threads/store";
+import { ResumeTriageButton, UnpublishedDraftsWarning } from "../triage/TriageButtons";
 import type { ThreadsSource } from "../threads/useThreads";
 import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
@@ -202,6 +203,9 @@ export function FollowedPrView({
         onUnfollow={onUnfollow}
         actions={
           <>
+            {/* Ticket 16: drafts left on a merged or closed PR, and drafts waiting for triage. */}
+            <UnpublishedDraftsWarning pr={pr} />
+            <ResumeTriageButton pr={pr} drafts={drafts} />
             <DraftsHeaderButton
               repositoryId={pr.repositoryId}
               number={pr.number}
