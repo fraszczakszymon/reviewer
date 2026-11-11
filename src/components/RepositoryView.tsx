@@ -1,18 +1,31 @@
-import type { ReactNode } from "react";
-import { showRepositoryMenu, type Repository } from "../lib/core";
+import clsx from "clsx";
+import { useState, type ReactNode } from "react";
+import { core, showRepositoryMenu, type Repository } from "../lib/core";
 import { displayPath } from "../lib/format";
 import {
   BranchIcon,
   ChevronDownIcon,
   FolderIcon,
+  OpenIcon,
   PlusIcon,
   RepoIcon,
 } from "./icons";
 import type { FollowMany } from "./prs/followStack";
 import { PullRequestList } from "./prs/PullRequestList";
-import { Badge, Button, Kbd } from "./ui";
+import { Badge, Button, Kbd, focusRing } from "./ui";
 
-/** Main area for the selected repository: its PR list, local folders and remote. */
+/**
+ * The repository's tabs. A Settings tab (noise rules, layer rules) goes here later: add its id,
+ * then its panel below.
+ */
+const TABS = [
+  { id: "pullRequests", label: "Pull requests" },
+  { id: "info", label: "Info" },
+] as const;
+
+type TabId = (typeof TABS)[number]["id"];
+
+/** Main area for the selected repository: header, then its tabs (pull requests, info). */
 export function RepositoryView({
   repository,
   banner,
@@ -35,6 +48,8 @@ export function RepositoryView({
   onOpenPr: (number: number) => void;
   onListLoaded?: () => void;
 }) {
+  // Kept while switching repositories, so you stay on the tab you use.
+  const [tab, setTab] = useState<TabId>("pullRequests");
   return (
     <div className="flex h-full flex-col">
       <header
@@ -69,50 +84,186 @@ export function RepositoryView({
       </header>
       {banner}
 
+      <div
+        role="tablist"
+        aria-label={`${repository.fullName} views`}
+        className="flex shrink-0 items-end gap-4 border-b border-separator px-4"
+      >
+        {TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`repository-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`repository-panel-${id}`}
+            onClick={() => setTab(id)}
+            className={clsx(
+              "-mb-px inline-flex h-9 items-center gap-1.5 border-b-2 px-0.5 text-sm",
+              tab === id
+                ? "border-accent font-medium text-fg"
+                : "border-transparent text-muted hover:text-fg",
+              focusRing,
+            )}
+          >
+            {label}
+            {id === "pullRequests" && repository.openPullRequestCount !== null && (
+              <span className="rounded-full bg-fg/[0.06] px-1.5 text-xs tabular-nums text-muted">
+                {repository.openPullRequestCount}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl space-y-6 px-6 py-5">
+        {/* The PR list stays mounted on other tabs, so coming back doesn't reload it. */}
+        <div
+          role="tabpanel"
+          id="repository-panel-pullRequests"
+          aria-labelledby="repository-tab-pullRequests"
+          hidden={tab !== "pullRequests"}
+          className="mx-auto max-w-4xl px-6 py-5"
+        >
           <PullRequestList
             repository={repository}
+            active={tab === "pullRequests"}
             followedNumbers={followedNumbers}
             onFollow={onFollow}
             onFollowMany={onFollowMany}
             onOpen={onOpenPr}
             onLoaded={onListLoaded}
           />
-
-          <section aria-labelledby="local-folders">
-            <SectionTitle id="local-folders">Local folders</SectionTitle>
-            <ul className="mt-2 divide-y divide-separator rounded-lg border border-separator">
-              {repository.folders.map((folder) => (
-                <li key={folder.path} className="flex items-center gap-2 px-3 py-2">
-                  <FolderIcon className="shrink-0 text-muted" />
-                  <span className="selectable truncate font-mono text-sm" title={folder.path}>
-                    {displayPath(folder.path)}
-                  </span>
-                  {folder.isMain && <Badge>clone</Badge>}
-                  <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted">
-                    <BranchIcon width={12} height={12} />
-                    {folder.branch ?? "detached"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-sm text-subtle">
-              Worktrees are read from git, so new ones appear here on their own.
-            </p>
-          </section>
-
-          <section aria-labelledby="remote">
-            <SectionTitle id="remote">Remote</SectionTitle>
-            <p className="mt-2 text-sm">
-              <span className="font-medium">{repository.remoteName}</span>{" "}
-              <span className="selectable font-mono text-muted">{repository.remoteUrl}</span>
-            </p>
-          </section>
         </div>
+        {tab === "info" && (
+          <div
+            role="tabpanel"
+            id="repository-panel-info"
+            aria-labelledby="repository-tab-info"
+            className="mx-auto max-w-4xl px-6 py-5"
+          >
+            <RepositoryInfo repository={repository} onError={onError} />
+          </div>
+        )}
       </div>
     </div>
   );
+}
+
+/** What Reviewer knows about the repository: GitHub, the remote, the clone and its worktrees. */
+function RepositoryInfo({
+  repository,
+  onError,
+}: {
+  repository: Repository;
+  onError: (error: unknown) => void;
+}) {
+  const githubUrl = `https://github.com/${repository.fullName}`;
+  const resolved = repository.githubNodeId !== null;
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby="repository-info">
+        <SectionTitle id="repository-info">Repository</SectionTitle>
+        <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 rounded-lg border border-separator px-3 py-2.5 text-sm">
+          <Term>Name</Term>
+          <dd className="flex min-w-0 items-center gap-2">
+            <span className="selectable truncate font-medium">{repository.fullName}</span>
+            {resolved && (
+              <button
+                type="button"
+                onClick={() => void core.openUrl(githubUrl).catch(onError)}
+                title={`Open ${githubUrl}`}
+                className={clsx(
+                  "inline-flex items-center gap-1 rounded text-xs text-accent hover:underline",
+                  focusRing,
+                )}
+              >
+                GitHub
+                <OpenIcon width={12} height={12} />
+              </button>
+            )}
+          </dd>
+          <Term>Default branch</Term>
+          <dd className="flex items-center gap-1 font-mono">
+            <BranchIcon width={12} height={12} className="text-muted" />
+            <span className="selectable">{repository.defaultBranch}</span>
+          </dd>
+          <Term>Your permission</Term>
+          <dd>
+            {repository.viewerPermission ? (
+              capitalize(repository.viewerPermission)
+            ) : (
+              <span className="text-muted">Not known yet</span>
+            )}
+          </dd>
+          <Term>GitHub node</Term>
+          <dd className="min-w-0">
+            {repository.githubNodeId ? (
+              <span className="selectable break-all font-mono text-xs">
+                {repository.githubNodeId}
+              </span>
+            ) : (
+              <span className="text-muted">
+                Not resolved on GitHub yet; filled in once GitHub can be reached.
+              </span>
+            )}
+          </dd>
+          <Term>Remote</Term>
+          <dd className="min-w-0">
+            <span className="font-medium">{repository.remoteName}</span>{" "}
+            <span className="selectable break-all font-mono text-xs text-muted">
+              {repository.remoteUrl}
+            </span>
+          </dd>
+          <Term>Git directory</Term>
+          <dd className="min-w-0">
+            <span
+              className="selectable break-all font-mono text-xs"
+              title={repository.commonGitDir}
+            >
+              {displayPath(repository.commonGitDir)}
+            </span>
+          </dd>
+        </dl>
+      </section>
+
+      <section aria-labelledby="worktrees">
+        <SectionTitle id="worktrees">Worktrees</SectionTitle>
+        {repository.folders.length === 0 ? (
+          <p className="mt-2 rounded-lg border border-separator px-3 py-2.5 text-sm text-muted">
+            The clone can't be read right now. Was it moved or deleted?
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-separator rounded-lg border border-separator">
+            {repository.folders.map((folder) => (
+              <li key={folder.path} className="flex items-center gap-2 px-3 py-2">
+                <FolderIcon className="shrink-0 text-muted" />
+                <span className="selectable truncate font-mono text-sm" title={folder.path}>
+                  {displayPath(folder.path)}
+                </span>
+                {folder.isMain && <Badge>main clone</Badge>}
+                <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted">
+                  <BranchIcon width={12} height={12} />
+                  {folder.branch ?? "detached"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-sm text-subtle">
+          Worktrees are read from git, so new ones appear here on their own.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function capitalize(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+}
+
+function Term({ children }: { children: ReactNode }) {
+  return <dt className="text-muted">{children}</dt>;
 }
 
 /** Shown when no repository is registered yet. */

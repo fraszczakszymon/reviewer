@@ -1,18 +1,20 @@
+import { CodeReviewIcon } from "@primer/octicons-react";
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CoreError,
   core,
   errorMessage,
   type CiSummary,
   type FollowedPr,
-  type PrFilter,
+  type PrStack,
   type PrStackNode,
   type PullRequestList as List,
   type PullRequestRow,
   type Repository,
 } from "../../lib/core";
-import { PullRequestIcon, WarningIcon } from "../icons";
+import { Avatar, AvatarStack, prefetchAvatars } from "../avatar/Avatar";
+import { ChevronDownIcon, PullRequestIcon, WarningIcon } from "../icons";
 import { Badge, Button, Kbd, RichText, focusRing } from "../ui";
 import {
   absoluteTime,
@@ -22,58 +24,110 @@ import {
   revisionName,
   useNow,
 } from "./format";
-import { CheckIcon, CrossIcon, DotIcon, PinIcon, RefreshIcon } from "./icons";
+import { CheckIcon, CrossIcon, DotIcon, RefreshIcon } from "./icons";
 import {
-  followTooltip,
+  FollowEye,
+  FollowStackEye,
+  batchProgress,
   stackNumbers,
-  useCommandHeld,
   type FollowMany,
 } from "./followStack";
 import { useFollowedPrsOf } from "./sync";
 
-const FILTERS: {
-  value: PrFilter;
-  label: string;
-  hint: string;
-  empty: string;
-}[] = [
-  {
-    value: "reviewRequested",
-    label: "Review requested",
-    hint: "Your review was requested, directly or from one of your teams",
-    empty: "No open PRs are waiting for your review.",
-  },
-  {
-    value: "mine",
-    label: "Mine",
-    hint: "PRs you opened",
-    empty: "You have no open PRs here.",
-  },
-  {
-    value: "involvesMe",
-    label: "Involves me",
-    hint: "PRs you opened, were asked to review, are assigned to, were mentioned in or commented on",
-    empty: "No open PRs involve you.",
-  },
-  {
-    value: "allOpen",
-    label: "All open",
-    hint: "Every open PR",
-    empty: "No open PRs.",
-  },
-];
+// ─── Remembered preferences ─────────────────────────────────────────────────
 
-const FILTER_KEY = "reviewer.prList.filter";
+/** One switch for every repository: drafts shown or hidden everywhere. */
+const SHOW_DRAFTS_KEY = "reviewer.prList.showDrafts";
+const collapsedKey = (section: SectionId) => `reviewer.prList.collapsed.${section}`;
+const PREFERENCE_EVENT = "reviewer:preference";
 
-function storedFilter(): PrFilter {
+function readFlag(key: string, fallback: boolean): boolean {
   try {
-    const stored = localStorage.getItem(FILTER_KEY);
-    const known = FILTERS.find((filter) => filter.value === stored);
-    if (known) return known.value;
+    const stored = localStorage.getItem(key);
+    return stored === null ? fallback : stored === "1";
   } catch {
-    // Storage unavailable: use the default.
+    return fallback;
   }
-  return "reviewRequested";
+}
+
+/** A boolean kept in localStorage (when available), shared by every component using the key. */
+function useRememberedFlag(key: string, fallback: boolean): [boolean, (value: boolean) => void] {
+  const [value, setValue] = useState(() => readFlag(key, fallback));
+  useEffect(() => {
+    setValue(readFlag(key, fallback));
+    const sync = (event: Event) => {
+      const changed = event instanceof StorageEvent ? event.key : (event as CustomEvent<string>).detail;
+      if (changed === key) setValue(readFlag(key, fallback));
+    };
+    window.addEventListener("storage", sync);
+    window.addEventListener(PREFERENCE_EVENT, sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener(PREFERENCE_EVENT, sync);
+    };
+  }, [key, fallback]);
+  const update = useCallback(
+    (next: boolean) => {
+      setValue(next);
+      try {
+        localStorage.setItem(key, next ? "1" : "0");
+        window.dispatchEvent(new CustomEvent(PREFERENCE_EVENT, { detail: key }));
+      } catch {
+        // Not remembered; fine.
+      }
+    },
+    [key],
+  );
+  return [value, update];
+}
+
+// ─── Sections ───────────────────────────────────────────────────────────────
+
+type SectionId = "open" | "mine";
+
+/** A row as a section shows it. */
+interface VisibleRow {
+  number: number;
+  depth: number;
+  /** Shown only because a PR of the section is stacked on it. */
+  dimmed: boolean;
+}
+
+interface SectionRows {
+  stacks: { root: number; rows: VisibleRow[] }[];
+  /** PRs the section lists (not counting dimmed ones). */
+  count: number;
+  /** Drafts left out by "Show drafts" (dimmed ones included). */
+  hiddenDrafts: number;
+}
+
+/**
+ * Cuts `stacks` down to the rows `keep` accepts, plus the rows they're stacked on (dimmed), so
+ * every stack still reads down to its base branch.
+ */
+function sectionRows(
+  stacks: PrStack[],
+  byNumber: ReadonlyMap<number, PullRequestRow>,
+  keep: (row: PullRequestRow) => boolean,
+  member: (row: PullRequestRow) => boolean,
+  showDrafts: boolean,
+): SectionRows {
+  let count = 0;
+  let hiddenDrafts = 0;
+  const walk = (node: PrStackNode, depth: number): VisibleRow[] => {
+    const below = node.children.flatMap((child) => walk(child, depth + 1));
+    const row = byNumber.get(node.number);
+    if (!row) return below;
+    const kept = keep(row);
+    if (kept) count += 1;
+    else if (member(row) && row.isDraft && !showDrafts) hiddenDrafts += 1;
+    if (!kept && below.length === 0) return [];
+    return [{ number: node.number, depth, dimmed: !kept }, ...below];
+  };
+  const visible = stacks
+    .map((stack) => ({ root: stack.root.number, rows: walk(stack.root, 0) }))
+    .filter((stack) => stack.rows.length > 0);
+  return { stacks: visible, count, hiddenDrafts };
 }
 
 interface Problem {
@@ -82,11 +136,13 @@ interface Problem {
 }
 
 /**
- * The repository's open PRs (R3/R4 with CI from R11), stacks shown as trees. Shows the last
- * loaded list right away (also offline), then refreshes it from GitHub. Refresh: button or ⌘R.
+ * The repository's open PRs (R3 with CI from R11) in two sections: every open PR, and yours.
+ * Stacks show as trees. Shows the last loaded list right away (also offline), then refreshes it
+ * from GitHub. Refresh: button or ⌘R (while `active`).
  */
 export function PullRequestList({
   repository,
+  active = true,
   followedNumbers,
   onFollow,
   onFollowMany,
@@ -94,6 +150,8 @@ export function PullRequestList({
   onLoaded,
 }: {
   repository: Repository;
+  /** On screen: ⌘R refreshes. */
+  active?: boolean;
   /** PRs of this repository that are followed. */
   followedNumbers: ReadonlySet<number>;
   /** Follows a PR; resolves once done (failures are reported by the caller). */
@@ -105,18 +163,13 @@ export function PullRequestList({
   /** Called after each successful refresh. */
   onLoaded?: () => void;
 }) {
-  const [filter, setFilter] = useState<PrFilter>(storedFilter);
   const [list, setList] = useState<List | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [following, setFollowing] = useState<ReadonlySet<number>>(
-    () => new Set(),
-  );
+  const [following, setFollowing] = useState<ReadonlySet<number>>(() => new Set());
   // A stack being followed: its PRs and how far it is.
-  const [batch, setBatch] = useState<{
-    numbers: number[];
-    done: number;
-  } | null>(null);
+  const [batch, setBatch] = useState<{ numbers: number[]; done: number } | null>(null);
+  const [showDrafts, setShowDrafts] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
   const latestRequest = useRef(0);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
@@ -126,10 +179,17 @@ export function PullRequestList({
     const request = ++latestRequest.current;
     setRefreshing(true);
     try {
-      const fresh = await core.refreshPullRequestList(repository.id, filter);
+      const fresh = await core.refreshPullRequestList(repository.id, "allOpen");
       if (request !== latestRequest.current) return;
       setList(fresh);
       setProblem(null);
+      // GitHub was reachable: a good moment to fetch avatars missed while offline.
+      prefetchAvatars(
+        fresh.pullRequests.flatMap((pr) => [
+          ...(pr.author ? [{ login: pr.author.login, url: pr.authorAvatarUrl }] : []),
+          ...pr.assignees.map((a) => ({ login: a.login, url: a.avatarUrl })),
+        ]),
+      );
       onLoadedRef.current?.();
     } catch (error) {
       if (request !== latestRequest.current) return;
@@ -140,14 +200,14 @@ export function PullRequestList({
     } finally {
       if (request === latestRequest.current) setRefreshing(false);
     }
-  }, [repository.id, filter]);
+  }, [repository.id]);
 
   // The last loaded list first (instant, works offline), then a refresh from GitHub.
   useEffect(() => {
     let current = true;
     setList(null);
     setProblem(null);
-    core.pullRequestList(repository.id, filter).then(
+    core.pullRequestList(repository.id, "allOpen").then(
       (cached) => {
         if (current) setList((shown) => shown ?? cached);
       },
@@ -157,14 +217,14 @@ export function PullRequestList({
     return () => {
       current = false;
     };
-  }, [repository.id, filter, refresh]);
+  }, [repository.id, refresh]);
 
   // ⌘R refreshes while the list is on screen.
   useEffect(() => {
+    if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      const command =
-        event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
       if (command && event.key.toLowerCase() === "r") {
         event.preventDefault();
         void refresh();
@@ -172,16 +232,7 @@ export function PullRequestList({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [refresh]);
-
-  const chooseFilter = (value: PrFilter) => {
-    setFilter(value);
-    try {
-      localStorage.setItem(FILTER_KEY, value);
-    } catch {
-      // Not remembered; fine.
-    }
-  };
+  }, [active, refresh]);
 
   const follow = async (number: number) => {
     setFollowing((current) => new Set(current).add(number));
@@ -197,7 +248,7 @@ export function PullRequestList({
   };
 
   const followStack = async (numbers: number[]) => {
-    if (batch) return;
+    if (batch || numbers.length === 0) return;
     setBatch({ numbers, done: 0 });
     try {
       await onFollowMany(numbers, (done) => setBatch({ numbers, done }));
@@ -210,17 +261,87 @@ export function PullRequestList({
     () => new Map(list?.pullRequests.map((pr) => [pr.number, pr]) ?? []),
     [list],
   );
+  // Unfollowed PRs of each PR's whole stack (from the open list, whichever section shows it).
+  const pendingOf = useMemo(() => {
+    const pending = new Map<number, number[]>();
+    for (const stack of list?.stacks ?? []) {
+      const numbers = stackNumbers(stack.root);
+      const unfollowed = numbers.filter((n) => !followedNumbers.has(n));
+      for (const n of numbers) pending.set(n, unfollowed);
+    }
+    return pending;
+  }, [list, followedNumbers]);
+  const sections = useMemo(() => {
+    if (!list) return null;
+    const draftOk = (row: PullRequestRow) => showDrafts || !row.isDraft;
+    return {
+      open: sectionRows(list.stacks, byNumber, draftOk, () => true, showDrafts),
+      mine: sectionRows(
+        list.mine,
+        byNumber,
+        (row) => row.byViewer && draftOk(row),
+        (row) => row.byViewer,
+        showDrafts,
+      ),
+    };
+  }, [list, byNumber, showDrafts]);
   // New revisions and merged/closed state of followed PRs, kept current by the background sync.
   const followedPrs = useFollowedPrsOf(repository.id);
-  const filterInfo = FILTERS.find((f) => f.value === filter) ?? FILTERS[0];
   const loadedAt = list?.loadedAt ?? null;
 
+  const renderRows = (rows: SectionRows) => (
+    <ul className="divide-y divide-separator">
+      {rows.stacks.map((stack) => (
+        <li key={stack.root}>
+          <ul>
+            {stack.rows.map(({ number, depth, dimmed }) => {
+              const pr = byNumber.get(number);
+              if (!pr) return null;
+              const pending = pendingOf.get(number) ?? [number];
+              const position = batch ? batch.numbers.indexOf(number) : -1;
+              const progress =
+                batch && position >= 0
+                  ? batchProgress(batch.done, batch.numbers.length)
+                  : following.has(number)
+                    ? "Following…"
+                    : null;
+              return (
+                <li key={number}>
+                  <PrRow
+                    pr={pr}
+                    depth={depth}
+                    dimmed={dimmed}
+                    followed={followedNumbers.has(number)}
+                    followedPr={followedPrs.get(number) ?? null}
+                    progress={progress}
+                    busy={batch !== null || following.has(number)}
+                    isRoot={depth === 0}
+                    stackSize={pending.length}
+                    now={now}
+                    onFollow={(wholeStack) =>
+                      void (wholeStack ? followStack(pending) : follow(number))
+                    }
+                    onFollowStack={() => void followStack(pending)}
+                    onOpen={() => onOpen(number)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <section aria-labelledby="pull-requests">
-      <div className="flex items-center gap-2">
-        <h2 id="pull-requests" className="text-sm font-semibold text-muted">
-          Pull requests
-        </h2>
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <Switch
+          checked={showDrafts}
+          onChange={setShowDrafts}
+          label="Show drafts"
+          hint="Applies to every repository. Hidden drafts that other PRs are stacked on still show, dimmed."
+        />
         <span
           className="ml-auto text-xs text-subtle"
           title={loadedAt ? absoluteTime(loadedAt) : undefined}
@@ -231,142 +352,194 @@ export function PullRequestList({
               ? `Loaded ${relativeTime(loadedAt, now)}`
               : "Not loaded yet"}
         </span>
-        <Button
-          onClick={() => void refresh()}
-          disabled={refreshing}
-          title="Refresh (⌘R)"
-        >
-          <RefreshIcon
-            width={14}
-            height={14}
-            className={clsx(refreshing && "animate-spin")}
-          />
+        <Button onClick={() => void refresh()} disabled={refreshing} title="Refresh (⌘R)">
+          <RefreshIcon width={14} height={14} className={clsx(refreshing && "animate-spin")} />
           Refresh
           <Kbd>⌘R</Kbd>
         </Button>
       </div>
 
-      <div
-        role="radiogroup"
-        aria-label="Show"
-        className="mt-2 inline-flex rounded-md border border-separator bg-fg/[0.03] p-0.5"
-      >
-        {FILTERS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={filter === option.value}
-            title={option.hint}
-            onClick={() => chooseFilter(option.value)}
-            className={clsx(
-              "h-6 rounded px-2.5 text-sm",
-              filter === option.value
-                ? "bg-raised font-medium text-fg shadow-sm"
-                : "text-muted hover:text-fg",
-              focusRing,
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-
-      {problem && (
-        <ProblemNotice problem={problem} loadedAt={loadedAt} now={now} />
-      )}
+      {problem && <ProblemNotice problem={problem} loadedAt={loadedAt} now={now} />}
       {list?.warning && (
-        <p className="mt-2 flex items-center gap-1.5 text-sm text-muted">
-          <WarningIcon
-            width={14}
-            height={14}
-            className="shrink-0 text-warning"
-          />
+        <p className="flex items-center gap-1.5 text-sm text-muted">
+          <WarningIcon width={14} height={14} className="shrink-0 text-warning" />
           {list.warning}
         </p>
       )}
 
-      <div className="mt-2 rounded-lg border border-separator">
-        {list === null || (list.loadedAt === null && refreshing) ? (
+      {list === null || (list.loadedAt === null && refreshing) ? (
+        <Framed>
           <Placeholder>Loading pull requests…</Placeholder>
-        ) : list.loadedAt === null ? (
+        </Framed>
+      ) : list.loadedAt === null || !sections ? (
+        <Framed>
           <Placeholder>
             {problem ? "The list hasn't been loaded yet." : "Not loaded yet."}
           </Placeholder>
-        ) : list.pullRequests.length === 0 ? (
-          <Placeholder>{filterInfo.empty}</Placeholder>
-        ) : (
-          <ul
-            className="divide-y divide-separator"
-            aria-label={`${filterInfo.label} PRs`}
+        </Framed>
+      ) : (
+        <>
+          <Section
+            id="open"
+            title="Open"
+            rows={sections.open}
+            hint="Every open PR in this repository"
           >
-            {list.stacks.map((stack) => (
-              <li key={stack.root.number}>
-                <ul>
-                  {flatten(stack.root).map(({ number, depth }) => {
-                    const pr = byNumber.get(number);
-                    if (!pr) return null;
-                    // The open PRs of this stack that aren't followed yet.
-                    const pending = stackNumbers(stack.root).filter(
-                      (n) => !followedNumbers.has(n),
-                    );
-                    const position = batch ? batch.numbers.indexOf(number) : -1;
-                    return (
-                      <li key={number}>
-                        <PrRow
-                          pr={pr}
-                          depth={depth}
-                          followed={followedNumbers.has(number)}
-                          followedPr={followedPrs.get(number) ?? null}
-                          following={following.has(number)}
-                          progress={
-                            batch && position >= 0
-                              ? `Following ${Math.min(batch.done + 1, batch.numbers.length)}/${batch.numbers.length}…`
-                              : null
-                          }
-                          busy={batch !== null}
-                          isRoot={depth === 0}
-                          stackSize={pending.length}
-                          now={now}
-                          onFollow={() => void follow(number)}
-                          onFollowStack={() => void followStack(pending)}
-                          onOpen={() => onOpen(number)}
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {list && list.pullRequests.some((pr) => !pr.matchesFilter) && (
-        <p className="mt-2 text-xs text-subtle">
-          Dimmed PRs don't match the filter; they're shown because a matching PR
-          is stacked on them.
-        </p>
+            {sections.open.stacks.length > 0 ? (
+              renderRows(sections.open)
+            ) : (
+              <Placeholder>
+                {sections.open.hiddenDrafts > 0
+                  ? "Only drafts are open. Turn on Show drafts to see them."
+                  : "No open PRs."}
+              </Placeholder>
+            )}
+          </Section>
+          <Section
+            id="mine"
+            title="Mine"
+            rows={sections.mine}
+            hint={
+              list.viewerLogin
+                ? `Open PRs by ${list.viewerLogin}`
+                : "Your open PRs, once Reviewer knows your GitHub login"
+            }
+          >
+            {sections.mine.stacks.length > 0 ? (
+              renderRows(sections.mine)
+            ) : (
+              <Placeholder>
+                {!list.viewerLogin
+                  ? "Your PRs show here once Reviewer has reached GitHub to learn your login."
+                  : sections.mine.hiddenDrafts > 0
+                    ? "Your open PRs are all drafts. Turn on Show drafts to see them."
+                    : "You have no open PRs here."}
+              </Placeholder>
+            )}
+          </Section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Section({
+  id,
+  title,
+  rows,
+  hint,
+  children,
+}: {
+  id: SectionId;
+  title: string;
+  rows: SectionRows;
+  hint: string;
+  children: ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useRememberedFlag(collapsedKey(id), false);
+  const headingId = `pr-section-${id}`;
+  const dimmed = rows.stacks.some((stack) => stack.rows.some((row) => row.dimmed));
+  const countHint = [
+    `${rows.count} ${rows.count === 1 ? "PR" : "PRs"}`,
+    rows.hiddenDrafts > 0 &&
+      `${rows.hiddenDrafts} ${rows.hiddenDrafts === 1 ? "draft" : "drafts"} hidden`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} className="text-sm font-semibold text-muted">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-controls={`${headingId}-rows`}
+          onClick={() => setCollapsed(!collapsed)}
+          title={hint}
+          className={clsx("-ml-1 inline-flex items-center gap-1.5 rounded px-1 hover:text-fg", focusRing)}
+        >
+          <ChevronDownIcon
+            width={12}
+            height={12}
+            className={clsx("transition-transform", collapsed && "-rotate-90")}
+          />
+          {title}
+          <span
+            className="rounded-full bg-fg/[0.06] px-1.5 text-xs font-medium tabular-nums text-muted"
+            title={countHint}
+          >
+            {rows.count}
+          </span>
+          {rows.hiddenDrafts > 0 && (
+            <span className="text-xs font-normal text-subtle">
+              +{rows.hiddenDrafts} {rows.hiddenDrafts === 1 ? "draft" : "drafts"} hidden
+            </span>
+          )}
+        </button>
+      </h2>
+      {!collapsed && (
+        <div id={`${headingId}-rows`}>
+          <Framed>{children}</Framed>
+          {dimmed && (
+            <p className="mt-2 text-xs text-subtle">
+              Dimmed PRs are shown because PRs listed here are stacked on them.
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
 }
 
-function flatten(
-  node: PrStackNode,
-  depth = 0,
-): { number: number; depth: number }[] {
-  return [
-    { number: node.number, depth },
-    ...node.children.flatMap((c) => flatten(c, depth + 1)),
-  ];
+function Framed({ children }: { children: ReactNode }) {
+  return <div className="mt-2 rounded-lg border border-separator">{children}</div>;
+}
+
+/** A macOS-style switch with its label. */
+function Switch({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  hint?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      title={hint}
+      onClick={() => onChange(!checked)}
+      className={clsx("inline-flex items-center gap-2 rounded text-sm text-fg", focusRing)}
+    >
+      <span
+        aria-hidden="true"
+        className={clsx(
+          "relative inline-flex h-[18px] w-[30px] shrink-0 rounded-full transition-colors",
+          checked ? "bg-accent" : "bg-fg/20",
+        )}
+      >
+        <span
+          className={clsx(
+            "absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-transform",
+            checked ? "translate-x-[14px]" : "translate-x-[2px]",
+          )}
+        />
+      </span>
+      {label}
+    </button>
+  );
 }
 
 function PrRow({
   pr,
   depth,
+  dimmed,
   followed,
   followedPr,
-  following,
   progress,
   busy,
   isRoot,
@@ -378,29 +551,46 @@ function PrRow({
 }: {
   pr: PullRequestRow;
   depth: number;
+  /** Listed only because a PR of the section is stacked on it. */
+  dimmed: boolean;
   followed: boolean;
   /** What's stored about it when followed: new revisions, merged or closed. */
   followedPr: FollowedPr | null;
-  following: boolean;
-  /** "Following 2/4…" while this PR's stack is being followed. */
+  /** "Following…" / "Following 2/4…" while it (or its stack) is being followed. */
   progress: string | null;
-  /** Some stack is being followed. */
+  /** A follow is running (this PR's, or a stack's). */
   busy: boolean;
   isRoot: boolean;
   /** Unfollowed PRs in this PR's stack (this one included). */
   stackSize: number;
   now: number;
-  onFollow: () => void;
+  onFollow: (wholeStack: boolean) => void;
   onFollowStack: () => void;
   onOpen: () => void;
 }) {
   const { base, head } = branches(pr);
-  const commandHeld = useCommandHeld();
+  const assignees = pr.assignees.map((a) => a.login);
   return (
     <div
+      role={followed ? "button" : undefined}
+      tabIndex={followed ? 0 : undefined}
+      title={followed ? `Open #${pr.number}` : undefined}
+      onClick={followed ? onOpen : undefined}
+      onKeyDown={
+        followed
+          ? (event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onOpen();
+              }
+            }
+          : undefined
+      }
       className={clsx(
         "group flex items-center gap-2 py-2 pr-3",
-        !pr.matchesFilter && "opacity-55",
+        followed && "cursor-pointer hover:bg-fg/[0.03] focus-visible:bg-accent/10 focus-visible:outline-none",
+        dimmed && "opacity-55",
       )}
       style={{ paddingLeft: 12 + depth * 22 }}
     >
@@ -410,50 +600,43 @@ function PrRow({
         </span>
       )}
       <PullRequestIcon
-        className={clsx(
-          "shrink-0",
-          pr.isDraft ? "text-subtle" : "text-success",
-        )}
+        className={clsx("shrink-0", pr.isDraft ? "text-subtle" : "text-success")}
       />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          {followed ? (
-            <button
-              type="button"
-              onClick={onOpen}
-              title={`Open #${pr.number}`}
-              className={clsx(
-                "truncate text-left font-medium hover:underline",
-                focusRing,
-              )}
-            >
-              {pr.title}
-            </button>
-          ) : (
-            <span className="selectable truncate font-medium">{pr.title}</span>
-          )}
+          <span
+            className={clsx(
+              "truncate font-medium",
+              followed ? "group-hover:underline" : "selectable",
+            )}
+          >
+            {pr.title}
+          </span>
           <span className="shrink-0 text-muted">#{pr.number}</span>
           {pr.isDraft && <Badge>Draft</Badge>}
-          {followed && (
-            <Badge tone="accent">
-              <PinIcon width={11} height={11} />
-              Following
-            </Badge>
+          {pr.reviewRequested && (
+            <span title="Your review is requested (requests to your teams aren't shown)">
+              <Badge tone="accent">
+                <CodeReviewIcon size={11} />
+                Review requested
+              </Badge>
+            </span>
           )}
-          {followed &&
-            followedPr?.hasNewRevision &&
-            !followedPr.refsDeletedAt && (
-              <span
-                title={`Revision ${revisionName(followedPr.latest, followedPr.pinnedRevision)} is available; you're reviewing revision ${revisionName(followedPr.pinnedRevision, followedPr.latest)}`}
-              >
-                <Badge tone="warning">New revision</Badge>
-              </span>
-            )}
+          {followed && followedPr?.hasNewRevision && !followedPr.refsDeletedAt && (
+            <span
+              title={`Revision ${revisionName(followedPr.latest, followedPr.pinnedRevision)} is available; you're reviewing revision ${revisionName(followedPr.pinnedRevision, followedPr.latest)}`}
+            >
+              <Badge tone="warning">New revision</Badge>
+            </span>
+          )}
           {followed && followedPr && followedPr.state !== "open" && (
             <Badge>{followedPr.state === "merged" ? "Merged" : "Closed"}</Badge>
           )}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+          {pr.author && (
+            <Avatar login={pr.author.login} avatarUrl={pr.authorAvatarUrl} size={14} title="" />
+          )}
           <span className="shrink-0">{pr.author?.login ?? "ghost"}</span>
           <span aria-hidden="true">·</span>
           <span className="truncate font-mono" title={`${head} into ${base}`}>
@@ -465,49 +648,31 @@ function PrRow({
           </span>
         </div>
       </div>
-      <CiIndicator ci={pr.ci} />
-      {followed ? (
-        <Button
-          onClick={onOpen}
-          className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-        >
-          Open
-        </Button>
-      ) : (
-        <>
-          {isRoot && stackSize > 1 && !progress && (
-            <Button
-              onClick={onFollowStack}
-              disabled={busy}
-              title={`Follow the whole stack (${stackSize} PRs)`}
-              className="h-6 px-1.5 text-xs font-normal text-muted opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-            >
-              Follow stack ({stackSize})
-            </Button>
-          )}
-          <Button
-            onClick={(event) =>
-              event.metaKey && stackSize > 1 ? onFollowStack() : onFollow()
-            }
-            disabled={following || busy}
-            title={followTooltip(pr.number, stackSize)}
-            className={clsx(
-              !following &&
-                !progress &&
-                "opacity-0 focus-visible:opacity-100 group-hover:opacity-100",
-            )}
-          >
-            {progress ??
-              (following
-                ? "Following…"
-                : commandHeld && stackSize > 1
-                  ? `Follow stack (${stackSize})`
-                  : "Follow")}
-          </Button>
-        </>
+      {isRoot && stackSize > 1 && !progress && (
+        <FollowStackEye stackSize={stackSize} disabled={busy} onFollowStack={onFollowStack} />
       )}
+      <CiIndicator ci={pr.ci} />
+      <AvatarStack
+        people={pr.assignees}
+        size={20}
+        label={assignees.length > 0 ? `Assigned to ${listOf(assignees)}` : undefined}
+        emptyLabel="No assignee"
+      />
+      <FollowEye
+        number={pr.number}
+        followed={followed}
+        stackSize={stackSize}
+        progress={progress}
+        disabled={busy}
+        onFollow={onFollow}
+      />
     </div>
   );
+}
+
+function listOf(names: string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 function CiIndicator({ ci }: { ci: CiSummary | null }) {
@@ -520,12 +685,7 @@ function CiIndicator({ ci }: { ci: CiSummary | null }) {
         ? [CrossIcon, "text-danger"]
         : [DotIcon, "text-warning"];
   return (
-    <span
-      title={label}
-      aria-label={label}
-      role="img"
-      className={clsx("shrink-0", tone)}
-    >
+    <span title={label} aria-label={label} role="img" className={clsx("shrink-0", tone)}>
       <Icon width={14} height={14} />
     </span>
   );
@@ -548,7 +708,7 @@ function ProblemNotice({
     <div
       role="status"
       className={clsx(
-        "mt-2 flex items-start gap-2 rounded-md border px-3 py-2 text-sm",
+        "flex items-start gap-2 rounded-md border px-3 py-2 text-sm",
         problem.offline
           ? "border-separator bg-fg/[0.03] text-muted"
           : "border-danger/30 bg-danger/5",
@@ -557,10 +717,7 @@ function ProblemNotice({
       <WarningIcon
         width={14}
         height={14}
-        className={clsx(
-          "mt-px shrink-0",
-          problem.offline ? "text-subtle" : "text-danger",
-        )}
+        className={clsx("mt-px shrink-0", problem.offline ? "text-subtle" : "text-danger")}
       />
       <p className="selectable">
         <RichText text={message} />
@@ -571,7 +728,7 @@ function ProblemNotice({
 
 function Placeholder({ children }: { children: string }) {
   return (
-    <div className="flex flex-col items-center px-6 py-10 text-center">
+    <div className="flex flex-col items-center px-6 py-8 text-center">
       <PullRequestIcon width={24} height={24} className="text-subtle" />
       <p className="mt-2 text-muted">{children}</p>
     </div>
