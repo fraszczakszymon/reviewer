@@ -140,6 +140,7 @@ fn preview(draft: &Draft, placement: PreviewPlacement, body: &str) -> PreviewCom
         start_line: draft.start_line,
         end_line: draft.end_line,
         outside_diff: draft.outside_diff,
+        general: draft.general,
         body: body.to_owned(),
     }
 }

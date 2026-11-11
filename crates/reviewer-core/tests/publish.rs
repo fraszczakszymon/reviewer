@@ -568,6 +568,13 @@ fn after_a_move_drafts_that_need_triage_block_publishing_until_triaged() {
     // and linked where it was written.
     let preview = r.preview(ReviewEvent::Comment, "Looks good overall.");
     assert_eq!(preview.blocked, None);
+    let converted = preview
+        .comments
+        .iter()
+        .find(|comment| comment.draft_id == orphan.id)
+        .unwrap();
+    assert_eq!(converted.placement, PreviewPlacement::Summary);
+    assert!(converted.general);
     r.comment().expect("publish after triage");
     let writes = r.s.github.writes();
     assert!(

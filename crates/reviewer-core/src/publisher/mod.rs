@@ -120,6 +120,8 @@ pub struct PreviewComment {
     pub end_line: Option<u32>,
     /// The lines are outside the diff, so it goes out as a file comment with a quote and link.
     pub outside_diff: bool,
+    /// Turned into a general PR comment in triage (ticket 16): it goes into the summary.
+    pub general: bool,
     /// The markdown sent, quote and permalink included.
     pub body: String,
 }
