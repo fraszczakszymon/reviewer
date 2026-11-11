@@ -14,7 +14,6 @@ import {
   type Repository,
   type RepositoryId,
 } from "./lib/core";
-import { basename } from "./lib/format";
 
 type View = "repositories" | "settings";
 
@@ -43,6 +42,14 @@ export default function App() {
     setRepositories(list);
     return list;
   }, []);
+
+  // Worktrees are read live from git, so pick up ones created or removed while the app was in the
+  // background.
+  useEffect(() => {
+    const onFocus = () => void reloadRepositories().catch(() => {});
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [reloadRepositories]);
 
   // Startup.
   useEffect(() => {
@@ -185,11 +192,11 @@ export default function App() {
 
 function describeRegistration({ repository, outcome }: Registration): string {
   switch (outcome) {
-    case "added":
-      return `Added ${repository.fullName}.`;
-    case "folderAdded": {
-      const folder = repository.folders.at(-1);
-      return `${folder ? basename(folder.path) : "That folder"} is a worktree of ${repository.fullName}, so it was added to it.`;
+    case "added": {
+      const worktrees = repository.folders.filter((f) => !f.isMain).length;
+      return worktrees > 0
+        ? `Added ${repository.fullName} with ${worktrees} ${worktrees === 1 ? "worktree" : "worktrees"}.`
+        : `Added ${repository.fullName}.`;
     }
     case "alreadyRegistered":
       return `${repository.fullName} is already registered.`;

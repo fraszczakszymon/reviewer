@@ -45,12 +45,14 @@ fn another_worktree_of_the_same_clone_resolves_to_the_existing_repository() {
     let second = core.register_repository(&clone).unwrap();
 
     assert_eq!(first.outcome, RegistrationOutcome::Added);
-    assert_eq!(second.outcome, RegistrationOutcome::FolderAdded);
+    assert_eq!(second.outcome, RegistrationOutcome::AlreadyRegistered);
     assert_eq!(second.repository.id, first.repository.id);
+    // Registering through a worktree brings the whole clone: main clone first.
     assert_eq!(
-        folders(&second.repository),
-        [path_str(&worktree), path_str(&clone)]
+        folders(&first.repository),
+        [path_str(&clone), path_str(&worktree)]
     );
+    assert_eq!(first.repository, second.repository);
     let all = core.list_repositories().unwrap();
     assert_eq!(all.len(), 1);
     assert_eq!(all[0], second.repository);
@@ -232,7 +234,10 @@ fn removing_a_repository_forgets_it_and_its_folders() {
     // Registering it again starts afresh.
     let again = core.register_repository(&worktree).unwrap();
     assert_eq!(again.outcome, RegistrationOutcome::Added);
-    assert_eq!(folders(&again.repository), [path_str(&worktree)]);
+    assert_eq!(
+        folders(&again.repository),
+        [path_str(&clone), path_str(&worktree)]
+    );
 }
 
 #[test]
@@ -292,4 +297,47 @@ fn git_is_resolved_on_the_injected_path() {
 fn the_core_can_be_shared_across_threads() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<Core>();
+}
+
+#[test]
+fn worktrees_are_read_live_from_git() {
+    let sandbox = Sandbox::new();
+    let clone = sandbox.clone_of("widgets", "git@github.com:acme/widgets.git");
+    let core = sandbox.open_core();
+    let id = core.register_repository(&clone).unwrap().repository.id;
+
+    // Created after registration: shows up without registering it.
+    let worktree = sandbox.add_worktree(&clone, "widgets--PLAT-1707");
+    let repository = core.repository(id).unwrap();
+    assert_eq!(
+        folders(&repository),
+        [path_str(&clone), path_str(&worktree)]
+    );
+    let main = &repository.folders[0];
+    assert!(main.is_main);
+    let linked = &repository.folders[1];
+    assert!(!linked.is_main);
+    assert_eq!(linked.branch.as_deref(), Some("widgets--PLAT-1707"));
+    assert_eq!(core.list_repositories().unwrap(), [repository]);
+
+    // Removed with git: gone from the list.
+    support::git(&clone, &["worktree", "remove", path_str(&worktree)]);
+    assert_eq!(folders(&core.repository(id).unwrap()), [path_str(&clone)]);
+
+    // Deleted by hand (git would call it prunable): also gone.
+    let stale = sandbox.add_worktree(&clone, "widgets--stale");
+    std::fs::remove_dir_all(&stale).unwrap();
+    assert_eq!(folders(&core.repository(id).unwrap()), [path_str(&clone)]);
+}
+
+#[test]
+fn a_clone_that_disappeared_keeps_its_repository_with_no_folders() {
+    let sandbox = Sandbox::new();
+    let clone = sandbox.clone_of("widgets", "git@github.com:acme/widgets.git");
+    let core = sandbox.open_core();
+    let id = core.register_repository(&clone).unwrap().repository.id;
+
+    std::fs::remove_dir_all(&clone).unwrap();
+
+    assert!(core.repository(id).unwrap().folders.is_empty());
 }

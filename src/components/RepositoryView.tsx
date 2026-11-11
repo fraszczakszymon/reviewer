@@ -54,12 +54,16 @@ export function RepositoryView({
                   <span className="selectable truncate font-mono text-sm" title={folder.path}>
                     {displayPath(folder.path)}
                   </span>
-                  {isMainClone(repository, folder.path) && <Badge>clone</Badge>}
+                  {folder.isMain && <Badge>clone</Badge>}
+                  <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted">
+                    <BranchIcon width={12} height={12} />
+                    {folder.branch ?? "detached"}
+                  </span>
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-sm text-subtle">
-              Adding another worktree of this clone adds it here.
+              Worktrees are read from git, so new ones appear here on their own.
             </p>
           </section>
 
@@ -119,6 +123,3 @@ function SectionTitle({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-function isMainClone(repository: Repository, folder: string): boolean {
-  return `${folder}/.git` === repository.commonGitDir;
-}

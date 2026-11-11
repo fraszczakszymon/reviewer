@@ -167,16 +167,13 @@ function RepositoryList({
                 <BranchIcon width={12} height={12} className="shrink-0" />
                 <span className="truncate">{repository.defaultBranch}</span>
               </span>
-              {repository.folders.map((folder) => (
-                <span
-                  key={folder.path}
-                  title={folder.path}
-                  className="mt-px flex items-center gap-1 pl-[22px] text-xs text-subtle"
-                >
-                  <FolderIcon width={12} height={12} className="shrink-0" />
-                  <span className="truncate">{basename(folder.path)}</span>
-                </span>
-              ))}
+              <span
+                title={repository.folders.map((folder) => folder.path).join("\n")}
+                className="mt-px flex items-center gap-1 pl-[22px] text-xs text-subtle"
+              >
+                <FolderIcon width={12} height={12} className="shrink-0" />
+                <span className="truncate">{describeFolders(repository)}</span>
+              </span>
             </button>
             <IconButton
               label={`Remove ${repository.fullName}…`}
@@ -190,4 +187,14 @@ function RepositoryList({
       })}
     </ul>
   );
+}
+
+function describeFolders(repository: Repository): string {
+  const main = repository.folders.find((folder) => folder.isMain);
+  const worktrees = repository.folders.filter((folder) => !folder.isMain).length;
+  if (repository.folders.length === 0) return "clone not found";
+  const name = main ? basename(main.path) : "clone";
+  return worktrees === 0
+    ? name
+    : `${name} + ${worktrees} ${worktrees === 1 ? "worktree" : "worktrees"}`;
 }

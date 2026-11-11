@@ -39,7 +39,9 @@ pub struct Repository {
     pub remote_url: String,
     /// The clone's common git directory (shared by all of its worktrees), canonicalized.
     pub common_git_dir: String,
-    /// Local folders of this repository (the main clone and its worktrees), oldest first.
+    /// Local folders of this repository: the main clone first, then its worktrees. Read live from
+    /// `git worktree list` on every load, so new and removed worktrees show up on their own.
+    /// Empty when the clone can't be read (for example, it was moved or deleted).
     pub folders: Vec<RepositoryFolder>,
     /// GitHub node id (catalog operation R2). `None` until resolved on GitHub.
     pub github_node_id: Option<String>,
@@ -50,8 +52,12 @@ pub struct Repository {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RepositoryFolder {
-    /// Canonical path of the worktree's top-level folder.
+    /// The worktree's top-level folder.
     pub path: String,
+    /// Checked-out branch; `None` on a detached HEAD.
+    pub branch: Option<String>,
+    /// The main clone, as opposed to a linked worktree.
+    pub is_main: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -66,25 +72,43 @@ pub struct Registration {
 pub enum RegistrationOutcome {
     /// A new repository was registered.
     Added,
-    /// The folder is another worktree of an already registered repository and was added to it.
-    FolderAdded,
-    /// The folder was already registered; nothing changed.
+    /// The folder belongs to an already registered repository (the clone or any of its
+    /// worktrees); nothing changed.
     AlreadyRegistered,
 }
 
 impl Core {
     /// Every registered repository, ordered by `owner/repo`.
     pub fn list_repositories(&self) -> Result<Vec<Repository>> {
-        self.store.with(|conn| store::load_all(conn))
+        let repositories = self.store.with(|conn| store::load_all(conn))?;
+        Ok(repositories
+            .into_iter()
+            .map(|r| self.with_folders(r))
+            .collect())
     }
 
     pub fn repository(&self, id: RepositoryId) -> Result<Repository> {
-        self.store.with(|conn| store::load(conn, id))
+        let repository = self.store.with(|conn| store::load(conn, id))?;
+        Ok(self.with_folders(repository))
+    }
+
+    /// Fills in the folders from git, outside the storage lock (it spawns `git`).
+    fn with_folders(&self, mut repository: Repository) -> Repository {
+        repository.folders = local::worktrees(&self.tools, &repository.common_git_dir)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|worktree| RepositoryFolder {
+                path: worktree.path,
+                branch: worktree.branch,
+                is_main: worktree.is_main,
+            })
+            .collect();
+        repository
     }
 
     /// Registers the repository that `folder` (a clone, one of its worktrees, or any folder inside
-    /// them) belongs to. Another worktree of an already registered clone is recorded as an extra
-    /// folder of that repository instead of creating a second one.
+    /// them) belongs to. All of the clone's worktrees come with it; picking another worktree of an
+    /// already registered clone resolves to the existing repository.
     pub fn register_repository(&self, folder: impl AsRef<Path>) -> Result<Registration> {
         // Resolve outside the storage lock: it spawns `git`.
         let local = local::resolve(&self.tools, folder.as_ref())?;
@@ -93,16 +117,17 @@ impl Core {
         // writing — node id, default branch (GitHub's answer replaces the local guess) and your
         // permission level — and store them with the repository.
 
-        self.store.with(|conn| {
+        let (repository, outcome) = self.store.with(|conn| {
             let (id, outcome) = store::save(conn, &local)?;
-            Ok(Registration {
-                repository: store::load(conn, id)?,
-                outcome,
-            })
+            Ok((store::load(conn, id)?, outcome))
+        })?;
+        Ok(Registration {
+            repository: self.with_folders(repository),
+            outcome,
         })
     }
 
-    /// Forgets a repository and its folders. The folders themselves are not touched.
+    /// Forgets a repository. Its folders are not touched.
     pub fn remove_repository(&self, id: RepositoryId) -> Result<()> {
         // Later tickets: also unfollow its PRs and delete their refs under `refs/reviewer/`.
         self.store.with(|conn| store::remove(conn, id))

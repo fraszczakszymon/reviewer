@@ -21,8 +21,6 @@ const FALLBACK_DEFAULT_BRANCH: &str = "main";
 
 #[derive(Debug, Clone)]
 pub(crate) struct LocalRepository {
-    /// Canonical top-level folder of the worktree that was picked.
-    pub folder: String,
     /// Canonical common git directory, shared by every worktree of the clone.
     pub common_git_dir: String,
     pub remote_name: String,
@@ -68,7 +66,6 @@ pub(crate) fn resolve(tools: &ToolEnv, folder: &Path) -> Result<LocalRepository>
     let default_branch = default_branch(&git, &remote_name);
 
     Ok(LocalRepository {
-        folder: utf8(top_level)?,
         common_git_dir: utf8(common_git_dir)?,
         remote_name,
         remote_url,
@@ -203,5 +200,118 @@ impl GitOutput {
     /// Output as a path, byte for byte.
     fn path(&self) -> PathBuf {
         PathBuf::from(OsString::from_vec(self.trimmed().to_vec()))
+    }
+}
+
+/// One worktree of a clone, as `git worktree list` reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Worktree {
+    pub path: String,
+    /// Short branch name; `None` when the worktree is on a detached HEAD.
+    pub branch: Option<String>,
+    /// The main worktree (the clone itself) is listed first by git.
+    pub is_main: bool,
+}
+
+/// Every worktree of the clone whose common git directory is `common_git_dir`, read live from git
+/// so worktrees created or removed after registration are picked up. Bare entries and worktrees
+/// whose folder no longer exists (`prunable`) are skipped.
+pub(crate) fn worktrees(tools: &ToolEnv, common_git_dir: &str) -> Result<Vec<Worktree>> {
+    let dir = Path::new(common_git_dir);
+    let git = Git::new(tools, dir)?;
+    let out = git.run(&[
+        "--git-dir",
+        common_git_dir,
+        "worktree",
+        "list",
+        "--porcelain",
+        "-z",
+    ])?;
+    Ok(parse_worktree_list(&out.0))
+}
+
+/// Parses `git worktree list --porcelain -z`: NUL-terminated `key value` fields, one record per
+/// worktree, records separated by an empty field.
+fn parse_worktree_list(raw: &[u8]) -> Vec<Worktree> {
+    let mut worktrees = Vec::new();
+    let mut first = true;
+    for record in raw
+        .split(|b| *b == 0)
+        .collect::<Vec<_>>()
+        .split(|field| field.is_empty())
+    {
+        if record.is_empty() {
+            continue;
+        }
+        let mut path = None;
+        let mut branch = None;
+        let mut skip = false;
+        for field in record {
+            let field = String::from_utf8_lossy(field);
+            let (key, value) = field.split_once(' ').unwrap_or((&field, ""));
+            match key {
+                "worktree" => path = Some(value.to_string()),
+                "branch" => {
+                    branch = Some(
+                        value
+                            .strip_prefix("refs/heads/")
+                            .unwrap_or(value)
+                            .to_string(),
+                    )
+                }
+                "bare" | "prunable" => skip = true,
+                _ => {}
+            }
+        }
+        let is_main = std::mem::take(&mut first);
+        if let (Some(path), false) = (path, skip) {
+            worktrees.push(Worktree {
+                path,
+                branch,
+                is_main,
+            });
+        }
+    }
+    worktrees
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_porcelain_worktree_list() {
+        let raw = b"worktree /src/widgets\0HEAD 1111\0branch refs/heads/main\0\0\
+worktree /src/widgets--fix\0HEAD 2222\0detached\0\0\
+worktree /src/gone\0HEAD 3333\0branch refs/heads/gone\0prunable gitdir file points to non-existent location\0\0";
+        assert_eq!(
+            parse_worktree_list(raw),
+            [
+                Worktree {
+                    path: "/src/widgets".into(),
+                    branch: Some("main".into()),
+                    is_main: true
+                },
+                Worktree {
+                    path: "/src/widgets--fix".into(),
+                    branch: None,
+                    is_main: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bare_main_entry_is_skipped_but_still_counts_as_main() {
+        let raw =
+            b"worktree /src/widgets.git\0bare\0\0worktree /src/wt\0HEAD 1\0branch refs/heads/x\0\0";
+        assert_eq!(
+            parse_worktree_list(raw),
+            [Worktree {
+                path: "/src/wt".into(),
+                branch: Some("x".into()),
+                is_main: false
+            }]
+        );
     }
 }

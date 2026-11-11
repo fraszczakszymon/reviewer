@@ -15,6 +15,10 @@ export type RepositoryId = number;
 
 export interface RepositoryFolder {
   path: string;
+  /** Checked-out branch; null on a detached HEAD. */
+  branch: string | null;
+  /** The main clone, as opposed to a linked worktree. */
+  isMain: boolean;
 }
 
 export interface Repository {
@@ -27,14 +31,14 @@ export interface Repository {
   remoteName: string;
   remoteUrl: string;
   commonGitDir: string;
-  /** The main clone and its worktrees, oldest first. */
+  /** The main clone first, then its worktrees, read live from git on every load. */
   folders: RepositoryFolder[];
   /** Resolved on GitHub (R2); null until then. */
   githubNodeId: string | null;
   viewerPermission: string | null;
 }
 
-export type RegistrationOutcome = "added" | "folderAdded" | "alreadyRegistered";
+export type RegistrationOutcome = "added" | "alreadyRegistered";
 
 export interface Registration {
   repository: Repository;

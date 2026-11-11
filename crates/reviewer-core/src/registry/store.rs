@@ -1,11 +1,9 @@
-//! Registry tables (`repositories`, `repository_folders`).
-
-use std::collections::HashMap;
+//! Registry table (`repositories`). Worktrees aren't stored; they're read live from git.
 
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::local::LocalRepository;
-use super::{RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
+use super::{RegistrationOutcome, Repository, RepositoryId};
 use crate::error::{CoreError, Result};
 
 pub(super) fn save(
@@ -23,44 +21,26 @@ pub(super) fn save(
         .optional()?;
 
     let (id, outcome) = match existing {
-        Some(id) => {
-            let known: bool = tx.query_row(
-                "SELECT EXISTS (SELECT 1 FROM repository_folders WHERE repository_id = ?1 AND path = ?2)",
-                params![id, local.folder],
-                |row| row.get(0),
-            )?;
-            if known {
-                (id, RegistrationOutcome::AlreadyRegistered)
-            } else {
-                add_folder(&tx, id, &local.folder)?;
-                (id, RegistrationOutcome::FolderAdded)
-            }
-        }
+        Some(id) => (id, RegistrationOutcome::AlreadyRegistered),
         None => {
             // Same owner/repo from a different clone. The spec has one repository per
             // owner/repo, and PR refs are fetched into a single clone, so refuse rather than
             // silently picking one of the two clones.
-            let other_clone: Option<(String, String, String)> = tx
+            let other_clone: Option<(String, String)> = tx
                 .query_row(
-                    "SELECT r.owner || '/' || r.name,
-                            r.common_git_dir,
-                            (SELECT f.path FROM repository_folders f
-                              WHERE f.repository_id = r.id ORDER BY f.id LIMIT 1)
-                       FROM repositories r WHERE r.owner = ?1 AND r.name = ?2",
+                    "SELECT owner || '/' || name, common_git_dir
+                       FROM repositories WHERE owner = ?1 AND name = ?2",
                     params![local.github.owner, local.github.name],
-                    |row| {
-                        Ok((
-                            row.get(0)?,
-                            row.get(1)?,
-                            row.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                        ))
-                    },
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            if let Some((full_name, git_dir, folder)) = other_clone {
+            if let Some((full_name, git_dir)) = other_clone {
+                let existing_folder = git_dir
+                    .strip_suffix("/.git")
+                    .map_or_else(|| git_dir.clone(), str::to_string);
                 return Err(CoreError::RegisteredFromAnotherClone {
                     full_name,
-                    existing_folder: if folder.is_empty() { git_dir } else { folder },
+                    existing_folder,
                 });
             }
 
@@ -77,24 +57,12 @@ pub(super) fn save(
                     local.default_branch,
                 ],
             )?;
-            let id = tx.last_insert_rowid();
-            add_folder(&tx, id, &local.folder)?;
-            (id, RegistrationOutcome::Added)
+            (tx.last_insert_rowid(), RegistrationOutcome::Added)
         }
     };
 
     tx.commit()?;
     Ok((RepositoryId(id), outcome))
-}
-
-fn add_folder(conn: &Connection, repository_id: i64, path: &str) -> Result<()> {
-    // A path recorded for another clone (deleted and re-created since) moves to this one.
-    conn.execute("DELETE FROM repository_folders WHERE path = ?1", [path])?;
-    conn.execute(
-        "INSERT INTO repository_folders (repository_id, path) VALUES (?1, ?2)",
-        params![repository_id, path],
-    )?;
-    Ok(())
 }
 
 pub(super) fn remove(conn: &mut Connection, id: RepositoryId) -> Result<()> {
@@ -117,23 +85,6 @@ pub(super) fn load(conn: &Connection, id: RepositoryId) -> Result<Repository> {
 
 fn query(conn: &Connection, only: Option<RepositoryId>) -> Result<Vec<Repository>> {
     let only = only.map(|id| id.0);
-
-    let mut folders: HashMap<i64, Vec<RepositoryFolder>> = HashMap::new();
-    let mut stmt = conn.prepare(
-        "SELECT repository_id, path FROM repository_folders
-          WHERE ?1 IS NULL OR repository_id = ?1
-          ORDER BY id",
-    )?;
-    let rows = stmt.query_map([only], |row| {
-        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-    })?;
-    for row in rows {
-        let (repository_id, path) = row?;
-        folders
-            .entry(repository_id)
-            .or_default()
-            .push(RepositoryFolder { path });
-    }
 
     let mut stmt = conn.prepare(
         "SELECT id, owner, name, default_branch, remote_name, remote_url, common_git_dir,
@@ -160,10 +111,5 @@ fn query(conn: &Connection, only: Option<RepositoryId>) -> Result<Vec<Repository
             viewer_permission: row.get(8)?,
         })
     })?;
-    rows.map(|row| {
-        let mut repository = row?;
-        repository.folders = folders.remove(&repository.id.0).unwrap_or_default();
-        Ok(repository)
-    })
-    .collect()
+    rows.map(|row| Ok(row?)).collect()
 }
