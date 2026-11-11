@@ -6,3 +6,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+thiserror.workspace = true
+serde.workspace = true
+sha2.workspace = true
+hex.workspace = true
+similar = "3"
+# `parallel` makes gix's shared handles Arc-based, so `Repo` is Send + Sync.
+gix = { version = "0.90", default-features = false, features = ["sha1", "parallel"] }
+
+[dev-dependencies]
+reviewer-testkit.workspace = true
