@@ -279,6 +279,17 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
       <span className={clsx(done && "text-success")}>
         {hunks.applied}/{hunks.total} hunks
       </span>
+      {files.total > 0 && (
+        <span
+          className={clsx(files.applied === files.total ? "text-success" : "text-muted")}
+          title={`${files.total - files.applied} of ${files.total} files still have changes you haven't applied`}
+        >
+          ·{" "}
+          {files.applied === files.total
+            ? "all files"
+            : `${files.total - files.applied} ${files.total - files.applied === 1 ? "file" : "files"} left`}
+        </span>
+      )}
     </span>
   );
 }
