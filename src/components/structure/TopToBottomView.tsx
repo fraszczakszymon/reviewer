@@ -1,18 +1,20 @@
 /**
- * The top-to-bottom view of a followed PR (spec: user stories 92, 93, 103, 106, 107; ticket 21):
- * its changes grouped by layer, then module, then file, read from foundations to entry points
- * (or the other way round), with sticky layer headers. Built offline by the core's structure
- * engine; no LLM.
+ * The top-to-bottom view of a followed PR (spec: user stories 92–108; tickets 21, 23–25): its
+ * changes grouped by layer, then module, then file, then node (changed symbol), read from
+ * foundations to entry points (or the other way round) in the structure engine's order, with
+ * sticky layer headers and a breadcrumb of the node in view. Built offline by the core's
+ * structure engine; no LLM.
  *
  * It reuses the diff viewer's pieces: its rows (file headers, hunk headers with the eye, lines,
  * applied rendering), its stream model, its applied-state hook and ⌥ peek, so applying here is
  * the same state as in the tree view (both write block identities to the core). Each file shows
- * only the display hunks holding the blocks of its nodes in that layer (see `model.ts`).
+ * only the display hunks holding the blocks of its nodes in that layer, grouped under node labels
+ * (see `model.ts`).
  *
- * Keyboard, in reading order: `j`/`k` hunks, `n`/`p` files, `v` applies the current hunk and moves
+ * Keyboard, in reading order: `j`/`k` hunks, `n`/`p` nodes, `v` applies the current hunk and moves
  * to the next unapplied one, `⌥` (held) peeks.
  *
- * The left sidebar lists the layers with their progress; the depth rail (ticket 25) replaces it.
+ * The depth rail (`DepthRail.tsx`) takes the file tree's place on the left.
  */
 import clsx from "clsx";
 import {
@@ -37,7 +39,6 @@ import {
   type ReadingDirection,
   type RepositoryId,
   type ReviewState,
-  type StructureLayer,
 } from "../../lib/core";
 import { useNoiseVersion } from "../../lib/noiseVersion";
 import { HIDE_WHITESPACE, ReviewMeter, isEditable, usePeek } from "../diff/DiffViewer";
@@ -66,13 +67,10 @@ import {
 } from "../diff/review";
 import { Counts, type ExpandDirection, type RowContext, type RowReview } from "../diff/rows";
 import { Button, IconButton, Kbd } from "../ui";
-import {
-  LAYER_ROW_HEIGHT,
-  MODULE_ROW_HEIGHT,
-  buildSections,
-  layoutStream,
-  type Section,
-} from "./model";
+import { DepthRail } from "./DepthRail";
+import { LayerHeader, ModuleHeader, NodeLabel, type NodeFacts } from "./headers";
+import { buildStream, layoutStream } from "./model";
+import { cycleMates, nodeName, wrongDirectionLayers } from "./nodes";
 import { useReadingDirection } from "./preferences";
 import { Segmented } from "./Segmented";
 import { StructureStream, type StructureStreamHandle } from "./StructureStream";
@@ -206,7 +204,7 @@ export function TopToBottomView({
             Hide whitespace
           </label>
           <IconButton
-            label={sidebarOpen ? "Hide layers" : "Show layers"}
+            label={sidebarOpen ? "Hide depth rail" : "Show depth rail"}
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className={clsx(sidebarOpen && "text-fg")}
           >
@@ -284,16 +282,22 @@ function LoadedStructure({
   onProgress: (progress: ReviewProgressSummary | null) => void;
 }) {
   const layers = built.structure.layers;
-  const sections = useMemo(() => buildSections(view, built), [view, built]);
+  const layout = useMemo(() => buildStream(view, built), [view, built]);
+  const { sections, nodes } = layout;
   const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
   /** Per section. */
   const [states, setStates] = useState<Record<number, FileState>>({});
-  const [activeSection, setActiveSection] = useState(0);
+  /** The node at the top of the stream (the rail's "you are here"). */
+  const [activeNode, setActiveNode] = useState(0);
   /** `file` is a section index. */
   const [focus, setFocus] = useState<{ file: number; hunk: number | null } | null>(null);
+  /** The node `n`/`p` or the rail went to last; its label is highlighted. */
+  const [focusNode, setFocusNode] = useState<number | null>(null);
   const [scrollTarget, setScrollTarget] = useState<{ file: number; hunk: number | null } | null>(
     null,
   );
+  /** A node to scroll to once its (just expanded) section shows its rows. */
+  const [nodeTarget, setNodeTarget] = useState<number | null>(null);
   const streamRef = useRef<StructureStreamHandle>(null);
   const highlighter = useMemo(() => new Highlighter(), []);
 
@@ -347,8 +351,8 @@ function LoadedStructure({
       fullByDefault,
       sectionFlags ? { flags: sectionFlags, peek: peek && anyApplied } : null,
     );
-    return layoutStream(sections, layers, stream);
-  }, [sections, layers, shownStates, fullByDefault, sectionFlags, peek, anyApplied]);
+    return layoutStream(layout, layers, stream);
+  }, [layout, sections, layers, shownStates, fullByDefault, sectionFlags, peek, anyApplied]);
   const languages = useMemo(() => sections.map((section) => languageOf(section.path)), [sections]);
   const fullFile = useMemo(
     () => files.map((file, index) => isFullFile(file, shownStates[index], fullByDefault)),
@@ -486,7 +490,12 @@ function LoadedStructure({
     [update],
   );
 
-  const onFocus = useCallback((file: number, hunk: number | null) => setFocus({ file, hunk }), []);
+  /** Focus a hunk (or a file shown as one item); its node becomes the one `n`/`p` move on from. */
+  const focusStop = useCallback((file: number, hunk: number | null) => {
+    setFocus({ file, hunk });
+    const owner = hunk === null ? -1 : (latest.current.sections[file]?.hunkOwner[hunk] ?? -1);
+    setFocusNode(owner >= 0 ? owner : null);
+  }, []);
 
   /** The blocks of a display hunk of a section, or (with `hunk` null) all of the section's. */
   const blocksOf = useCallback((index: number, hunk: number | null): readonly number[] => {
@@ -544,10 +553,103 @@ function LoadedStructure({
     return totals;
   }, [layers, sections, progress]);
 
+  // Per node: applied, partially or not (the rail's chips and the labels' checks). Per layer:
+  // change blocks applied of total (the rail's progress bars).
+  const nodeStates = useMemo(
+    () =>
+      flags
+        ? nodes.map((entry): AppliedState => {
+            let applied = 0;
+            for (const at of entry.blocks) if (flags[at.file]?.[at.block]) applied++;
+            if (applied === 0) return "unapplied";
+            return applied === entry.blocks.length ? "applied" : "partiallyApplied";
+          })
+        : null,
+    [flags, nodes],
+  );
+  const layerBlocks = useMemo(() => {
+    if (!flags) return null;
+    const totals: Progress[] = layers.map(() => ({ applied: 0, total: 0 }));
+    for (const entry of nodes) {
+      const total = totals[entry.layer];
+      if (!total) continue;
+      for (const at of entry.blocks) {
+        total.total++;
+        if (flags[at.file]?.[at.block]) total.applied++;
+      }
+    }
+    return totals;
+  }, [flags, nodes, layers]);
+
+  // What each node's label says beyond the node: worked out once per structure.
+  const nodeFacts = useMemo(
+    (): NodeFacts[] =>
+      nodes.map((entry, index) => ({
+        wrongLayers: entry.node.wrong_direction
+          ? wrongDirectionLayers(entry.node, layout, layers)
+          : [],
+        cycleNames:
+          entry.node.cycle === null
+            ? []
+            : cycleMates(index, layout).map((mate) => nodeName(nodes[mate].node)),
+        sharedWith: entry.sharedWith === null ? null : nodeName(nodes[entry.sharedWith].node),
+      })),
+    [layout, nodes, layers],
+  );
+
   const jumpToFile = useCallback((index: number) => {
     setFocus({ file: index, hunk: null });
+    setFocusNode(null);
     streamRef.current?.scrollToFile(index);
   }, []);
+
+  const modelRef = useRef(model);
+  modelRef.current = model;
+
+  /** Focus a node and the hunk showing its first change (if the stream shows that hunk). */
+  const focusOnNode = useCallback(
+    (index: number) => {
+      const entry = nodes[index];
+      if (!entry) return;
+      setFocusNode(index);
+      const { firstHunk, section } = entry;
+      const shown = modelRef.current.stops.some(
+        (stop) => stop.file === section && stop.hunk === firstHunk,
+      );
+      setFocus({ file: section, hunk: shown ? firstHunk : null });
+    },
+    [nodes],
+  );
+
+  /**
+   * Go to a node: scroll its label (or its file's header) to the top and focus it. With
+   * `expand`, a collapsed (fully applied) file opens first, since the reviewer asked to see that
+   * node (a chip or a link); `n`/`p` don't open files.
+   */
+  const jumpToNode = useCallback(
+    (index: number, expand: boolean) => {
+      const entry = nodes[index];
+      if (!entry) return;
+      if (expand && shownStatesRef.current[entry.section]?.collapsed) {
+        toggleCollapsed(entry.section);
+        setFocusNode(index);
+        setFocus({ file: entry.section, hunk: entry.firstHunk });
+        setNodeTarget(index);
+        return;
+      }
+      focusOnNode(index);
+      streamRef.current?.scrollToNode(index);
+    },
+    [nodes, toggleCollapsed, focusOnNode],
+  );
+  const selectNode = useCallback((index: number) => jumpToNode(index, true), [jumpToNode]);
+
+  // A chip of a collapsed file opened it: scroll to the node once the stream shows its rows.
+  useEffect(() => {
+    if (nodeTarget === null) return;
+    streamRef.current?.scrollToNode(nodeTarget);
+    setNodeTarget(null);
+  }, [model, nodeTarget]);
 
   const jumpToLayer = useCallback(
     (layer: number) => {
@@ -600,7 +702,7 @@ function LoadedStructure({
       onExpand,
       onNeedFullFile,
       onShowNoise,
-      onFocus,
+      onFocus: focusStop,
       review: rowReview,
       fileActions,
     }),
@@ -616,7 +718,7 @@ function LoadedStructure({
       onExpand,
       onNeedFullFile,
       onShowNoise,
-      onFocus,
+      focusStop,
       rowReview,
       fileActions,
     ],
@@ -636,7 +738,7 @@ function LoadedStructure({
     setScrollTarget(null);
   }, [model, scrollTarget]);
 
-  // j/k: hunks (and files shown as a single item); n/p: files; v: apply and move on. All in
+  // j/k: hunks (and files shown as a single item); n/p: nodes; v: apply and move on. All in
   // reading order.
   useEffect(() => {
     if (!active) return;
@@ -647,7 +749,7 @@ function LoadedStructure({
       const keys = flags ? ["j", "k", "n", "p", "v"] : ["j", "k", "n", "p"];
       if (!stream || !keys.includes(event.key)) return;
       event.preventDefault();
-      const { stops, fileRows, sectionEnds, rows } = model;
+      const { stops, sectionEnds, rows } = model;
       const index = focus
         ? stops.findIndex((stop) => stop.file === focus.file && stop.hunk === focus.hunk)
         : -1;
@@ -672,7 +774,7 @@ function LoadedStructure({
               : [...stops].reverse().find((stop) => stop.row < top);
         }
         if (!target) return;
-        setFocus({ file: target.file, hunk: target.hunk });
+        focusStop(target.file, target.hunk);
         if (target.hunk === null) stream.scrollToFile(target.file);
         else stream.scrollToRow(target.row);
       } else if (event.key === "v") {
@@ -706,36 +808,82 @@ function LoadedStructure({
           if (stateIn(after, stop) !== "applied") next = stop;
         }
         const goal = next ?? target;
-        setFocus({ file: goal.file, hunk: goal.hunk });
+        focusStop(goal.file, goal.hunk);
         if (next) setScrollTarget({ file: next.file, hunk: next.hunk });
       } else {
-        const focused = focus?.file;
+        // n/p: nodes. Nodes shown by one row (a collapsed file's) count as one stop.
+        const { nodeRows } = model;
+        if (nodes.length === 0) return;
+        const firstAt = (node: number) => {
+          let first = node;
+          while (first > 0 && nodeRows[first - 1] === nodeRows[node]) first--;
+          return first;
+        };
+        // Move on from the node n/p went to while its label is in view, else from the node in
+        // view.
         const base =
-          focused !== undefined &&
-          stream.isRangeVisible(fileRows[focused], sectionEnds[focused] - 1)
-            ? focused
-            : activeSection;
-        const next = event.key === "n" ? base + 1 : base - 1;
-        if (next >= 0 && next < fileRows.length) jumpToFile(next);
+          focusNode !== null &&
+          nodeRows[focusNode] !== undefined &&
+          stream.isRangeVisible(nodeRows[focusNode], nodeRows[focusNode])
+            ? focusNode
+            : Math.max(0, activeNode);
+        let target: number;
+        if (event.key === "n") {
+          target = base + 1;
+          while (target < nodes.length && nodeRows[target] === nodeRows[base]) target++;
+          if (target >= nodes.length) return;
+        } else {
+          // Back to the start of the node in view when its label has scrolled past.
+          const start = firstAt(base);
+          target =
+            base !== focusNode && nodeRows[start] < stream.topRow()
+              ? start
+              : start > 0
+                ? firstAt(start - 1)
+                : -1;
+          if (target < 0) return;
+        }
+        jumpToNode(target, false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, model, focus, activeSection, jumpToFile, flags, blocksOf, onToggleApplied]);
-
-  const activeLayer = sections[activeSection]?.layer ?? 0;
+  }, [
+    active,
+    model,
+    focus,
+    focusNode,
+    activeNode,
+    nodes,
+    jumpToNode,
+    focusStop,
+    flags,
+    blocksOf,
+    onToggleApplied,
+  ]);
 
   const renderLayer = useCallback(
-    (layer: number, pinned: boolean) => (
-      <LayerHeader
-        layer={layers[layer]}
-        total={layers.length}
-        files={layerProgress[layer]?.files ?? 0}
-        hunks={progress ? layerProgress[layer]?.hunks : undefined}
-        pinned={pinned}
-      />
-    ),
-    [layers, layerProgress, progress],
+    (layer: number, pinned: boolean, node: number) => {
+      const entry = node >= 0 ? nodes[node] : undefined;
+      const crumb =
+        pinned && entry && entry.layer === layer
+          ? {
+              module: layers[layer]?.modules[entry.module]?.name ?? "",
+              node: nodeName(entry.node),
+            }
+          : null;
+      return (
+        <LayerHeader
+          layer={layers[layer]}
+          total={layers.length}
+          files={layerProgress[layer]?.files ?? 0}
+          hunks={progress ? layerProgress[layer]?.hunks : undefined}
+          pinned={pinned}
+          crumb={crumb}
+        />
+      );
+    },
+    [nodes, layers, layerProgress, progress],
   );
   const renderModule = useCallback(
     (layer: number, module: number) => (
@@ -743,27 +891,44 @@ function LoadedStructure({
     ),
     [layers],
   );
+  const jumpFromLabel = useCallback((index: number) => jumpToNode(index, false), [jumpToNode]);
+  const renderNode = useCallback(
+    (index: number) => {
+      const entry = nodes[index];
+      if (!entry) return null;
+      return (
+        <NodeLabel
+          index={index}
+          entry={entry}
+          state={nodeStates?.[index] ?? null}
+          focused={focusNode === index}
+          facts={nodeFacts[index]}
+          onFocus={focusOnNode}
+          onJump={jumpFromLabel}
+        />
+      );
+    },
+    [nodes, nodeStates, focusNode, nodeFacts, focusOnNode, jumpFromLabel],
+  );
 
   return (
     <div className="flex min-h-0 flex-1">
       {sidebarOpen && (
-        // The depth rail (ticket 25) takes this place.
+        // The depth rail takes the file tree's place.
         <aside className="flex w-72 shrink-0 flex-col border-r border-separator bg-sidebar/60">
-          <div className="min-h-0 flex-1 overflow-y-auto py-2">
-            <LayerList
-              layers={layers}
-              sections={sections}
-              progress={layerProgress}
-              activeLayer={activeLayer}
-              activeSection={activeSection}
-              onSelectLayer={jumpToLayer}
-              onSelectSection={jumpToFile}
-            />
-          </div>
+          <DepthRail
+            layout={layout}
+            layers={layers}
+            nodeStates={nodeStates}
+            layerProgress={layerBlocks}
+            activeNode={activeNode}
+            onSelectNode={selectNode}
+            onSelectLayer={jumpToLayer}
+          />
           <p className="flex flex-wrap items-center gap-1 border-t border-separator px-3 py-2 text-xs text-subtle">
             <Kbd>j</Kbd>
             <Kbd>k</Kbd> hunks <span className="mx-1" /> <Kbd>n</Kbd>
-            <Kbd>p</Kbd> files
+            <Kbd>p</Kbd> nodes
             {flags && (
               <>
                 <span className="mx-1" /> <Kbd>v</Kbd> apply <span className="mx-1" />
@@ -786,160 +951,15 @@ function LoadedStructure({
           <StructureStream
             ref={streamRef}
             model={model}
+            sections={sections}
             context={context}
             renderLayer={renderLayer}
             renderModule={renderModule}
-            onActiveSectionChange={setActiveSection}
+            renderNode={renderNode}
+            onActiveNodeChange={setActiveNode}
           />
         </div>
       </div>
     </div>
-  );
-}
-
-function layerTitle(layer: StructureLayer): string | undefined {
-  return layer.placement.type === "graph_depth"
-    ? "Files that match no layer rule, placed by their depth in the dependency graph"
-    : undefined;
-}
-
-/** "Layer 2/4 · application", its files and hunks applied; pinned while its files scroll by. */
-function LayerHeader({
-  layer,
-  total,
-  files,
-  hunks,
-  pinned,
-}: {
-  layer: StructureLayer | undefined;
-  total: number;
-  files: number;
-  hunks: Progress | undefined;
-  pinned: boolean;
-}) {
-  if (!layer) return null;
-  const done = !!hunks && hunks.total > 0 && hunks.applied === hunks.total;
-  return (
-    <div className="bg-window px-4 pt-2" style={{ height: LAYER_ROW_HEIGHT }}>
-      <div
-        className={clsx(
-          "flex h-8 items-center gap-2 rounded-md border border-accent/25 bg-accent/[0.08] px-3",
-          pinned && "shadow-[0_2px_4px_rgb(0_0_0/0.06)]",
-        )}
-        title={layerTitle(layer)}
-      >
-        <span className="shrink-0 text-xs font-semibold tabular-nums text-accent">
-          Layer {layer.number}/{total}
-        </span>
-        <span className="text-subtle">·</span>
-        <span className="min-w-0 truncate text-sm font-semibold">{layer.name}</span>
-        <span className="ml-auto flex shrink-0 items-center gap-2 text-xs tabular-nums text-muted">
-          <span>
-            {files} {files === 1 ? "file" : "files"}
-          </span>
-          {hunks && (
-            <span className={clsx(done && "text-success")}>
-              {hunks.applied}/{hunks.total} hunks
-            </span>
-          )}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function ModuleHeader({ name }: { name: string }) {
-  return (
-    <div className="flex items-end px-5 pb-1" style={{ height: MODULE_ROW_HEIGHT }}>
-      <span className="truncate font-mono text-xs font-medium text-muted">{name}</span>
-    </div>
-  );
-}
-
-/** The sidebar: layers in reading order with their progress, and their files. */
-function LayerList({
-  layers,
-  sections,
-  progress,
-  activeLayer,
-  activeSection,
-  onSelectLayer,
-  onSelectSection,
-}: {
-  layers: StructureLayer[];
-  sections: Section[];
-  progress: { hunks: Progress; files: number }[];
-  activeLayer: number;
-  activeSection: number;
-  onSelectLayer: (layer: number) => void;
-  onSelectSection: (section: number) => void;
-}) {
-  return (
-    <nav aria-label="Layers" className="flex flex-col gap-1 px-2">
-      {layers.map((layer, layerIndex) => {
-        const { hunks, files } = progress[layerIndex] ?? { hunks: { applied: 0, total: 0 }, files: 0 };
-        if (files === 0) return null;
-        const done = hunks.total > 0 && hunks.applied === hunks.total;
-        return (
-          <div key={layerIndex}>
-            <button
-              type="button"
-              title={layerTitle(layer)}
-              className={clsx(
-                "flex w-full flex-col gap-1 rounded-md px-2 py-1.5 text-left",
-                layerIndex === activeLayer ? "bg-accent/10" : "hover:bg-fg/[0.05]",
-              )}
-              onClick={() => onSelectLayer(layerIndex)}
-            >
-              <span className="flex w-full items-center gap-2">
-                <span className="w-4 shrink-0 text-right text-xs font-semibold tabular-nums text-accent">
-                  {layer.number}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{layer.name}</span>
-                <span
-                  className={clsx(
-                    "shrink-0 text-xs tabular-nums",
-                    done ? "text-success" : "text-subtle",
-                  )}
-                  title={`${hunks.applied} of ${hunks.total} hunks applied · ${files} ${files === 1 ? "file" : "files"}`}
-                >
-                  {hunks.applied}/{hunks.total}
-                </span>
-              </span>
-              <span className="ml-6 h-1 overflow-hidden rounded-full bg-fg/10">
-                <span
-                  className={clsx(
-                    "block h-full rounded-full transition-[width] duration-200",
-                    done ? "bg-success" : "bg-accent/70",
-                  )}
-                  style={{ width: `${hunks.total ? (hunks.applied / hunks.total) * 100 : 0}%` }}
-                />
-              </span>
-            </button>
-            <ul className="ml-6 mt-0.5">
-              {sections.map((section, index) =>
-                section.layer === layerIndex ? (
-                  <li key={index}>
-                    <button
-                      type="button"
-                      title={section.path}
-                      className={clsx(
-                        "w-full truncate rounded px-2 py-0.5 text-left font-mono text-xs",
-                        index === activeSection
-                          ? "bg-fg/[0.07] text-fg"
-                          : "text-muted hover:bg-fg/[0.05] hover:text-fg",
-                      )}
-                      onClick={() => onSelectSection(index)}
-                    >
-                      {section.path.split("/").pop()}
-                    </button>
-                  </li>
-                ) : null,
-              )}
-            </ul>
-          </div>
-        );
-      })}
-    </nav>
   );
 }
