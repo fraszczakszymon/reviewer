@@ -127,6 +127,20 @@ pub enum CoreError {
     /// LLM settings or a pricing table that can't be saved, phrased for the user.
     #[error("{message}")]
     InvalidLlmSettings { message: String },
+
+    /// No Anthropic API key is set, so LLM features are off.
+    #[error("Add an Anthropic API key in Settings › LLM to use LLM features.")]
+    LlmNotConfigured,
+
+    /// An LLM call failed (a rejected key, a rate limit, a refusal, output that doesn't match the
+    /// schema…), phrased for the user. Usage the API still billed is recorded anyway.
+    #[error("{message}")]
+    Llm { message: String },
+
+    /// An ordering or follow-up that can't be made or shown as asked (nothing to order, a run
+    /// already in progress, a question about a stale ordering…), phrased for the user.
+    #[error("{message}")]
+    Ordering { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -172,6 +186,9 @@ impl CoreError {
             Self::OutboxItemNotFound { .. } => "outbox_item_not_found",
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
             Self::InvalidLlmSettings { .. } => "invalid_llm_settings",
+            Self::LlmNotConfigured => "llm_not_configured",
+            Self::Llm { .. } => "llm",
+            Self::Ordering { .. } => "ordering",
         }
     }
 

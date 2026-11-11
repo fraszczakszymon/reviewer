@@ -22,7 +22,8 @@
 //!   badge), [`publisher`] (publishing drafts as one GitHub review), [`audit`] (the local log of
 //!   every GitHub write), [`outbox`] (queued replies, resolve actions and top-level comments,
 //!   sent with the review or right away), [`adopt`] (your pending review on github.com, imported
-//!   as drafts and queued replies, and replaced when publishing).
+//!   as drafts and queued replies, and replaced when publishing), [`llm`] (LLM settings, pricing
+//!   and the cost ledger), [`ordering`] (ordering runs, stale orderings and follow-up questions).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -46,6 +47,7 @@ pub mod follow;
 pub mod github;
 pub mod layer_settings;
 pub mod llm;
+pub mod ordering;
 pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
@@ -85,6 +87,10 @@ pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
 pub use layer_settings::{LayerEntry, LayerFile, LayerRulesView};
 pub use llm::{LlmSettings, PrLlmCost, SharedLlm, UsageGroup, UsageReport, UsageRun, UsageTotals};
+pub use ordering::{
+    FollowUp, FollowUpCostEstimate, FollowUpTarget, LlmCall, OrderingCostEstimate, OrderingLayer,
+    OrderingLayerKind, OrderingNode, OrderingRevision, PrOrdering,
+};
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
     PullRequestOutbox, SentNow, ThreadAction,
@@ -207,6 +213,8 @@ pub struct Core {
     publish_lock: Mutex<()>,
     /// The LLM provider, if a key is set (see [`llm`]).
     llm: std::sync::RwLock<Option<SharedLlm>>,
+    /// PRs with an ordering run in flight (see [`ordering`]).
+    ordering_runs: ordering::RunGuard,
 }
 
 impl Core {
@@ -235,6 +243,7 @@ impl Core {
             structures: structure::StructureCache::default(),
             publish_lock: Mutex::new(()),
             llm: std::sync::RwLock::new(config.llm),
+            ordering_runs: ordering::RunGuard::default(),
         })
     }
 
