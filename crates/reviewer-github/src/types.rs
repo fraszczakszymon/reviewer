@@ -175,6 +175,18 @@ pub enum RequestedReviewer {
     Team { organization: String, slug: String },
 }
 
+/// The pixel size of the avatars the PR list asks for (`avatarUrl(size: 64)`): sharp at the
+/// 16–24 point sizes the UI draws them at, on Retina screens.
+pub const AVATAR_SIZE: u32 = 64;
+
+/// Someone assigned to a PR (R3). Assignees are always users.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Assignee {
+    pub login: String,
+    /// Their [`AVATAR_SIZE`]-pixel avatar on GitHub's avatar CDN.
+    pub avatar_url: Option<String>,
+}
+
 /// One row of the PR list (R3, R4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PullRequestSummary {
@@ -183,6 +195,8 @@ pub struct PullRequestSummary {
     pub title: String,
     pub url: String,
     pub author: Option<Author>,
+    /// The author's [`AVATAR_SIZE`]-pixel avatar.
+    pub author_avatar_url: Option<String>,
     pub is_draft: bool,
     pub state: PrState,
     pub base_ref_name: String,
@@ -196,6 +210,8 @@ pub struct PullRequestSummary {
     pub updated_at: String,
     /// Up to the first 25 pending review requests.
     pub review_requests: Vec<RequestedReviewer>,
+    /// Up to the first 10 assignees (GitHub allows at most 10).
+    pub assignees: Vec<Assignee>,
 }
 
 /// R4 filters. The search always adds `repo:<owner>/<name> is:pr is:open`.

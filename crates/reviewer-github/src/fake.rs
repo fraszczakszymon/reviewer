@@ -74,6 +74,21 @@ pub struct NewPullRequest {
     pub is_draft: bool,
     /// Owner of the fork the head branch lives in, for cross-repository PRs.
     pub fork_owner: Option<String>,
+    /// Logins of the assignees; their avatars are [`avatar_url`]s.
+    pub assignees: Vec<String>,
+}
+
+/// The avatar URL the fake reports for a login (the author's and assignees'): on GitHub's avatar
+/// host, at [`AVATAR_SIZE`] pixels, and obviously synthetic.
+pub fn avatar_url(login: &str) -> String {
+    format!("https://avatars.githubusercontent.com/fake/{login}?s={AVATAR_SIZE}")
+}
+
+fn assignee(login: &str) -> Assignee {
+    Assignee {
+        login: login.to_owned(),
+        avatar_url: Some(avatar_url(login)),
+    }
 }
 
 impl NewPullRequest {
@@ -89,7 +104,12 @@ impl NewPullRequest {
             head_ref_oid: fake_oid(&format!("head:{head_ref_name}")),
             is_draft: false,
             fork_owner: None,
+            assignees: Vec::new(),
         }
+    }
+    pub fn assignee(mut self, login: &str) -> Self {
+        self.assignees.push(login.to_owned());
+        self
     }
     pub fn title(mut self, title: &str) -> Self {
         self.title = title.to_owned();
@@ -675,6 +695,7 @@ impl FakeGitHub {
             number: new.number,
             title: new.title,
             url: format!("https://github.com/{repo}/pull/{}", new.number),
+            author_avatar_url: Some(avatar_url(&new.author.login)),
             author: Some(new.author),
             is_draft: new.is_draft,
             state: PrState::Open,
@@ -691,6 +712,7 @@ impl FakeGitHub {
             created_at: now.clone(),
             updated_at: now,
             review_requests: Vec::new(),
+            assignees: new.assignees.iter().map(|login| assignee(login)).collect(),
         };
         st.repos[r].prs.push(Pr {
             summary,
@@ -809,6 +831,14 @@ impl FakeGitHub {
     pub fn request_review(&self, pr: &PrRef, reviewer: RequestedReviewer) {
         self.with_pr(pr, |st, at| {
             st.pr_mut(at).summary.review_requests.push(reviewer);
+            st.touch(at);
+        })
+    }
+
+    /// Replaces the PR's assignees (an empty list unassigns everyone).
+    pub fn set_assignees(&self, pr: &PrRef, logins: &[&str]) {
+        self.with_pr(pr, |st, at| {
+            st.pr_mut(at).summary.assignees = logins.iter().map(|login| assignee(login)).collect();
             st.touch(at);
         })
     }
