@@ -11,7 +11,8 @@
 //! - One module per feature, each adding its own `impl Core` block and owning its tables' SQL:
 //!   [`registry`] (repository registry), [`catalog`] (GitHub operation catalog),
 //!   [`environment`] (tool and storage status for Settings), [`pull_requests`] (the PR list),
-//!   [`follow`] (followed PRs, their refs and revisions).
+//!   [`follow`] (followed PRs, their refs and revisions), [`sync`] (background sync, new
+//!   revisions, ref cleanup).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -28,6 +29,7 @@ pub mod github;
 pub mod pull_requests;
 pub mod registry;
 mod storage;
+pub mod sync;
 pub mod tools;
 
 use std::path::{Path, PathBuf};
@@ -45,6 +47,9 @@ pub use pull_requests::{
 };
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use reviewer_github::catalog::{Access, OperationId};
+pub use sync::{
+    FollowedPrId, NewerRevision, REFS_KEPT_DAYS, SyncProblem, SyncReport, SyncStatus, SyncedPr,
+};
 pub use tools::ToolEnv;
 
 use storage::Store;
@@ -103,6 +108,8 @@ pub struct Core {
     github: SharedGitHub,
     /// Serialises following and unfollowing, which write refs in clones as well as rows.
     follow_lock: Mutex<()>,
+    /// Keeps syncs from overlapping (see [`sync`]).
+    sync_lock: Mutex<()>,
 }
 
 impl Core {
@@ -117,6 +124,7 @@ impl Core {
             tools: config.tools,
             github,
             follow_lock: Mutex::new(()),
+            sync_lock: Mutex::new(()),
         })
     }
 
