@@ -33,6 +33,7 @@ import { Badge } from "../ui";
 import { AppliedSourceBadge } from "./AppliedSourceBadge";
 import type { Highlighter } from "./highlight";
 import { AppliedIcon, ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
+import { emphasisOf, markChanged } from "./intraline";
 import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
 import { DiffOfDiffsLineRow, ReopenedLabelRow, type ReopenedRowContext } from "./reopened";
 import { isSingleItem, stateOf, type AppliedFlags, type PerBlock, type Progress } from "./review";
@@ -574,6 +575,13 @@ function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; contex
   );
 }
 
+/** The changed parts of a paired removed or added line, over the line's tint. */
+const EMPHASIS: Record<DiffLine["kind"], string> = {
+  added: "bg-success/25",
+  removed: "bg-danger/25",
+  context: "",
+};
+
 function LineText({
   line,
   row,
@@ -584,6 +592,27 @@ function LineText({
   context: RowContext;
 }) {
   const tokens = context.highlighter.line(row.highlight, context.languages[row.file]);
+  // Word-level emphasis within a changed line (`intraline.ts`); not on resulting code.
+  const ranges =
+    row.applied || row.hunk === null
+      ? null
+      : emphasisOf(line, context.files[row.file]?.hunks[row.hunk]?.lines);
+  if (ranges) {
+    const changed = EMPHASIS[line.kind];
+    return (
+      <>
+        {markChanged(tokens ?? [{ text: line.text }], ranges).map((piece, index) =>
+          piece.className || piece.changed ? (
+            <span key={index} className={clsx(piece.className, piece.changed && changed)}>
+              {piece.text}
+            </span>
+          ) : (
+            piece.text
+          ),
+        )}
+      </>
+    );
+  }
   if (!tokens) return <>{line.text}</>;
   return (
     <>
