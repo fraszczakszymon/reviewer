@@ -15,6 +15,7 @@
  * - `fileActions` renders into each file header.
  * - Drafts (ticket 12, `../drafts/`): with `comments`, line rows get the comment gutter (select
  *   lines, "+"), file headers a comment button, and `draft` rows show drafts and the comment box.
+ * - Open in editor (ticket 13, `openInEditor.tsx`): with `editor`, file headers get its button.
  */
 import clsx from "clsx";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -35,6 +36,7 @@ import type { Highlighter } from "./highlight";
 import { AppliedIcon, ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
 import { emphasisOf, markChanged } from "./intraline";
 import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
+import { OpenInEditorButton, type RowEditor } from "./openInEditor";
 import { DiffOfDiffsLineRow, ReopenedLabelRow, type ReopenedRowContext } from "./reopened";
 import { isSingleItem, stateOf, type AppliedFlags, type PerBlock, type Progress } from "./review";
 
@@ -99,6 +101,8 @@ export interface RowContext {
   comments?: RowComments | null;
   /** Reopened blocks after a revision move (ticket 11). */
   reopened?: ReopenedRowContext;
+  /** "Open in <editor>" in file headers (ticket 13); null when the diff isn't a followed PR's. */
+  editor?: RowEditor | null;
 }
 
 export const RowView = memo(function RowView({
@@ -243,6 +247,9 @@ function FileHeaderRow({
           title={renamed ? `${file.oldPath} → ${file.newPath}` : file.path}
         />
         <CopyPathButton path={file.path} />
+        {context.editor && (
+          <OpenInEditorButton file={file} fileIndex={fileIndex} editor={context.editor} />
+        )}
         <Counts additions={file.additions} deletions={file.deletions} />
         {file.noise && <Badge>generated</Badge>}
         <span className="ml-auto flex shrink-0 items-center gap-1">

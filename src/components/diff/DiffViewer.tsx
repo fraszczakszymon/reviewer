@@ -22,6 +22,9 @@
  *
  * With `drafts` (ticket 12), lines can be commented: the gutter's "+", line selection and `c`
  * open a comment box, and the PR's drafts show inline (see `../drafts/useComments.ts`).
+ *
+ * With `review`, each file header's code button and `o` open the file at the line in the editor,
+ * at the pinned head (ticket 13, `openInEditor.tsx`).
  */
 import clsx from "clsx";
 import {
@@ -64,6 +67,7 @@ import {
   type Stop,
 } from "./model";
 import { LinesLeft, blockLineCounts, linesLeft } from "./linesLeft";
+import { useOpenInEditor } from "./openInEditor";
 import { FULL_FILES_BY_DEFAULT, usePreference } from "./preferences";
 import { withReopened, type ReopenedRowContext } from "./reopened";
 import {
@@ -404,6 +408,17 @@ function LoadedDiff({
     streamRef,
     onExpandFile: collapse.toggleCollapsed,
   });
+  // "Open in <editor>" (ticket 13): the file headers' button, `o`, and a toast saying where.
+  const openInEditor = useOpenInEditor({
+    repositoryId,
+    number: reviewSource?.target.number ?? null,
+    files,
+    rows: model.rows,
+    focus,
+    selection: comments?.selection ?? null,
+    active,
+  });
+  const editor = openInEditor.editor;
   const languages = useMemo(() => view.files.map((file) => languageOf(file.path)), [view]);
   const fullFile = useMemo(
     () => files.map((file, index) => isFullFile(file, states[index], fullByDefault)),
@@ -645,6 +660,7 @@ function LoadedDiff({
       fileActions,
       comments,
       reopened: reopenedContext,
+      editor,
     }),
     [
       files,
@@ -664,6 +680,7 @@ function LoadedDiff({
       fileActions,
       comments,
       reopenedContext,
+      editor,
     ],
   );
 
@@ -812,10 +829,15 @@ function LoadedDiff({
                 <span className="mx-1" /> <Kbd>c</Kbd> comment
               </>
             )}
+            {editor && (
+              <>
+                <span className="mx-1" /> <Kbd>o</Kbd> open in {editor.name ?? "editor"}
+              </>
+            )}
           </p>
         </aside>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         {review?.error && (
           <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-danger/10 px-4 py-1.5 text-sm text-danger">
             <span className="selectable min-w-0 flex-1">
@@ -832,6 +854,7 @@ function LoadedDiff({
             onActiveFileChange={setActiveFile}
           />
         </div>
+        {openInEditor.toast}
       </div>
     </div>
   );

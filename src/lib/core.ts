@@ -797,6 +797,29 @@ export interface PrStructure {
   blocks: Record<string, StructureBlock>;
 }
 
+// ─── Editor launcher (mirror reviewer-core `editor`) ────────────────────────
+
+/** `yours`: your clone or worktree at exactly the pinned head; `managed`: Reviewer's own. */
+export type WorktreeKind = "yours" | "managed";
+
+export interface EditorLocation {
+  kind: WorktreeKind;
+  /** The worktree's folder, opened as the editor's workspace. */
+  folder: string;
+  /** The file's absolute path inside `folder`. */
+  file: string;
+  /** 1-based; null opens the file at its top. */
+  line: number | null;
+  /** The pinned head `folder` is at. */
+  headOid: string;
+}
+
+export interface OpenedInEditor {
+  /** The editor's name. */
+  editor: string;
+  location: EditorLocation;
+}
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -957,6 +980,32 @@ export const core = {
   /** Layers, modules, files and nodes of a followed PR's pinned revision. Works offline. */
   prStructure: (repositoryId: RepositoryId, number: number, direction: ReadingDirection) =>
     call<PrStructure>("pr_structure", { repositoryId, number, direction }),
+
+  /**
+   * Where a file of a followed PR opens in an editor: your worktree at exactly the pinned head,
+   * else Reviewer's managed worktree (created on demand). Works offline.
+   */
+  editorLocation: (
+    repositoryId: RepositoryId,
+    number: number,
+    path: string,
+    line?: number | null,
+  ) => call<EditorLocation>("editor_location", { repositoryId, number, path, line: line ?? null }),
+  /** Opens a file of a followed PR at `line` in the editor (`choice`, or the automatic one). */
+  openInEditor: (
+    repositoryId: RepositoryId,
+    number: number,
+    path: string,
+    line: number | null,
+    choice?: string | null,
+  ) =>
+    call<OpenedInEditor>("open_in_editor", {
+      repositoryId,
+      number,
+      path,
+      line,
+      choice: choice ?? null,
+    }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────
