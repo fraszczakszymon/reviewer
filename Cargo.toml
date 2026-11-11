@@ -16,6 +16,7 @@ tempfile = "3"
 sha2 = "0.10"
 hex = "0.4"
 
+reviewer-anchor = { path = "crates/reviewer-anchor" }
 reviewer-core = { path = "crates/reviewer-core" }
 reviewer-git = { path = "crates/reviewer-git" }
 reviewer-testkit = { path = "crates/reviewer-testkit" }

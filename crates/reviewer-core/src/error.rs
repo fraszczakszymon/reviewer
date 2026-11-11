@@ -93,6 +93,14 @@ pub enum CoreError {
 
     #[error("PR #{number} has no revision {revision}.")]
     RevisionNotFound { number: u64, revision: u32 },
+
+    #[error("That draft doesn't exist any more (it was published or deleted).")]
+    DraftNotFound { id: i64 },
+
+    /// A draft that can't be saved as asked (no text, a suggestion on old lines, lines that
+    /// aren't in the file…), phrased for the user.
+    #[error("{message}")]
+    InvalidDraft { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -130,6 +138,8 @@ impl CoreError {
             Self::FetchFailed { .. } => "fetch_failed",
             Self::GitStore { .. } => "git_store",
             Self::RevisionNotFound { .. } => "revision_not_found",
+            Self::DraftNotFound { .. } => "draft_not_found",
+            Self::InvalidDraft { .. } => "invalid_draft",
         }
     }
 
