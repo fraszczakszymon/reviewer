@@ -1548,6 +1548,30 @@ export const core = {
    * `PublishError` (refused, failed and rolled back, …); drafts and the outbox are kept then.
    */
   publishReview,
+  llmKeyStatus: () => call<LlmKeyStatus>("llm_key_status"),
+  /** Saves the Anthropic key in the macOS Keychain. It never comes back, only its last 4. */
+  setLlmKey: (key: string) => call<LlmKeyStatus>("set_llm_key", { key }),
+  deleteLlmKey: () => call<LlmKeyStatus>("delete_llm_key"),
+  /** One token-counting request; only call this from the "Test key" button. */
+  testLlmKey: () => call<LlmKeyTest>("test_llm_key"),
+  llmSettings: () => call<LlmSettings>("llm_settings"),
+  setLlmSettings: (settings: LlmSettings) => call<LlmSettings>("set_llm_settings", { settings }),
+  llmPricing: () => call<PricingView>("llm_pricing"),
+  /** Edited prices apply to later runs only. */
+  setLlmPricing: (table: PricingTable) => call<PricingView>("set_llm_pricing", { table }),
+  resetLlmPricing: () => call<PricingView>("reset_llm_pricing"),
+  /** What a PR has cost so far, over all its runs. */
+  prLlmCost: (repository: string, number: number) =>
+    call<UsageTotals>("pr_llm_cost", { repository, number }),
+  /** Runs with `fromUnix <= created < toUnix`; days are grouped at `utcOffsetMinutes`. */
+  usageReport: (fromUnix: number, toUnix: number, utcOffsetMinutes: number) =>
+    call<UsageReport>("usage_report", { fromUnix, toUnix, utcOffsetMinutes }),
+  usageRuns: (limit: number, pr?: { repository: string; number: number }) =>
+    call<UsageRun[]>("usage_runs", {
+      limit,
+      repository: pr?.repository ?? null,
+      number: pr?.number ?? null,
+    }),
   /** The most recent writes to GitHub, newest first. */
   auditLog: (limit?: number) => call<AuditEntry[]>("audit_log", { limit: limit ?? null }),
   /** Your pending review on github.com adopted on a followed PR (works offline); null if none. */
@@ -1797,4 +1821,100 @@ export async function resolvedEditor(): Promise<EditorApp | null> {
     installed.find((app) => app.id === automatic) ??
     null
   );
+}
+
+// ─── LLM settings, pricing and the cost ledger (mirror reviewer-core `llm`) ─────
+
+export type LlmModelId = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
+
+export type CacheTtl = "FiveMinutes" | "OneHour";
+
+export interface LlmSettings {
+  model: LlmModelId;
+  cacheTtl: CacheTtl;
+}
+
+/** Whether a key is in the Keychain. The key itself never reaches the UI. */
+export interface LlmKeyStatus {
+  set: boolean;
+  last4: string | null;
+}
+
+export type LlmKeyTest =
+  | { result: "ok" }
+  | { result: "invalid" }
+  | { result: "offline" }
+  | { result: "noKey" }
+  | { result: "error"; message: string };
+
+/** Dollars per million tokens. */
+export interface PriceRates {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write_5m: number;
+  cache_write_1h: number;
+}
+
+export interface ModelPricing {
+  rates: PriceRates;
+  /** Higher rates for the whole request above a prompt size (Haiku). */
+  long_prompt: { threshold_tokens: number; rates: PriceRates } | null;
+}
+
+export interface PricingTable {
+  as_of: string;
+  models: Record<string, ModelPricing>;
+}
+
+export interface PricingView {
+  table: PricingTable;
+  /** The user's edited table is in effect. */
+  overridden: boolean;
+  bundledAsOf: string;
+}
+
+export type UsagePurpose = "ordering" | "follow_up";
+
+/** Sums over ledger rows. Cost is in dollars. */
+export interface UsageTotals {
+  runs: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  durationMs: number;
+  cost: number;
+}
+
+/** A breakdown row: a day (YYYY-MM-DD), `owner/name#N`, `owner/name` or a purpose. */
+export interface UsageGroup extends UsageTotals {
+  key: string;
+}
+
+export interface UsageReport {
+  totals: UsageTotals;
+  byDay: UsageGroup[];
+  byPr: UsageGroup[];
+  byRepository: UsageGroup[];
+  byPurpose: UsageGroup[];
+}
+
+export interface UsageRun {
+  id: number;
+  createdUnix: number;
+  purpose: UsagePurpose;
+  model: string;
+  repository: string;
+  number: number;
+  /** Head OID of the revision the run was for. */
+  revision: string;
+  durationMs: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWrite5mTokens: number;
+  cacheWrite1hTokens: number;
+  outputTokens: number;
+  cost: number;
+  pricingDate: string;
 }

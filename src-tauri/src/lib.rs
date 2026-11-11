@@ -5,6 +5,7 @@
 mod apps;
 mod commands;
 mod editors;
+mod llm_key;
 mod shell_path;
 mod state;
 mod sync;
@@ -104,6 +105,18 @@ pub fn run() {
             commands::list_outbox,
             commands::send_now,
             commands::send_outbox_item_now,
+            commands::llm_key_status,
+            commands::set_llm_key,
+            commands::delete_llm_key,
+            commands::test_llm_key,
+            commands::llm_settings,
+            commands::set_llm_settings,
+            commands::llm_pricing,
+            commands::set_llm_pricing,
+            commands::reset_llm_pricing,
+            commands::pr_llm_cost,
+            commands::usage_report,
+            commands::usage_runs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

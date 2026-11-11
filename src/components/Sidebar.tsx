@@ -19,11 +19,13 @@ export function Sidebar({
   repositories,
   selectedId,
   settingsOpen,
+  usageOpen = false,
   adding,
   onSelect,
   onAdd,
   onRemove,
   onOpenSettings,
+  onOpenUsage,
   onError,
   followed,
   selectedPr,
@@ -36,11 +38,13 @@ export function Sidebar({
   repositories: Repository[] | null;
   selectedId: RepositoryId | null;
   settingsOpen: boolean;
+  usageOpen?: boolean;
   adding: boolean;
   onSelect: (id: RepositoryId) => void;
   onAdd: () => void;
   onRemove: (repository: Repository) => void;
   onOpenSettings: () => void;
+  onOpenUsage?: () => void;
   onError: (error: unknown) => void;
   followed: FollowedPr[] | null;
   selectedPr: PrKey | null;
@@ -72,7 +76,7 @@ export function Sidebar({
           ) : (
             <RepositoryList
               repositories={repositories}
-              selectedId={settingsOpen ? null : selectedId}
+              selectedId={settingsOpen || usageOpen ? null : selectedId}
               onSelect={onSelect}
               onRemove={onRemove}
               onError={onError}
@@ -84,7 +88,7 @@ export function Sidebar({
           <FollowedPrsSection
             followed={followed}
             repositories={repositories}
-            selected={settingsOpen ? null : selectedPr}
+            selected={settingsOpen || usageOpen ? null : selectedPr}
             onSelect={onSelectPr}
             onFollow={onFollowPr}
           />
@@ -94,6 +98,23 @@ export function Sidebar({
       <div className="border-t border-separator p-2">
         <SyncFooter progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
         <DraftsFooterButton followed={followed} />
+        {onOpenUsage && (
+          <button
+            type="button"
+            onClick={onOpenUsage}
+            aria-current={usageOpen ? "page" : undefined}
+            className={clsx(
+              "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",
+              usageOpen ? "bg-accent/15" : "hover:bg-fg/[0.05]",
+              focusRing,
+            )}
+          >
+            <span aria-hidden className="w-4 text-center text-muted">
+              $
+            </span>
+            <span className="flex-1">Usage</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onOpenSettings}

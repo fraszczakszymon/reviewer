@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
+import { UsageView } from "./components/llm/UsageView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
 import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
@@ -34,7 +35,7 @@ import {
   type RepositoryId,
 } from "./lib/core";
 
-type View = "repositories" | "settings";
+type View = "repositories" | "settings" | "usage";
 
 const INFO_NOTICE_MS = 4000;
 
@@ -354,7 +355,7 @@ export default function App() {
         void removeRepository(selected);
       } else if (event.key === "Escape") {
         if (notice) setNotice(null);
-        else if (view === "settings") setView("repositories");
+        else if (view === "settings" || view === "usage") setView("repositories");
         else if (selectedPr && !isEditable(event.target)) setSelectedPr(null);
       }
     };
@@ -409,11 +410,13 @@ export default function App() {
         repositories={repositories}
         selectedId={openPr ? null : selectedId}
         settingsOpen={view === "settings"}
+        usageOpen={view === "usage"}
         adding={adding}
         onSelect={selectRepository}
         onAdd={() => void addRepository()}
         onRemove={(repository) => void removeRepository(repository)}
         onOpenSettings={() => setView("settings")}
+        onOpenUsage={() => setView("usage")}
         onError={showError}
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
@@ -464,13 +467,19 @@ export default function App() {
               </div>
             );
           })}
-          {view === "settings" ? (
+          {view === "usage" ? (
+            <UsageView
+              onClose={() => setView("repositories")}
+              onOpenSettings={() => setView("settings")}
+            />
+          ) : view === "settings" ? (
             <SettingsView
               catalog={catalog}
               environment={environment}
               githubStatus={githubStatus}
               banner={banner}
               onClose={() => setView("repositories")}
+              onOpenUsage={() => setView("usage")}
             />
           ) : openPr ? null : selected ? (
             <FollowedPrsContext.Provider value={followed}>

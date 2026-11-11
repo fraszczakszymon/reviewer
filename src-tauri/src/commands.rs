@@ -17,15 +17,18 @@ use reviewer_core::{
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use reviewer_core::{DraftTriage, TriageAction};
 use reviewer_core::{LayerEntry, LayerFile, LayerRulesView, NoiseFile, NoiseSettings};
+use reviewer_core::{LlmSettings, PrLlmCost, UsageReport, UsageRun, llm::PricingView};
 use reviewer_core::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
 };
 use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
+use reviewer_llm::PricingTable;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::editors::{self, Editors};
+use crate::llm_key::{self, KeyStatus, KeyTest};
 use crate::shell_path;
 use crate::state::AppState;
 use crate::sync::{SyncProgress, SyncWorker};
@@ -894,4 +897,153 @@ pub async fn send_outbox_item_now(
     id: OutboxItemId,
 ) -> Result<SentNow, ErrorMessage> {
     with_core(app, move |core| core.send_outbox_item_now(id)).await
+}
+
+// ─── LLM settings, the Anthropic key and the cost ledger (tickets 26 and 30) ────
+
+/// Runs a blocking Keychain call off the main thread.
+async fn blocking<T, F>(f: F) -> Result<T, ErrorMessage>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, ErrorMessage> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|error| {
+            ErrorMessage::new(
+                "internal",
+                format!("The operation stopped unexpectedly: {error}"),
+            )
+        })?
+}
+
+/// Whether a key is saved in the Keychain, and its last four characters. Never the key.
+#[tauri::command]
+pub async fn llm_key_status() -> Result<KeyStatus, ErrorMessage> {
+    blocking(llm_key::status).await
+}
+
+/// Saves the key in the Keychain and rebuilds the LLM provider with it.
+#[tauri::command]
+pub async fn set_llm_key(app: AppHandle, key: String) -> Result<KeyStatus, ErrorMessage> {
+    blocking(move || {
+        let status = llm_key::save(&key)?;
+        let core = app.state::<AppState>().core()?;
+        llm_key::apply_to_core(&core)?;
+        Ok(status)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_llm_key(app: AppHandle) -> Result<KeyStatus, ErrorMessage> {
+    blocking(move || {
+        let status = llm_key::delete()?;
+        let core = app.state::<AppState>().core()?;
+        llm_key::apply_to_core(&core)?;
+        Ok(status)
+    })
+    .await
+}
+
+/// "Test key": one token-counting request, only when the user clicks it.
+#[tauri::command]
+pub async fn test_llm_key(app: AppHandle) -> Result<KeyTest, ErrorMessage> {
+    blocking(move || {
+        let model = app
+            .state::<AppState>()
+            .core()?
+            .llm_settings()
+            .map_err(ErrorMessage::from)?
+            .model;
+        llm_key::test(model.id())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn llm_settings(app: AppHandle) -> Result<LlmSettings, ErrorMessage> {
+    with_core(app, |core| core.llm_settings()).await
+}
+
+#[tauri::command]
+pub async fn set_llm_settings(
+    app: AppHandle,
+    settings: LlmSettings,
+) -> Result<LlmSettings, ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_llm_settings(settings)?;
+        core.llm_settings()
+    })
+    .await
+}
+
+/// The pricing table in effect, with whether it is the user's override.
+#[tauri::command]
+pub async fn llm_pricing(app: AppHandle) -> Result<PricingView, ErrorMessage> {
+    with_core(app, |core| core.pricing()).await
+}
+
+/// Saves edited prices; they apply to later runs only.
+#[tauri::command]
+pub async fn set_llm_pricing(
+    app: AppHandle,
+    table: PricingTable,
+) -> Result<PricingView, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        let view = core.set_pricing(table).map_err(ErrorMessage::from)?;
+        llm_key::apply_to_core(&core)?;
+        Ok(view)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn reset_llm_pricing(app: AppHandle) -> Result<PricingView, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        let view = core.reset_pricing().map_err(ErrorMessage::from)?;
+        llm_key::apply_to_core(&core)?;
+        Ok(view)
+    })
+    .await
+}
+
+/// What a PR has cost so far (the PR header).
+#[tauri::command]
+pub async fn pr_llm_cost(
+    app: AppHandle,
+    repository: String,
+    number: u64,
+) -> Result<PrLlmCost, ErrorMessage> {
+    with_core(app, move |core| core.pr_llm_cost(&repository, number)).await
+}
+
+/// Totals and breakdowns for `from_unix <= created < to_unix`; days in the viewer's time zone.
+#[tauri::command]
+pub async fn usage_report(
+    app: AppHandle,
+    from_unix: i64,
+    to_unix: i64,
+    utc_offset_minutes: i32,
+) -> Result<UsageReport, ErrorMessage> {
+    with_core(app, move |core| {
+        core.usage_report(from_unix, to_unix, utc_offset_minutes)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn usage_runs(
+    app: AppHandle,
+    limit: u32,
+    repository: Option<String>,
+    number: Option<u64>,
+) -> Result<Vec<UsageRun>, ErrorMessage> {
+    with_core(app, move |core| {
+        let pr = repository.as_deref().zip(number);
+        core.usage_runs(limit, pr)
+    })
+    .await
 }

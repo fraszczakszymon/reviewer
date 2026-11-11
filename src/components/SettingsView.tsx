@@ -14,6 +14,8 @@ import {
 } from "../lib/core";
 import { displayPath } from "../lib/format";
 import { ViewerSettings } from "./diff/ViewerSettings";
+import { LlmSettingsSection } from "./llm/LlmSettings";
+import { PricingSection } from "./llm/PricingSettings";
 import { AuditLogSection } from "./publish/AuditLog";
 import { Badge, Button, Kbd, RichText } from "./ui";
 import { toggleShortcutsOverlay } from "./shortcuts/ShortcutsOverlay";
@@ -29,12 +31,14 @@ export function SettingsView({
   githubStatus,
   banner,
   onClose,
+  onOpenUsage,
 }: {
   catalog: Loadable<CatalogOperation[]>;
   environment: Environment | null;
   githubStatus: GitHubStatus | null;
   banner?: ReactNode;
   onClose: () => void;
+  onOpenUsage?: () => void;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -44,6 +48,7 @@ export function SettingsView({
       >
         <h1 className="text-base font-semibold">Settings</h1>
         <div className="ml-auto flex items-center gap-2">
+          {onOpenUsage && <Button onClick={onOpenUsage}>LLM usage</Button>}
           <Button onClick={toggleShortcutsOverlay} title="Show keyboard shortcuts (⌘.)">
             Keyboard shortcuts <Kbd>⌘.</Kbd>
           </Button>
@@ -100,6 +105,8 @@ export function SettingsView({
             </div>
           </section>
           <ViewerSettings />
+          <LlmSettingsSection />
+          <PricingSection />
 
           <section aria-labelledby="tools">
             <h2 id="tools" className="text-lg font-semibold">

@@ -123,6 +123,10 @@ pub enum CoreError {
     /// thread that isn't on the PR, one GitHub doesn't let you reply to…), phrased for the user.
     #[error("{message}")]
     InvalidOutboxItem { message: String },
+
+    /// LLM settings or a pricing table that can't be saved, phrased for the user.
+    #[error("{message}")]
+    InvalidLlmSettings { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -167,6 +171,7 @@ impl CoreError {
             Self::Editor { .. } => "editor",
             Self::OutboxItemNotFound { .. } => "outbox_item_not_found",
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
+            Self::InvalidLlmSettings { .. } => "invalid_llm_settings",
         }
     }
 

@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use reviewer_core::{Core, CoreConfig, ErrorMessage, ToolEnv};
 
+use crate::llm_key;
 use crate::shell_path;
 
 pub struct AppState {
@@ -34,8 +35,12 @@ impl AppState {
             )
         })?;
         let tools = ToolEnv::with_path(shell_path::enriched_path());
-        Core::open(CoreConfig::new(data_dir).tools(tools))
+        let core = Core::open(CoreConfig::new(data_dir).tools(tools))
             .map(Arc::new)
-            .map_err(ErrorMessage::from)
+            .map_err(ErrorMessage::from)?;
+        // The LLM provider comes from the Keychain key. No key, or an unreadable Keychain, just
+        // means no provider; Settings › LLM shows the state.
+        let _ = llm_key::apply_to_core(&core);
+        Ok(core)
     }
 }
