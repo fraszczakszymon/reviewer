@@ -3648,7 +3648,9 @@ dependencies = [
 name = "reviewer-core"
 version = "0.1.0"
 dependencies = [
+ "reviewer-git",
  "reviewer-github",
+ "reviewer-testkit",
  "rusqlite",
  "serde",
  "serde_json",

@@ -22,6 +22,14 @@ const MIGRATIONS: &[Migration] = &[
         version: 2,
         sql: include_str!("migrations/0002_worktrees_from_git.sql"),
     },
+    Migration {
+        version: 3,
+        sql: include_str!("migrations/0003_pull_request_lists.sql"),
+    },
+    Migration {
+        version: 4,
+        sql: include_str!("migrations/0004_followed_pull_requests.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {

@@ -66,6 +66,30 @@ pub enum CoreError {
 
     #[error("Reviewer's local database failed: {0}")]
     Storage(#[from] rusqlite::Error),
+
+    /// GitHub (or the clone's remote) can't be reached. What's already on this machine still
+    /// works; the message says what couldn't be done.
+    #[error("{message}")]
+    Offline { message: String },
+
+    /// GitHub answered, but not with what was asked for (not logged in, no access, rate
+    /// limited…), phrased for the user.
+    #[error("{message}")]
+    GitHub { message: String },
+
+    #[error("PR #{number} isn't followed.")]
+    NotFollowed {
+        repository_id: RepositoryId,
+        number: u64,
+    },
+
+    /// Fetching a PR from the clone's remote failed for a reason other than being offline.
+    #[error("{message}")]
+    FetchFailed { message: String },
+
+    /// Reviewer's git work in the clone (refs, revisions, objects) failed.
+    #[error("{message}")]
+    GitStore { message: String },
 }
 
 fn no_github_remote_message(path: &str, remotes: &[String]) -> String {
@@ -97,6 +121,11 @@ impl CoreError {
             Self::DataDir { .. } => "data_dir",
             Self::DatabaseTooNew { .. } => "database_too_new",
             Self::Storage(_) => "storage",
+            Self::Offline { .. } => "offline",
+            Self::GitHub { .. } => "github",
+            Self::NotFollowed { .. } => "not_followed",
+            Self::FetchFailed { .. } => "fetch_failed",
+            Self::GitStore { .. } => "git_store",
         }
     }
 

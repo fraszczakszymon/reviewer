@@ -1,0 +1,213 @@
+//! Followed PR tables: `followed_pull_requests`, `pull_request_revisions` and
+//! `pull_request_details`.
+
+use std::collections::HashSet;
+
+use reviewer_git::Revision;
+use reviewer_github::PullRequestDetails;
+use rusqlite::{Connection, Row, params};
+
+use super::{FollowedPr, PrLabel, PrState, RevisionInfo};
+use crate::error::Result;
+use crate::pull_requests::PrAuthor;
+use crate::registry::RepositoryId;
+
+/// Numbers of the PRs followed in a repository.
+pub(crate) fn followed_numbers(
+    conn: &Connection,
+    repository_id: RepositoryId,
+) -> Result<HashSet<u64>> {
+    let mut stmt =
+        conn.prepare("SELECT number FROM followed_pull_requests WHERE repository_id = ?1")?;
+    let numbers = stmt.query_map([repository_id.0], |row| row.get::<_, i64>(0))?;
+    numbers.map(|number| Ok(number? as u64)).collect()
+}
+
+/// Stores a newly followed PR with revision 1, pinned, and its details, all or nothing.
+pub(super) fn insert_followed(
+    conn: &mut Connection,
+    repository_id: RepositoryId,
+    details: &PullRequestDetails,
+    revision: &Revision,
+) -> Result<()> {
+    let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO followed_pull_requests (repository_id, number, pinned_revision)
+         VALUES (?1, ?2, 1)",
+        params![repository_id.0, details.summary.number as i64],
+    )?;
+    let id = tx.last_insert_rowid();
+    insert_revision(&tx, id, 1, revision, &details.summary.base_ref_name)?;
+    save_details(&tx, id, details)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Records revision `number` of a followed PR (its head is kept alive by
+/// `refs/reviewer/pr/<N>/rev/<number>`).
+pub(crate) fn insert_revision(
+    conn: &Connection,
+    followed_pr_id: i64,
+    number: u32,
+    revision: &Revision,
+    base_ref_name: &str,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO pull_request_revisions
+             (followed_pr_id, number, head_oid, base_oid, merge_base_oid, base_ref_name)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            followed_pr_id,
+            number,
+            revision.head.as_str(),
+            revision.base.as_str(),
+            revision.merge_base.as_str(),
+            base_ref_name,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Stores (or replaces) the cached R6 details of a followed PR.
+pub(crate) fn save_details(
+    conn: &Connection,
+    followed_pr_id: i64,
+    details: &PullRequestDetails,
+) -> Result<()> {
+    let summary = &details.summary;
+    let labels: Vec<PrLabel> = details
+        .labels
+        .iter()
+        .map(|label| PrLabel {
+            name: label.name.clone(),
+            color: label.color.clone(),
+        })
+        .collect();
+    let labels = serde_json::to_string(&labels)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+    let state = match PrState::from(details) {
+        PrState::Open => "OPEN",
+        PrState::Closed => "CLOSED",
+        PrState::Merged => "MERGED",
+    };
+    conn.execute(
+        "INSERT OR REPLACE INTO pull_request_details
+             (followed_pr_id, node_id, title, body, url, author_login, author_is_bot, state,
+              is_draft, base_ref_name, head_ref_name, is_cross_repository, head_repository,
+              head_repository_url, labels, created_at, updated_at, merged_at, closed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
+                 ?19)",
+        params![
+            followed_pr_id,
+            summary.id,
+            summary.title,
+            details.body,
+            summary.url,
+            summary.author.as_ref().map(|author| author.login.as_str()),
+            summary.author.as_ref().is_some_and(|author| author.is_bot),
+            state,
+            summary.is_draft,
+            summary.base_ref_name,
+            summary.head_ref_name,
+            summary.is_cross_repository,
+            details.head_repository.as_ref().map(ToString::to_string),
+            details.head_repository_url,
+            labels,
+            summary.created_at,
+            summary.updated_at,
+            details.merged_at,
+            details.closed_at,
+        ],
+    )?;
+    Ok(())
+}
+
+/// Forgets a followed PR; its revisions and details go with it.
+pub(super) fn delete_followed(
+    conn: &mut Connection,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<()> {
+    conn.execute(
+        "DELETE FROM followed_pull_requests WHERE repository_id = ?1 AND number = ?2",
+        params![repository_id.0, number as i64],
+    )?;
+    Ok(())
+}
+
+/// Followed PRs (all, or just one), by `owner/repo`, then number.
+pub(super) fn load(
+    conn: &Connection,
+    only: Option<(RepositoryId, u64)>,
+) -> Result<Vec<FollowedPr>> {
+    let (repository_id, number) = match only {
+        Some((repository_id, number)) => (Some(repository_id.0), Some(number as i64)),
+        None => (None, None),
+    };
+    let mut stmt = conn.prepare(
+        "SELECT f.repository_id, f.number, f.followed_at, f.last_synced_at,
+                d.title, d.body, d.url, d.author_login, d.author_is_bot, d.state, d.is_draft,
+                d.base_ref_name, d.head_ref_name, d.is_cross_repository, d.head_repository,
+                d.head_repository_url, d.labels, d.created_at, d.updated_at, d.merged_at,
+                d.closed_at,
+                r.number, r.head_oid, r.base_oid, r.merge_base_oid, r.base_ref_name, r.fetched_at,
+                (SELECT MAX(number) FROM pull_request_revisions WHERE followed_pr_id = f.id)
+           FROM followed_pull_requests f
+           JOIN repositories rp ON rp.id = f.repository_id
+           JOIN pull_request_details d ON d.followed_pr_id = f.id
+           JOIN pull_request_revisions r
+             ON r.followed_pr_id = f.id AND r.number = f.pinned_revision
+          WHERE ?1 IS NULL OR (f.repository_id = ?1 AND f.number = ?2)
+          ORDER BY rp.owner, rp.name, f.number",
+    )?;
+    let rows = stmt.query_map(params![repository_id, number], followed_pr)?;
+    rows.map(|row| Ok(row?)).collect()
+}
+
+fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
+    let author_login: Option<String> = row.get(7)?;
+    let labels: String = row.get(16)?;
+    let state: String = row.get(9)?;
+    Ok(FollowedPr {
+        repository_id: RepositoryId(row.get(0)?),
+        number: row.get::<_, i64>(1)? as u64,
+        followed_at: row.get(2)?,
+        last_synced_at: row.get(3)?,
+        title: row.get(4)?,
+        body: row.get(5)?,
+        url: row.get(6)?,
+        author: author_login
+            .map(|login| -> rusqlite::Result<PrAuthor> {
+                Ok(PrAuthor {
+                    login,
+                    is_bot: row.get(8)?,
+                })
+            })
+            .transpose()?,
+        state: match state.as_str() {
+            "MERGED" => PrState::Merged,
+            "CLOSED" => PrState::Closed,
+            _ => PrState::Open,
+        },
+        is_draft: row.get(10)?,
+        base_ref_name: row.get(11)?,
+        head_ref_name: row.get(12)?,
+        is_cross_repository: row.get(13)?,
+        head_repository: row.get(14)?,
+        head_repository_url: row.get(15)?,
+        labels: serde_json::from_str(&labels).unwrap_or_default(),
+        created_at: row.get(17)?,
+        updated_at: row.get(18)?,
+        merged_at: row.get(19)?,
+        closed_at: row.get(20)?,
+        pinned_revision: RevisionInfo {
+            number: row.get(21)?,
+            head_oid: row.get(22)?,
+            base_oid: row.get(23)?,
+            merge_base_oid: row.get(24)?,
+            base_ref_name: row.get(25)?,
+            fetched_at: row.get(26)?,
+        },
+        latest_revision: row.get(27)?,
+    })
+}

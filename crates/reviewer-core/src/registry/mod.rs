@@ -49,6 +49,9 @@ pub struct Repository {
     pub github_node_id: Option<String>,
     /// Your permission level on the repository (R2), such as `WRITE`. `None` until resolved.
     pub viewer_permission: Option<String>,
+    /// Open PRs on GitHub as of the most recently loaded PR list (any filter; R3). `None` until a
+    /// PR list was loaded.
+    pub open_pull_request_count: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -140,9 +143,12 @@ impl Core {
         })
     }
 
-    /// Forgets a repository. Its folders are not touched.
+    /// Forgets a repository. Its folders, branches and worktrees are not touched; its followed
+    /// PRs are unfollowed (their refs under `refs/reviewer/` deleted, their data with the row).
     pub fn remove_repository(&self, id: RepositoryId) -> Result<()> {
-        // Later tickets: also unfollow its PRs and delete their refs under `refs/reviewer/`.
+        if let Ok(repository) = self.repository(id) {
+            self.forget_followed_pull_requests(&repository);
+        }
         self.store.with(|conn| store::remove(conn, id))
     }
 }

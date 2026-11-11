@@ -48,6 +48,16 @@ impl ToolEnv {
             .find(|candidate| is_executable(candidate))
     }
 
+    /// The `reviewer-git` spawner for this environment: the same PATH and extra variables, so git
+    /// work resolves the same `git` as everything else the core spawns.
+    pub fn git(&self) -> reviewer_git::Git {
+        let git = reviewer_git::Git::new().with_envs(self.vars.iter().cloned());
+        match &self.path {
+            Some(path) => git.with_path(path.clone()),
+            None => git,
+        }
+    }
+
     /// A command for `program` (already resolved to an absolute path) with this environment.
     pub(crate) fn command(&self, program: &Path) -> Command {
         let mut command = Command::new(program);

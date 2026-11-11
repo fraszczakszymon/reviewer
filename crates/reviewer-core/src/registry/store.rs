@@ -114,7 +114,10 @@ fn query(conn: &Connection, only: Option<RepositoryId>) -> Result<Vec<Repository
 
     let mut stmt = conn.prepare(
         "SELECT id, owner, name, default_branch, remote_name, remote_url, common_git_dir,
-                github_node_id, viewer_permission
+                github_node_id, viewer_permission,
+                (SELECT open_count FROM pull_request_lists
+                  WHERE repository_id = repositories.id
+                  ORDER BY loaded_at DESC LIMIT 1)
            FROM repositories
           WHERE ?1 IS NULL OR id = ?1
           ORDER BY owner, name",
@@ -135,6 +138,7 @@ fn query(conn: &Connection, only: Option<RepositoryId>) -> Result<Vec<Repository
             folders: Vec::new(),
             github_node_id: row.get(7)?,
             viewer_permission: row.get(8)?,
+            open_pull_request_count: row.get(9)?,
         })
     })?;
     rows.map(|row| Ok(row?)).collect()
