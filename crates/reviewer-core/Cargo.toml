@@ -6,3 +6,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+reviewer-github.workspace = true
+rusqlite = { version = "0.42", features = ["bundled"] }
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
