@@ -3,12 +3,14 @@
 //!
 //! - [`GitHub`]: one typed method per catalog operation (R1–R11, W1–W8).
 //! - [`Client`]: the real implementation over a [`Transport`]; [`GhTransport`] spawns `gh api`.
+//! - [`fake::FakeGitHub`]: an in-memory implementation for behaviour tests.
 //! - [`stack::build_stack_trees`]: PR stacks for the PR list.
 
 mod api;
 pub mod catalog;
 mod client;
 mod error;
+pub mod fake;
 mod gh;
 pub mod queries;
 pub mod stack;
