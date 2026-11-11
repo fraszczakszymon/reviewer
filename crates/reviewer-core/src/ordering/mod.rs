@@ -45,7 +45,7 @@ use crate::structure::{PrStructure, ReadingDirection};
 
 use input::CurrentNode;
 
-/// An ordering as the top-to-bottom view shows it on the pinned revision.
+/// An ordering as the Layers view shows it on the pinned revision.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrOrdering {

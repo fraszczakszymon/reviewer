@@ -1,5 +1,5 @@
 /**
- * How a node reads in the top-to-bottom view and the depth rail: its name, its kind (with a small
+ * How a node reads in the Layers view and the depth rail: its name, its kind (with a small
  * icon) and the facts shown beside it (wrong-direction dependencies, cycles).
  */
 import clsx from "clsx";

@@ -1,6 +1,6 @@
 /**
  * "LLM order" (tickets 26–28): the structure rearranged into the ordering's layers and node
- * order, so the top-to-bottom stream and the depth rail render it unchanged.
+ * order, so the Layers stream and the depth rail render it unchanged.
  *
  * Each ordering layer becomes a layer; its nodes keep the model's order, grouped into module and
  * file groups wherever consecutive nodes share them (a file the model reads in two places shows

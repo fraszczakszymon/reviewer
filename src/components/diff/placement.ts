@@ -1,7 +1,7 @@
 /**
  * Where line-anchored things (review threads, drafts, the comment box) go in a stream model.
  *
- * The stream's "files" are its items: in the tree view each changed file, in the top-to-bottom
+ * The stream's "files" are its items: in the tree view each changed file, in the Layers
  * view each section (a file within one layer), so one path can show in several items, each with
  * some of its hunks. A thing anchored to a line goes into the item that shows that line:
  *

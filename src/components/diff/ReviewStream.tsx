@@ -1,7 +1,7 @@
 /**
  * What the two Changes views share: everything about reading and reviewing a diff, whatever
  * order its files come in. The tree view (`DiffViewer`) shows the view's files in path order; the
- * top-to-bottom view (`../structure/TopToBottomView`) shows **sections** (a file within a layer,
+ * Layers view (`../structure/LayersView`) shows **sections** (a file within a layer,
  * with only that layer's hunks) between layer headers and node labels. Both are a list of
  * **items** for this hook, and both render through the same `DiffStream`, so a feature added here
  * works in both:
@@ -46,8 +46,8 @@ import { Button, IconButton, Kbd } from "../ui";
 import { useAppliedCollapse } from "./appliedCollapse";
 import type { StreamHandle, StreamLayout } from "./DiffStream";
 import { Highlighter, languageOf } from "./highlight";
-import { TreeIcon } from "./icons";
-import { LinesLeft, blockLineCounts, linesLeft } from "./linesLeft";
+import { SidebarIcon } from "./icons";
+import { blockLineCounts, linesLeft } from "./linesLeft";
 import {
   EXPAND_STEP,
   buildModel,
@@ -73,6 +73,9 @@ import {
   type ReviewProgressSummary,
 } from "./review";
 import { Counts, type ExpandDirection, type RowContext, type RowReview } from "./rows";
+import { HIDE_WHITESPACE, ReviewMeter, ViewOptions } from "./toolbarControls";
+
+export { HIDE_WHITESPACE };
 
 /** What the stream shows, item by item. */
 export interface StreamItems {
@@ -791,6 +794,11 @@ export function useReviewStream<M extends ArrangedModel>({
  * host's controls (`children`); on the right the host's extras, the diff's counts, "Hide
  * whitespace" and the sidebar toggle.
  */
+/**
+ * The Changes toolbar, the same in both views. Left: the counter (progress ring, files, +/−, and
+ * reopened changes when there are any). Right: the view's controls as icons (`end`, then
+ * `children`), the view options and the sidebar toggle.
+ */
 export function ViewerToolbar({
   view,
   progress,
@@ -800,56 +808,41 @@ export function ViewerToolbar({
 }: {
   view: DiffView | null;
   progress: ReviewProgressSummary | null;
+  /** Right-side controls, after `end`: the view switches. */
   children?: ReactNode;
-  /** Right-side extras, before the counts. */
+  /** Right-side extras, first on that side. */
   end?: ReactNode;
   sidebar: { open: boolean; label: string; onToggle: () => void };
 }) {
-  const [hideWhitespace, setHideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   return (
     <div className="no-scrollbar flex h-9 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
-      {view && progress && <ReviewMeter progress={progress} />}
-      {view && progress?.left && <LinesLeft left={progress.left} />}
-      {view && !!progress?.reopened && (
-        <span
-          className="shrink-0 select-none text-xs text-warning"
-          title="Changes you applied before moving to this revision that changed since"
-        >
-          {progress.reopened} reopened
-        </span>
-      )}
-      {children}
-      <div className="ml-auto flex shrink-0 items-center gap-3">
-        {end}
-        {view && (
-          <>
-            <span className="text-xs text-muted">
-              {view.files.length} {view.files.length === 1 ? "file" : "files"}
+      {view && (
+        <div className="flex shrink-0 select-none items-center gap-2 text-xs">
+          {progress && <ReviewMeter progress={progress} />}
+          <span className="tabular-nums text-muted">
+            {view.files.length} {view.files.length === 1 ? "file" : "files"}
+          </span>
+          <Counts additions={view.additions} deletions={view.deletions} />
+          {!!progress?.reopened && (
+            <span
+              className="text-warning"
+              title="Changes you applied before moving to this revision that changed since"
+            >
+              {progress.reopened} reopened
             </span>
-            <Counts additions={view.additions} deletions={view.deletions} />
-          </>
-        )}
-        <label
-          className="flex items-center gap-1.5 text-xs text-muted"
-          title={
-            "Like GitHub's ?w=1: changes that only touch whitespace are hidden, in every PR.\n" +
-            "Applying a hunk still applies its whole change block."
-          }
-        >
-          <input
-            type="checkbox"
-            className="accent-[rgb(var(--accent))]"
-            checked={hideWhitespace}
-            onChange={(event) => setHideWhitespace(event.target.checked)}
-          />
-          Hide whitespace
-        </label>
+          )}
+        </div>
+      )}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {end}
+        {children}
+        <ViewOptions />
         <IconButton
           label={sidebar.label}
           onClick={sidebar.onToggle}
           className={clsx(sidebar.open && "text-fg")}
         >
-          <TreeIcon />
+          <SidebarIcon />
         </IconButton>
       </div>
     </div>
@@ -887,48 +880,6 @@ export function KeyHints({
         </>
       )}
     </p>
-  );
-}
-
-/**
- * "Hide whitespace" (GitHub's `?w=1`): one global preference, remembered on this Mac. Every
- * mounted viewer follows it, so flipping it in one PR reloads the others too.
- */
-export const HIDE_WHITESPACE = "viewer.hideWhitespace";
-
-/** The PR's progress in the toolbar: a slim bar and "12/40 hunks". */
-export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
-  const { hunks, files } = progress;
-  const done = hunks.total > 0 && hunks.applied === hunks.total;
-  return (
-    <span
-      className="flex shrink-0 select-none items-center gap-1.5 text-xs tabular-nums text-muted"
-      title={`${hunks.applied} of ${hunks.total} hunks applied · ${files.applied} of ${files.total} files`}
-    >
-      <span className="h-1 w-14 overflow-hidden rounded-full bg-fg/10">
-        <span
-          className={clsx(
-            "block h-full rounded-full transition-[width] duration-200",
-            done ? "bg-success" : "bg-accent/70",
-          )}
-          style={{ width: `${hunks.total ? (hunks.applied / hunks.total) * 100 : 0}%` }}
-        />
-      </span>
-      <span className={clsx(done && "text-success")}>
-        {hunks.applied}/{hunks.total} hunks
-      </span>
-      {files.total > 0 && (
-        <span
-          className={clsx(files.applied === files.total ? "text-success" : "text-muted")}
-          title={`${files.total - files.applied} of ${files.total} files still have changes you haven't applied`}
-        >
-          ·{" "}
-          {files.applied === files.total
-            ? "all files"
-            : `${files.total - files.applied} ${files.total - files.applied === 1 ? "file" : "files"} left`}
-        </span>
-      )}
-    </span>
   );
 }
 

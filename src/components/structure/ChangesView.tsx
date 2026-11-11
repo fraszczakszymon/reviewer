@@ -1,26 +1,33 @@
 /**
- * A followed PR's Changes tab: the tree view (files in path order) or the top-to-bottom view
- * (by layers), switched in the toolbar. The choice is a global preference remembered on this
+ * A followed PR's Changes tab: the Tree view (files in path order) or the Layers view (by
+ * architectural layer), switched by the icons in the toolbar. The choice is a global preference remembered on this
  * Mac. Both are the same viewer (`../diff/ReviewStream.tsx`) with the same drafts, threads and
  * toolbar controls, so they read and change the same review state.
  */
+import { StackIcon } from "@primer/octicons-react";
 import type { DiffView, FollowedPr } from "../../lib/core";
 import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
-import { ShowDraftsToggle } from "../drafts/DraftsButtons";
+import { FileTreeIcon } from "../diff/icons";
 import type { DraftsSource } from "../drafts/useComments";
 import type { ThreadsSource } from "../threads/useThreads";
 import { useChangesMode, type ChangesMode } from "./preferences";
-import { Segmented } from "./Segmented";
-import { TopToBottomView } from "./TopToBottomView";
+import { Segmented, type SegmentedOption } from "./Segmented";
+import { LayersView } from "./LayersView";
 
-const MODES = [
-  { value: "tree", label: "Tree", title: "Every changed file, in path order" },
+const MODES: readonly SegmentedOption<ChangesMode>[] = [
   {
-    value: "topToBottom",
-    label: "Top to bottom",
-    title: "Changes grouped by layer, module and file, from foundations to entry points",
+    value: "tree",
+    label: "Tree",
+    title: "Every changed file, in path order",
+    icon: <FileTreeIcon />,
   },
-] as const satisfies readonly { value: ChangesMode; label: string; title: string }[];
+  {
+    value: "layers",
+    label: "Layers",
+    title: "Changes grouped by layer, module and file, in dependency order",
+    icon: <StackIcon size={14} />,
+  },
+];
 
 export function ChangesView({
   pr,
@@ -38,15 +45,10 @@ export function ChangesView({
   threads: ThreadsSource;
 }) {
   const [mode, setMode] = useChangesMode();
-  const extras = (
-    <>
-      <Segmented label="Changes view" value={mode} options={MODES} onChange={setMode} />
-      <ShowDraftsToggle />
-    </>
-  );
+  const extras = <Segmented label="Changes view" value={mode} options={MODES} onChange={setMode} />;
   if (mode !== "tree") {
     return (
-      <TopToBottomView
+      <LayersView
         pr={pr}
         active={active}
         toolbarExtras={extras}

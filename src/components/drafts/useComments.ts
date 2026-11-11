@@ -347,7 +347,7 @@ export function useComments({
     const onOver = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       // Rows carry their key: the stream may lay out more rows than this model (the
-      // top-to-bottom view's layer headers and labels), so DOM indexes don't match it.
+      // Layers view's layer headers and labels), so DOM indexes don't match it.
       const item = target?.closest("[data-diff-stream] [data-key]");
       hovered.current = item?.getAttribute("data-key") ?? null;
     };

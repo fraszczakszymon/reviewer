@@ -1,5 +1,5 @@
 /**
- * The ordering run's rows in the top-to-bottom stream (tickets 26–29): the summary card that
+ * The ordering run's rows in the Layers stream (tickets 26–29): the summary card that
  * opens the view, a layer's narrative under its header and its transition note after it (LLM
  * order), and a node's notes under its label: its explanation, the answers to questions about it
  * and the Ask box.

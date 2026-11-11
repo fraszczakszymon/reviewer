@@ -4,7 +4,7 @@
  * - **Runs in flight.** An ordering run is one request that can take a minute or two. It belongs
  *   to the PR, not to the view that started it: switching to the tree view or another tab doesn't
  *   lose it, a second click can't start another one, and its result (or error) shows wherever
- *   the PR's top-to-bottom view is open when it lands.
+ *   the PR's Layers view is open when it lands.
  * - **Versions.** Each PR's ordering version goes up when a run finishes, so open views reload
  *   it; the LLM cost version goes up after any LLM call, so the PR header's total follows.
  * - **Question drafts.** What's typed in an Ask box survives the box scrolling out of view.

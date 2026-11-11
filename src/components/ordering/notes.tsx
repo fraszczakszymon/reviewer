@@ -1,5 +1,5 @@
 /**
- * How an ordering run reads in the top-to-bottom view (tickets 26–29): the summary card, layer
+ * How an ordering run reads in the Layers view (tickets 26–29): the summary card, layer
  * narratives and transition notes, explanations and look-closely flags, follow-up answers and
  * the Ask box.
  *

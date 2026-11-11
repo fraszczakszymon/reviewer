@@ -1,6 +1,6 @@
 /**
  * The continuous, virtualized stream of a diff: the one stream both Changes views use. The tree
- * view gives it every file in path order; the top-to-bottom view gives it sections (a file within
+ * view gives it every file in path order; the Layers view gives it sections (a file within
  * a layer) with rows of its own between them (layer and module headers, node labels, the ordering
  * run's notes), which it draws through `renderHost`.
  *
@@ -9,7 +9,7 @@
  * jumps stay accurate on long diffs. Up to three headers stay pinned at the top with
  * `position: sticky`, each right below the previous one:
  *
- * - the **band**, when the host has one: the top-to-bottom view's current layer header, pushed
+ * - the **band**, when the host has one: the Layers view's current layer header, pushed
  *   out by the next one;
  * - the header of the **file** the top row belongs to, pushed out once its file ends;
  * - the header of the **display hunk** the top row belongs to (so its eye stays in reach through

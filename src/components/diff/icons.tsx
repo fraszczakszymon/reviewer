@@ -54,10 +54,19 @@ export const FileIcon = (props: IconProps) => (
   </Icon>
 );
 
-export const TreeIcon = (props: IconProps) => (
+/** The sidebar toggle: a window with a pane on its left. */
+export const SidebarIcon = (props: IconProps) => (
   <Icon {...props}>
     <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
     <path d="M6 2.5v11" />
+  </Icon>
+);
+
+/** The Tree view: an indented file tree. */
+export const FileTreeIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M5.5 3.5h8M8 8h5.5M8 12.5h5.5" />
+    <path d="M2.5 3.5v7.5c0 .8.7 1.5 1.5 1.5h1.5M2.5 6.5c0 .8.7 1.5 1.5 1.5h1.5" />
   </Icon>
 );
 

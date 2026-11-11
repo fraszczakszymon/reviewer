@@ -153,7 +153,7 @@ impl Core {
     }
 
     /// Stores edited rules (list order = reading order). Invalid globs, blank or duplicate
-    /// layer names are refused with a message naming the layer and glob. Open top-to-bottom
+    /// layer names are refused with a message naming the layer and glob. Open Layers
     /// views rebuild on their next load: the rules are part of the structure cache key.
     pub fn set_layer_rules(
         &self,

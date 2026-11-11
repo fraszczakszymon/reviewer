@@ -183,7 +183,7 @@ export function FollowedPrView({
           />
         );
       case "changes":
-        // Tree (the diff viewer) or top to bottom (by layers), toggled in the toolbar.
+        // Tree (the diff viewer) or Layers, toggled in the toolbar.
         return (
           <ChangesView
             pr={pr}

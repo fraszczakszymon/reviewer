@@ -1,7 +1,7 @@
 /**
  * The diff viewer (the Changes tab's tree view): a slim toolbar, the file tree and the continuous
  * stream of every changed file. Everything about reading and reviewing the stream is shared with
- * the top-to-bottom view (`ReviewStream.tsx`); this adds the file tree and `n`/`p` between files.
+ * the Layers view (`ReviewStream.tsx`); this adds the file tree and `n`/`p` between files.
  * The PR around it (title, branches, revision) is the host's header; the toolbar holds the
  * counts, "Hide whitespace", the file tree toggle and whatever the host adds (`toolbarExtras`).
  *
@@ -108,7 +108,7 @@ export function DiffViewer({
   source: DiffSource;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
-  /** Extra toolbar content, on its left after the review progress. */
+  /** Extra toolbar controls (the view switch), on its right. */
   toolbarExtras?: ReactNode;
   /** Told about each loaded view, and null while loading or after an error (e.g. tab counts). */
   onViewChange?: (view: DiffView | null) => void;
@@ -331,4 +331,5 @@ function LoadedDiff({
 }
 
 // The pieces both Changes views use, where they were first defined.
-export { ReviewMeter, isEditable, usePeek } from "./ReviewStream";
+export { isEditable, usePeek } from "./ReviewStream";
+export { ReviewMeter } from "./toolbarControls";

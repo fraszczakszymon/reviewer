@@ -1,5 +1,5 @@
 /**
- * The top-to-bottom stream as rows: the structure's layers, then modules, then files, then nodes,
+ * The Layers stream as rows: the structure's layers, then modules, then files, then nodes,
  * each file showing only the display hunks that hold its nodes' change blocks in that layer.
  *
  * A **section** is one file within one layer. A file whose nodes sit in several layers has a
@@ -255,7 +255,7 @@ function partialFile(
   return { ...file, hunks, gaps: [], newLineCount: null, additions, deletions };
 }
 
-/** Fixed heights (px) of the rows the top-to-bottom view adds to the diff rows. */
+/** Fixed heights (px) of the rows the Layers view adds to the diff rows. */
 export const LAYER_ROW_HEIGHT = 40;
 export const MODULE_ROW_HEIGHT = 28;
 export const NODE_ROW_HEIGHT = 28;

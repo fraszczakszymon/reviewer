@@ -1,5 +1,5 @@
 /**
- * The top-to-bottom view of a followed PR (spec: user stories 92–108; tickets 21, 23–25): its
+ * The Layers view of a followed PR (spec: user stories 92–108; tickets 21, 23–25): its
  * changes grouped by layer, then module, then file, then node (changed symbol), read from
  * foundations to entry points (or the other way round) in the structure engine's order, with
  * sticky layer headers and a breadcrumb of the node in view. Built offline by the core's
@@ -29,6 +29,7 @@
  * headers, the summary) opens a question box whose answers stay where they were asked. An
  * ordering made for another revision shows with a stale banner and Regenerate.
  */
+import { SortAscIcon, SortDescIcon, SparkleIcon, WorkflowIcon } from "@primer/octicons-react";
 import {
   useCallback,
   useEffect,
@@ -97,7 +98,7 @@ import {
 } from "../ordering/StreamNotes";
 import { useOffline } from "../publish/online";
 import type { ThreadsSource } from "../threads/useThreads";
-import { Button } from "../ui";
+import { Button, IconButton } from "../ui";
 import { DepthRail, type RailNote } from "./DepthRail";
 import {
   LayerHeader,
@@ -120,33 +121,63 @@ import {
 } from "./model";
 import { cycleMates, nodeName, wrongDirectionLayers } from "./nodes";
 import { useOrderingMode, useReadingDirection, type OrderingMode } from "./preferences";
-import { Segmented } from "./Segmented";
+import { Segmented, type SegmentedOption } from "./Segmented";
 
-const ORDERING_MODES = [
+const ORDERING_MODES: readonly SegmentedOption<OrderingMode>[] = [
   {
     value: "llm",
     label: "LLM order",
     title: "The ordering run's layers and reading order, with its narratives",
+    icon: <SparkleIcon size={14} />,
   },
   {
     value: "graph",
     label: "Graph order",
     title: "The structure engine's layers and dependency order",
+    icon: <WorkflowIcon size={14} />,
   },
-] as const satisfies readonly { value: OrderingMode; label: string; title: string }[];
+];
 
-const DIRECTIONS = [
-  {
-    value: "dependencies_first",
+/**
+ * Reading direction, one button that flips it. The icons follow the layer stack: dependencies
+ * first reads it upwards from the foundations, entry points first downwards from the top.
+ */
+const DIRECTIONS: Record<
+  ReadingDirection,
+  { label: string; title: string; icon: ReactNode; other: ReadingDirection }
+> = {
+  dependencies_first: {
     label: "Dependencies first",
     title: "Foundations first: what's used before what uses it",
+    icon: <SortAscIcon size={14} />,
+    other: "entry_points_first",
   },
-  {
-    value: "entry_points_first",
+  entry_points_first: {
     label: "Entry points first",
     title: "What the PR does first, then how it does it",
+    icon: <SortDescIcon size={14} />,
+    other: "dependencies_first",
   },
-] as const satisfies readonly { value: ReadingDirection; label: string; title: string }[];
+};
+
+function DirectionToggle({
+  direction,
+  onChange,
+}: {
+  direction: ReadingDirection;
+  onChange: (direction: ReadingDirection) => void;
+}) {
+  const current = DIRECTIONS[direction];
+  return (
+    <IconButton
+      label={`Reading direction: ${current.label}`}
+      title={`${current.label}\n${current.title}\nClick for ${DIRECTIONS[current.other].label.toLowerCase()}.`}
+      onClick={() => onChange(current.other)}
+    >
+      {current.icon}
+    </IconButton>
+  );
+}
 
 type Load =
   | { state: "loading" }
@@ -157,7 +188,7 @@ function sameRevision(a: DiffCommits, b: DiffCommits): boolean {
   return a.head === b.head && a.base === b.base && a.mergeBase === b.mergeBase;
 }
 
-export function TopToBottomView({
+export function LayersView({
   pr,
   active,
   toolbarExtras,
@@ -168,7 +199,7 @@ export function TopToBottomView({
   pr: FollowedPr;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
-  /** The host's toolbar controls (the view toggle, Show drafts), on the left. */
+  /** The host's toolbar controls (the view switch), on the right before the view's own. */
   toolbarExtras?: ReactNode;
   onViewChange?: (view: DiffView | null) => void;
   /** The review's drafts: commenting, and drafts shown inline. */
@@ -407,12 +438,7 @@ export function TopToBottomView({
           />
         )}
         {!llmOrder && (
-          <Segmented
-            label="Reading direction"
-            value={direction}
-            options={DIRECTIONS}
-            onChange={setDirection}
-          />
+          <DirectionToggle direction={direction} onChange={setDirection} />
         )}
       </ViewerToolbar>
       {generate.popover}

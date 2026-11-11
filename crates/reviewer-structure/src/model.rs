@@ -1,5 +1,5 @@
 //! The output: layers in reading order, grouped by module and file, with nodes carrying their
-//! change blocks and dependency links. Rendered by the top-to-bottom view and the depth rail.
+//! change blocks and dependency links. Rendered by the Layers view and the depth rail.
 
 use serde::{Deserialize, Serialize};
 

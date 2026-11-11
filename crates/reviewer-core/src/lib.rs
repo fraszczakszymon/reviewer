@@ -15,7 +15,7 @@
 //!   model, context and full-file reads), [`commits`] (a revision's commits), [`sync`]
 //!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks,
 //!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
-//!   offline use), [`structure`] (the top-to-bottom view's layers and nodes, from
+//!   offline use), [`structure`] (the Layers view's layers and nodes, from
 //!   `reviewer-structure`), [`drafts`] (local review comments and their anchors), [`editor`]
 //!   (where to open a file in an editor: your worktree at the pinned head, or a managed one),
 //!   [`threads`] (existing review threads placed on the pinned revision, and the new-replies
@@ -212,7 +212,7 @@ pub struct Core {
     diffs: diff::DiffCache,
     /// Cached avatar images (see [`avatars`]).
     avatars: avatars::AvatarCache,
-    /// Recent PR structures for the top-to-bottom view (see [`structure`]).
+    /// Recent PR structures for the Layers view (see [`structure`]).
     structures: structure::StructureCache,
     /// Keeps publishes and "Send now" from overlapping (see [`publisher`], [`outbox`]).
     publish_lock: Mutex<()>,

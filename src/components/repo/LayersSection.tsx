@@ -39,7 +39,7 @@ function toEntries(draft: DraftLayer[]): LayerEntry[] {
 
 /**
  * The repository's layer rules: an ordered list of layers (name + globs). Reading order follows
- * the list, and so does the wrong-direction check of the top-to-bottom view.
+ * the list, and so does the wrong-direction check of the Layers view.
  */
 export function LayersSection({
   repository,
@@ -78,7 +78,7 @@ export function LayersSection({
   const entries = useMemo(() => toEntries(draft), [draft]);
   const dirty = view !== null && JSON.stringify(entries) !== JSON.stringify(view.layers);
 
-  // Saving or resetting tells open top-to-bottom views of this repository to reload.
+  // Saving or resetting tells open Layers views of this repository to reload.
   const run = async (action: () => Promise<LayerRulesView>) => {
     setBusy(true);
     try {
@@ -128,7 +128,7 @@ export function LayersSection({
         </Button>
       </div>
       <p className="max-w-2xl text-sm text-muted">
-        The top-to-bottom view groups files into these layers. Reading order follows this list: the
+        The Layers view groups files into these layers. Reading order follows this list: the
         top layer is read first when reading dependencies first. A file goes to the first layer
         with a matching glob, and files matching none are placed by dependency depth. Dependencies
         that point up the list are flagged as pointing the wrong way.

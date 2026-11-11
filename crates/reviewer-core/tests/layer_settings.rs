@@ -1,5 +1,5 @@
 //! Per-repository layer rules: the detected preset by default, editing, validation, reset, the
-//! preview, and that saving changes what the top-to-bottom view shows. Driven through the core
+//! preview, and that saving changes what the Layers view shows. Driven through the core
 //! service API on a real fixture repository shaped like the Python clean-architecture preset.
 
 mod support;

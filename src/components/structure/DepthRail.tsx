@@ -1,6 +1,6 @@
 /**
  * The depth rail (spec: user stories 99–102, 105; Viewer behaviour; ticket 25): the layer
- * overview beside the top-to-bottom stream, in the file tree's place.
+ * overview beside the Layers stream, in the file tree's place.
  *
  * - **Bands**: one per layer, in reading order, with its name, a progress bar of applied change
  *   blocks, and its nodes as chips grouped by module. A chip shows its node's kind, name, applied

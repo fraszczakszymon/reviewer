@@ -1,4 +1,4 @@
-//! The top-to-bottom view's structure (spec: user stories 92–108; Implementation Decisions ›
+//! The Layers view's structure (spec: user stories 92–108; Implementation Decisions ›
 //! Structure engine; ticket 21): a followed PR's revision grouped into layers, modules, files and
 //! nodes by `reviewer-structure`, built offline from the revision's diff and git blobs, without
 //! any LLM.
@@ -39,7 +39,7 @@ use crate::error::{CoreError, Result};
 use crate::registry::RepositoryId;
 use crate::review_state::BlockId;
 
-/// The structure of a revision, as the top-to-bottom view renders it.
+/// The structure of a revision, as the Layers view renders it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrStructure {

@@ -94,9 +94,9 @@ pub enum CoreError {
     #[error("PR #{number} has no revision {revision}.")]
     RevisionNotFound { number: u64, revision: u32 },
 
-    /// The top-to-bottom view's structure couldn't be built (a layer rule's glob is invalid, or
+    /// The Layers view's structure couldn't be built (a layer rule's glob is invalid, or
     /// the revision's files couldn't be read).
-    #[error("Couldn't lay out this PR top to bottom: {message}")]
+    #[error("Couldn't group this PR into layers: {message}")]
     Structure { message: String },
 
     /// Layer rules that can't be saved (an invalid glob, an unnamed layer…), phrased for the user.

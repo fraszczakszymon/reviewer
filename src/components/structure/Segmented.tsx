@@ -1,7 +1,17 @@
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { focusRing } from "../ui";
 
-/** A small segmented control for toolbar choices (Tree · Top to bottom). */
+export interface SegmentedOption<T extends string> {
+  value: T;
+  label: string;
+  /** What the choice does, shown in the tooltip under the label. */
+  title?: string;
+  /** Shown instead of the label (which then names the button for screen readers). */
+  icon?: ReactNode;
+}
+
+/** A small segmented control for toolbar choices (Tree · Layers), as text or as icons. */
 export function Segmented<T extends string>({
   label,
   value,
@@ -11,7 +21,7 @@ export function Segmented<T extends string>({
   /** Accessible name of the group. */
   label: string;
   value: T;
-  options: readonly { value: T; label: string; title?: string }[];
+  options: readonly SegmentedOption<T>[];
   onChange: (value: T) => void;
 }) {
   return (
@@ -28,15 +38,23 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
-            title={option.title}
+            aria-label={option.icon ? option.label : undefined}
+            title={
+              option.icon
+                ? option.title
+                  ? `${option.label}\n${option.title}`
+                  : option.label
+                : option.title
+            }
             className={clsx(
-              "h-5 whitespace-nowrap rounded px-2 text-xs font-medium transition-colors",
+              "flex h-5 items-center justify-center whitespace-nowrap rounded text-xs font-medium transition-colors",
+              option.icon ? "w-6" : "px-2",
               focusRing,
               selected ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg",
             )}
             onClick={() => !selected && onChange(option.value)}
           >
-            {option.label}
+            {option.icon ?? option.label}
           </button>
         );
       })}

@@ -17,7 +17,7 @@
  * so scrolling a long diff only pays for the pairs that come into view, once.
  *
  * Pairing follows the lines shown, so "Hide whitespace" (which changes the hunks) just works.
- * Rows mark only lines that read as a diff (the tree and top-to-bottom views, ⌥ peek): resulting
+ * Rows mark only lines that read as a diff (the Tree and Layers views, ⌥ peek): resulting
  * code of applied blocks and diff-of-diffs rows stay as they are.
  */
 import type { DiffLine } from "../../lib/core";

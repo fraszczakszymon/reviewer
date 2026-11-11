@@ -1155,11 +1155,11 @@ export interface MoveReport {
   pullRequest: FollowedPr;
 }
 
-// ─── Top-to-bottom view (structure) ─────────────────────────────────────────
+// ─── Layers view (structure) ─────────────────────────────────────────
 // `Structure` and everything in it are `reviewer-structure`'s serde shapes, passed through the
 // core as is: their fields and values are snake_case.
 
-/** Which way the top-to-bottom view reads: foundations first, or what the PR does first. */
+/** Which way the Layers view reads: foundations first, or what the PR does first. */
 export type ReadingDirection = "dependencies_first" | "entry_points_first";
 
 export type NodeKind = "function" | "method" | "class" | "component" | "hook" | "module" | "file";

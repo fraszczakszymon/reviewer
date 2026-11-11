@@ -3,7 +3,7 @@
 //! Turns a PR's changed files into **nodes** (changed symbols, a file's module-level code, or
 //! whole files, each with its change blocks), links them with dependency **edges**, places
 //! them in **layers** from the repository's layer rules (or by graph depth), and orders them
-//! for the top-to-bottom view and the depth rail.
+//! for the Layers view and the depth rail.
 //!
 //! Pure and synchronous: the caller provides the changed files ([`ChangedFile`]) and a
 //! [`SourceProvider`] for the rest of the repository at the revision. Start at

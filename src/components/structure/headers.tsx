@@ -1,5 +1,5 @@
 /**
- * The rows the top-to-bottom view adds to the diff viewer's: layer headers (the pinned one is the
+ * The rows the Layers view adds to the diff viewer's: layer headers (the pinned one is the
  * breadcrumb of the node in view), module headers, and node labels inside a file's card.
  */
 import { CheckIcon } from "@primer/octicons-react";

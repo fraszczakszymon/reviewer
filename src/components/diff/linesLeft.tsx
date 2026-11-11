@@ -1,7 +1,6 @@
 /**
- * "+A −B left" in the Changes toolbar, next to the PR's progress: the added and removed lines of
- * the change blocks not applied yet, styled like the diff's own "+X −Y" on the right (left is
- * what remains, right is the total). It follows applying and un-applying at once, like progress.
+ * "+A −B lines left" in the progress ring's details (Changes toolbar): the added and removed lines
+ * of the change blocks not applied yet. It follows applying and un-applying at once, like progress.
  *
  * Lines are counted per block from the view's lines (`DiffLine.block`), so in hide-whitespace
  * mode they are the lines shown, and lines no block owns there (they can't be applied) don't
@@ -9,7 +8,6 @@
  * carrying the file's own counts.
  */
 import type { DiffFile } from "../../lib/core";
-import { CheckIcon } from "@primer/octicons-react";
 import { fileState, isSingleItem, type AppliedFlags } from "./review";
 
 export interface LineCounts {
@@ -54,26 +52,4 @@ export function linesLeft(
     });
   });
   return { additions, deletions, done };
-}
-
-export function LinesLeft({ left }: { left: LineCounts & { done: boolean } }) {
-  const title = "Lines in changes you haven't applied yet";
-  if (left.done) {
-    return (
-      <span
-        className="flex shrink-0 select-none items-center gap-1 text-xs text-success"
-        title="Every change is applied"
-      >
-        <CheckIcon size={12} />
-        nothing left
-      </span>
-    );
-  }
-  return (
-    <span className="shrink-0 select-none font-mono text-xs tabular-nums" title={title}>
-      <span className="text-success">+{left.additions}</span>{" "}
-      <span className="text-danger">−{left.deletions}</span>{" "}
-      <span className="font-sans text-muted">left</span>
-    </span>
-  );
 }

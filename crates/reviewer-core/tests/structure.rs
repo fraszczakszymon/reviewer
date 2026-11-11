@@ -1,4 +1,4 @@
-//! The top-to-bottom view's structure of a followed PR, built offline from its pinned revision:
+//! The Layers view's structure of a followed PR, built offline from its pinned revision:
 //! layers from the detected presets, nodes whose blocks map back to the revision's diff, noise
 //! files as whole-file nodes, and a deterministic result. Driven through the core service API on
 //! real fixture repositories shaped like the two presets.

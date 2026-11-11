@@ -5,15 +5,16 @@
 import type { ReadingDirection } from "../../lib/core";
 import { usePreference } from "../diff/preferences";
 
-/** Tree (the diff stream in file order) or top to bottom (by layers). */
-export type ChangesMode = "tree" | "topToBottom";
+/** Tree (the diff stream in file order) or Layers (by architectural layer). */
+export type ChangesMode = "tree" | "layers";
 
 const CHANGES_MODE = "viewer.changesMode";
 const READING_DIRECTION = "viewer.readingDirection";
 
 export function useChangesMode(): [ChangesMode, (mode: ChangesMode) => void] {
   const [value, setValue] = usePreference(CHANGES_MODE, "tree");
-  return [value === "topToBottom" ? "topToBottom" : "tree", setValue];
+  // "topToBottom" is what the Layers view was stored as before it was renamed (2026-11-12).
+  return [value === "layers" || value === "topToBottom" ? "layers" : "tree", setValue];
 }
 
 /** With an ordering run: the model's layers and order, or the structure engine's. */
