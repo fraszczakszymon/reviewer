@@ -27,6 +27,7 @@ export function Sidebar({
   followed,
   selectedPr,
   onSelectPr,
+  onFollowPr,
   sync,
   githubStatus,
   onSyncNow,
@@ -43,6 +44,7 @@ export function Sidebar({
   followed: FollowedPr[] | null;
   selectedPr: PrKey | null;
   onSelectPr: (pr: PrKey) => void;
+  onFollowPr?: (pr: PrKey) => Promise<void>;
   /** The background sync of followed PRs, shown in the footer. */
   sync: SyncProgress | null;
   githubStatus: GitHubStatus | null;
@@ -83,6 +85,7 @@ export function Sidebar({
             repositories={repositories}
             selected={settingsOpen ? null : selectedPr}
             onSelect={onSelectPr}
+            onFollow={onFollowPr}
           />
         </SidebarSection>
       </nav>
