@@ -4,12 +4,13 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::{
-    CatalogOperation, Core, Environment, ErrorMessage, FollowedPr, GitHubStatus, PrFilter,
-    PullRequestList, Registration, Repository, RepositoryId,
+    CatalogOperation, Core, Environment, ErrorMessage, FollowedPr, GitHubStatus, NewerRevision,
+    PrFilter, PullRequestList, Registration, Repository, RepositoryId,
 };
 use tauri::{AppHandle, Manager};
 
 use crate::state::AppState;
+use crate::sync::{SyncProgress, SyncWorker};
 use crate::terminals::{self, Terminals};
 
 async fn with_core<T, F>(app: AppHandle, f: F) -> Result<T, ErrorMessage>
@@ -195,4 +196,29 @@ pub async fn followed_pull_request(
         core.followed_pull_request(repository_id, number)
     })
     .await
+}
+
+// ─── Sync ───────────────────────────────────────────────────────────────────
+
+/// "Sync now": wakes the background sync (see `crate::sync`) and returns at once. Progress and
+/// the result arrive as `sync-progress` events.
+#[tauri::command]
+pub fn sync_now(app: AppHandle) -> SyncProgress {
+    app.state::<SyncWorker>().request()
+}
+
+/// Whether a sync is running, and the last one's result.
+#[tauri::command]
+pub fn sync_progress(app: AppHandle) -> SyncProgress {
+    app.state::<SyncWorker>().progress()
+}
+
+/// The "new revision" banner of a followed PR, or `None` when it's on its newest revision.
+#[tauri::command]
+pub async fn newer_revision(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Option<NewerRevision>, ErrorMessage> {
+    with_core(app, move |core| core.newer_revision(repository_id, number)).await
 }
