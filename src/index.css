@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens (RGB triplets, used through Tailwind colours such as `bg-window`, `text-muted`).
+ * Light values first; the dark block follows the macOS appearance. */
+:root {
+  color-scheme: light dark;
+  --window: 255 255 255;
+  --sidebar: 242 242 245;
+  --surface: 248 248 250;
+  --raised: 255 255 255;
+  --separator: 222 222 227;
+  --fg: 29 29 31;
+  --muted: 98 98 104;
+  --subtle: 142 142 148;
+  --accent: 0 122 255;
+  --on-accent: 255 255 255;
+  --danger: 215 38 46;
+  --success: 30 135 60;
+  --warning: 176 92 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --window: 30 30 32;
+    --sidebar: 38 38 41;
+    --surface: 35 35 38;
+    --raised: 44 44 48;
+    --separator: 56 56 61;
+    --fg: 236 236 240;
+    --muted: 162 162 170;
+    --subtle: 112 112 120;
+    --accent: 10 132 255;
+    --on-accent: 255 255 255;
+    --danger: 255 105 97;
+    --success: 50 210 95;
+    --warning: 255 179 64;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  @apply bg-window font-sans text-base text-fg antialiased;
+  overflow: hidden;
+  /* Desktop-app chrome: no text selection or hand cursors unless content opts in. */
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+button {
+  cursor: default;
+}
+
+/* Window drag handles (`titleBarStyle: Overlay`). `-webkit-app-region` isn't inherited, so
+ * children opt in too, and interactive children opt back out so clicks still land. */
+[data-tauri-drag-region],
+[data-tauri-drag-region] * {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+[data-tauri-drag-region] button,
+[data-tauri-drag-region] a,
+[data-tauri-drag-region] input,
+[data-tauri-drag-region] [data-no-drag] {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--fg) / 0.15);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

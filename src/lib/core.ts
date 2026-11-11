@@ -1,0 +1,148 @@
+/**
+ * The UI's only door to the core service API.
+ *
+ * Every Tauri command has exactly one typed wrapper here; components never call `invoke`
+ * directly. The types mirror the serde shapes in `crates/reviewer-core` (camelCase fields), so
+ * keep them in sync when a command changes. A failed command rejects with a `CoreError` whose
+ * `message` is written for the user.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { ask, open } from "@tauri-apps/plugin-dialog";
+
+// ─── Types (mirror reviewer-core) ───────────────────────────────────────────
+
+export type RepositoryId = number;
+
+export interface RepositoryFolder {
+  path: string;
+}
+
+export interface Repository {
+  id: RepositoryId;
+  owner: string;
+  name: string;
+  /** `owner/repo`. */
+  fullName: string;
+  defaultBranch: string;
+  remoteName: string;
+  remoteUrl: string;
+  commonGitDir: string;
+  /** The main clone and its worktrees, oldest first. */
+  folders: RepositoryFolder[];
+  /** Resolved on GitHub (R2); null until then. */
+  githubNodeId: string | null;
+  viewerPermission: string | null;
+}
+
+export type RegistrationOutcome = "added" | "folderAdded" | "alreadyRegistered";
+
+export interface Registration {
+  repository: Repository;
+  outcome: RegistrationOutcome;
+}
+
+export type Access = "read" | "write";
+
+export interface CatalogOperation {
+  /** `R1`…`R11`, `W1`…`W8`. */
+  id: string;
+  access: Access;
+  name: string;
+  when: string;
+  api: string;
+  patPermission: string;
+}
+
+export interface ToolStatus {
+  name: string;
+  /** Absolute path, or null when the tool isn't installed. */
+  path: string | null;
+  /** How to fix it, when missing. */
+  missingHint: string | null;
+}
+
+export interface Environment {
+  git: ToolStatus;
+  gh: ToolStatus;
+  searchPath: string;
+  databasePath: string;
+}
+
+// ─── Errors ─────────────────────────────────────────────────────────────────
+
+export class CoreError extends Error {
+  /** Stable kind (`not_a_git_repository`, `no_github_remote`, …). */
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "CoreError";
+    this.code = code;
+  }
+}
+
+function toCoreError(error: unknown): CoreError {
+  if (error instanceof CoreError) return error;
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    if (typeof message === "string") {
+      return new CoreError(typeof code === "string" ? code : "unknown", message);
+    }
+  }
+  if (typeof error === "string") return new CoreError("unknown", error);
+  return new CoreError("unknown", "Something went wrong.");
+}
+
+/** The user-facing message of anything thrown by this module. */
+export function errorMessage(error: unknown): string {
+  return toCoreError(error).message;
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    throw toCoreError(error);
+  }
+}
+
+// ─── Commands ───────────────────────────────────────────────────────────────
+
+export const core = {
+  environment: () => call<Environment>("environment"),
+  operationCatalog: () => call<CatalogOperation[]>("operation_catalog"),
+  listRepositories: () => call<Repository[]>("list_repositories"),
+  registerRepository: (path: string) => call<Registration>("register_repository", { path }),
+  removeRepository: (id: RepositoryId) => call<void>("remove_repository", { id }),
+};
+
+// ─── Native dialogs ─────────────────────────────────────────────────────────
+
+/** The macOS folder picker. Resolves to null when cancelled. */
+export async function pickRepositoryFolder(): Promise<string | null> {
+  try {
+    const picked = await open({
+      directory: true,
+      multiple: false,
+      title: "Add a repository",
+    });
+    return typeof picked === "string" ? picked : null;
+  } catch (error) {
+    throw toCoreError(error);
+  }
+}
+
+export async function confirmRemoveRepository(repository: Repository): Promise<boolean> {
+  const folders = repository.folders.length;
+  return ask(
+    `Reviewer will forget ${repository.fullName} and its ${folders} local ${
+      folders === 1 ? "folder" : "folders"
+    }. The folders themselves aren't touched.`,
+    {
+      title: `Remove ${repository.fullName}?`,
+      kind: "warning",
+      okLabel: "Remove",
+      cancelLabel: "Cancel",
+    },
+  );
+}

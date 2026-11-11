@@ -1,0 +1,158 @@
+import type { ReactNode } from "react";
+import type { CatalogOperation, Environment, ToolStatus } from "../lib/core";
+import { displayPath } from "../lib/format";
+import { Badge, Button, RichText } from "./ui";
+
+export type Loadable<T> =
+  | { state: "loading" }
+  | { state: "ready"; value: T }
+  | { state: "error"; message: string };
+
+export function SettingsView({
+  catalog,
+  environment,
+  banner,
+  onClose,
+}: {
+  catalog: Loadable<CatalogOperation[]>;
+  environment: Environment | null;
+  banner?: ReactNode;
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex h-full flex-col">
+      <header
+        data-tauri-drag-region
+        className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
+      >
+        <h1 className="text-base font-semibold">Settings</h1>
+        <div className="ml-auto">
+          <Button onClick={onClose} title="Close Settings (Esc)">
+            Done
+          </Button>
+        </div>
+      </header>
+      {banner}
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-5xl space-y-8 px-6 py-5">
+          <section aria-labelledby="github-access">
+            <h2 id="github-access" className="text-lg font-semibold">
+              GitHub access
+            </h2>
+            <p className="mt-1 max-w-3xl text-muted">
+              <RichText text="Reviewer reaches GitHub only through your `gh` CLI login, and only with the operations below. Reads keep your local copy current; writes happen only when you publish or send. The last column is the permission a fine-grained personal access token would need." />
+            </p>
+            <CatalogTable catalog={catalog} />
+          </section>
+
+          <section aria-labelledby="tools">
+            <h2 id="tools" className="text-lg font-semibold">
+              Tools and storage
+            </h2>
+            {environment ? (
+              <EnvironmentList environment={environment} />
+            ) : (
+              <p className="mt-2 text-muted">Loading…</p>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const COLUMNS = ["Id", "Operation", "When", "API", "Access", "PAT permission"];
+
+function CatalogTable({ catalog }: { catalog: Loadable<CatalogOperation[]> }) {
+  if (catalog.state === "loading") return <p className="mt-3 text-muted">Loading…</p>;
+  if (catalog.state === "error") return <p className="mt-3 text-danger">{catalog.message}</p>;
+  return (
+    <div className="mt-3 overflow-hidden rounded-lg border border-separator">
+      <table className="w-full border-collapse text-left text-sm">
+        <thead className="bg-surface text-xs text-muted">
+          <tr>
+            {COLUMNS.map((column) => (
+              <th key={column} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-separator">
+          {catalog.value.map((operation) => (
+            <tr key={operation.id} className="align-top">
+              <td className="px-3 py-2 font-mono text-xs text-muted">{operation.id}</td>
+              <td className="selectable px-3 py-2">{operation.name}</td>
+              <td className="px-3 py-2 text-muted">{operation.when}</td>
+              <td className="selectable px-3 py-2 font-mono text-xs">{operation.api}</td>
+              <td className="px-3 py-2">
+                <Badge tone={operation.access === "read" ? "success" : "warning"}>
+                  {operation.access === "read" ? "Read" : "Write"}
+                </Badge>
+              </td>
+              <td className="px-3 py-2 text-muted">{operation.patPermission}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function EnvironmentList({ environment }: { environment: Environment }) {
+  return (
+    <dl className="mt-3 divide-y divide-separator rounded-lg border border-separator">
+      <ToolRow label="git" tool={environment.git} />
+      <ToolRow label="GitHub CLI" tool={environment.gh} />
+      <Row label="Database">
+        <span className="selectable font-mono text-xs">
+          {displayPath(environment.databasePath)}
+        </span>
+      </Row>
+      <Row label="Search PATH">
+        <details>
+          <summary className="text-muted">
+            {environment.searchPath.split(":").filter(Boolean).length} folders, from your shell
+          </summary>
+          <ul className="selectable mt-1 font-mono text-xs text-muted">
+            {environment.searchPath
+              .split(":")
+              .filter(Boolean)
+              .map((dir, index) => (
+                <li key={`${index}-${dir}`}>{displayPath(dir)}</li>
+              ))}
+          </ul>
+        </details>
+      </Row>
+    </dl>
+  );
+}
+
+function ToolRow({ label, tool }: { label: string; tool: ToolStatus }) {
+  return (
+    <Row label={label}>
+      {tool.path ? (
+        <span className="selectable font-mono text-xs">{displayPath(tool.path)}</span>
+      ) : (
+        <span>
+          <Badge tone="warning">Not found</Badge>{" "}
+          {tool.missingHint && (
+            <span className="text-muted">
+              <RichText text={tool.missingHint} />
+            </span>
+          )}
+        </span>
+      )}
+    </Row>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[9rem_1fr] gap-3 px-3 py-2 text-sm">
+      <dt className="text-muted">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
+}

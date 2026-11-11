@@ -1,0 +1,55 @@
+import clsx from "clsx";
+import type { Environment } from "../lib/core";
+import { CloseIcon, WarningIcon } from "./icons";
+import { IconButton, RichText } from "./ui";
+
+export interface Notice {
+  id: number;
+  tone: "info" | "error";
+  message: string;
+}
+
+/** A transient message at the bottom of the main area (Esc dismisses it). */
+export function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: () => void }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-6">
+      <div
+        role={notice.tone === "error" ? "alert" : "status"}
+        className={clsx(
+          "pointer-events-auto flex max-w-xl items-start gap-2 rounded-lg border px-3 py-2 shadow-lg",
+          "bg-raised text-sm",
+          notice.tone === "error" ? "border-danger/40" : "border-separator",
+        )}
+      >
+        {notice.tone === "error" && <WarningIcon className="mt-px shrink-0 text-danger" />}
+        <p className="selectable flex-1">
+          <RichText text={notice.message} />
+        </p>
+        <IconButton label="Dismiss (Esc)" onClick={onDismiss} className="-my-0.5 -mr-1">
+          <CloseIcon width={12} height={12} />
+        </IconButton>
+      </div>
+    </div>
+  );
+}
+
+/** Persistent warning when `git` or `gh` can't be found on the user's shell PATH. */
+export function ToolWarnings({ environment }: { environment: Environment | null }) {
+  const missing = environment ? [environment.git, environment.gh].filter((t) => !t.path) : [];
+  if (missing.length === 0) return null;
+  return (
+    <div className="space-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
+      {missing.map((tool) => (
+        <p key={tool.name} className="flex items-start gap-2">
+          <WarningIcon className="mt-px shrink-0 text-warning" />
+          <span>
+            <span className="font-medium">
+              {tool.name === "gh" ? "GitHub CLI (gh)" : tool.name} not found.
+            </span>{" "}
+            {tool.missingHint && <RichText text={tool.missingHint} />}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}

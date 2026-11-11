@@ -1,0 +1,135 @@
+//! Small local test helper: temp folders, script-built git clones and a core opened on them.
+//!
+//! Stand-in until `reviewer-testkit` (built in parallel) lands; consolidate into it then.
+//! Every git process runs hermetically: no global or system config, and no repository discovery
+//! above the sandbox root.
+
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use reviewer_core::{Core, CoreConfig, ToolEnv};
+use tempfile::TempDir;
+
+pub struct Sandbox {
+    _dir: TempDir,
+    root: PathBuf,
+}
+
+impl Sandbox {
+    pub fn new() -> Self {
+        let dir = tempfile::tempdir().expect("create temp dir");
+        // Canonical, because the core reports canonical paths (`/var` → `/private/var` on macOS).
+        let root = dir.path().canonicalize().expect("canonicalize temp dir");
+        Self { _dir: dir, root }
+    }
+
+    pub fn path(&self, relative: &str) -> PathBuf {
+        self.root.join(relative)
+    }
+
+    /// Where the app keeps its database in these tests.
+    pub fn data_dir(&self) -> PathBuf {
+        self.path("app-data")
+    }
+
+    /// The environment the core spawns `git` with: the inherited PATH, made hermetic.
+    pub fn tools(&self) -> ToolEnv {
+        ToolEnv::inherited()
+            .var("GIT_CONFIG_GLOBAL", "/dev/null")
+            .var("GIT_CONFIG_NOSYSTEM", "1")
+            .var("GIT_CEILING_DIRECTORIES", &self.root)
+    }
+
+    /// Opens the core on this sandbox's data directory, as the app does on launch.
+    pub fn open_core(&self) -> Core {
+        Core::open(CoreConfig::new(self.data_dir()).tools(self.tools())).expect("open core")
+    }
+
+    /// An empty folder that isn't a git repository.
+    pub fn folder(&self, relative: &str) -> PathBuf {
+        let dir = self.path(relative);
+        std::fs::create_dir_all(&dir).expect("create folder");
+        dir
+    }
+
+    /// A clone with one commit on `main` and the given remotes (`(name, url)`).
+    pub fn clone_with_remotes(&self, name: &str, remotes: &[(&str, &str)]) -> PathBuf {
+        let dir = self.folder(name);
+        git(&dir, &["init", "--quiet", "--initial-branch=main"]);
+        git(
+            &dir,
+            &["commit", "--quiet", "--allow-empty", "-m", "Initial commit"],
+        );
+        for (remote, url) in remotes {
+            git(&dir, &["remote", "add", remote, url]);
+        }
+        dir
+    }
+
+    /// A clone whose `origin` is `url`.
+    pub fn clone_of(&self, name: &str, url: &str) -> PathBuf {
+        self.clone_with_remotes(name, &[("origin", url)])
+    }
+
+    /// Adds a linked worktree of `clone` on a new branch, next to it in the sandbox.
+    pub fn add_worktree(&self, clone: &Path, name: &str) -> PathBuf {
+        let dir = self.path(name);
+        git(
+            clone,
+            &["worktree", "add", "--quiet", "-b", name, path_str(&dir)],
+        );
+        dir
+    }
+}
+
+/// Creates `refs/remotes/<remote>/<branch>` at `HEAD`, as a fetch would.
+pub fn add_remote_branch(clone: &Path, remote: &str, branch: &str) {
+    git(
+        clone,
+        &[
+            "update-ref",
+            &format!("refs/remotes/{remote}/{branch}"),
+            "HEAD",
+        ],
+    );
+}
+
+/// Points `refs/remotes/<remote>/HEAD` at `branch`, as `git clone` does.
+pub fn set_remote_head(clone: &Path, remote: &str, branch: &str) {
+    add_remote_branch(clone, remote, branch);
+    git(
+        clone,
+        &[
+            "symbolic-ref",
+            &format!("refs/remotes/{remote}/HEAD"),
+            &format!("refs/remotes/{remote}/{branch}"),
+        ],
+    );
+}
+
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "Reviewer Tests")
+        .env("GIT_AUTHOR_EMAIL", "tests@example.invalid")
+        .env("GIT_COMMITTER_NAME", "Reviewer Tests")
+        .env("GIT_COMMITTER_EMAIL", "tests@example.invalid")
+        .output()
+        .expect("run git");
+    assert!(
+        output.status.success(),
+        "git {args:?} failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_string()
+}
+
+pub fn path_str(path: &Path) -> &str {
+    path.to_str().expect("utf-8 test path")
+}
