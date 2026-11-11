@@ -5,6 +5,7 @@
 
 use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
+use reviewer_core::{AdoptedReview, PendingReviewCheck};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
 use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
@@ -727,6 +728,32 @@ pub async fn mark_pull_request_opened(
 ) -> Result<(), ErrorMessage> {
     with_core(app, move |core| {
         core.mark_pull_request_opened(repository_id, number)
+    })
+    .await
+}
+
+// ─── Adopting a pending review started on github.com (ticket 19) ────────────
+
+/// Your pending review on github.com adopted on a followed PR, as of the last check (works
+/// offline).
+#[tauri::command]
+pub async fn adopted_review(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<Option<AdoptedReview>, ErrorMessage> {
+    with_core(app, move |core| core.adopted_review(repository_id, number)).await
+}
+
+/// Asks GitHub for your pending review on a followed PR (R10) and imports what's new in it.
+#[tauri::command]
+pub async fn check_pending_review(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<PendingReviewCheck, ErrorMessage> {
+    with_core(app, move |core| {
+        core.check_pending_review(repository_id, number)
     })
     .await
 }

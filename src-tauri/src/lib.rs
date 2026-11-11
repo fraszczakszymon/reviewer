@@ -95,6 +95,8 @@ pub fn run() {
             commands::publish_preview,
             commands::publish_review,
             commands::audit_log,
+            commands::adopted_review,
+            commands::check_pending_review,
             commands::queue_outbox_item,
             commands::update_outbox_item,
             commands::delete_outbox_item,
