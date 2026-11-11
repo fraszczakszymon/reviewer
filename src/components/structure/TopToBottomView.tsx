@@ -41,6 +41,7 @@ import {
 } from "../../lib/core";
 import { useNoiseVersion } from "../../lib/noiseVersion";
 import { HIDE_WHITESPACE, ReviewMeter, isEditable, usePeek } from "../diff/DiffViewer";
+import { useAppliedCollapse } from "../diff/appliedCollapse";
 import "../diff/diff.css";
 import { Highlighter, languageOf } from "../diff/highlight";
 import { TreeIcon } from "../diff/icons";
@@ -312,30 +313,48 @@ function LoadedStructure({
   latest.current = { view, sections, states, fullByDefault, review };
   const inFlight = useRef(new Set<number>());
 
-  const files = useMemo(
-    () => sections.map((section, index) => shownFile(section.shown, states[index])),
-    [sections, states],
-  );
-  const model = useMemo(() => {
-    const stream = buildModel(
-      sections.map((section) => section.shown),
-      states,
-      fullByDefault,
-      sectionFlags ? { flags: sectionFlags, peek: peek && anyApplied } : null,
-    );
-    return layoutStream(sections, layers, stream);
-  }, [sections, layers, states, fullByDefault, sectionFlags, peek, anyApplied]);
-  const languages = useMemo(() => sections.map((section) => languageOf(section.path)), [sections]);
-  const fullFile = useMemo(
-    () => files.map((file, index) => isFullFile(file, states[index], fullByDefault)),
-    [files, states, fullByDefault],
-  );
-
   const update = useCallback(
     (section: number, change: (state: FileState) => FileState) =>
       setStates((current) => ({ ...current, [section]: change(current[section] ?? {}) })),
     [],
   );
+
+  // Fully applied sections collapse to their header, as in the tree view (`appliedCollapse.ts`).
+  // A section of a file split across layers collapses once *its* hunks are applied, so the
+  // collapse looks at just the blocks the section shows (single-item files: all of them).
+  const collapseFlags = useMemo(
+    () =>
+      sectionFlags
+        ? sections.map((section, index) => {
+            const file = sectionFlags[index] ?? [];
+            const blocks = new Set(section.shown.hunks.flatMap((hunk) => hunk.blocks));
+            return blocks.size === 0 ? file : [...blocks].sort((a, b) => a - b).map((b) => !!file[b]);
+          })
+        : null,
+    [sectionFlags, sections],
+  );
+  const collapse = useAppliedCollapse(collapseFlags, states, update);
+  const shownStates = collapse.states;
+
+  const files = useMemo(
+    () => sections.map((section, index) => shownFile(section.shown, shownStates[index])),
+    [sections, shownStates],
+  );
+  const model = useMemo(() => {
+    const stream = buildModel(
+      sections.map((section) => section.shown),
+      shownStates,
+      fullByDefault,
+      sectionFlags ? { flags: sectionFlags, peek: peek && anyApplied } : null,
+    );
+    return layoutStream(sections, layers, stream);
+  }, [sections, layers, shownStates, fullByDefault, sectionFlags, peek, anyApplied]);
+  const languages = useMemo(() => sections.map((section) => languageOf(section.path)), [sections]);
+  const fullFile = useMemo(
+    () => files.map((file, index) => isFullFile(file, shownStates[index], fullByDefault)),
+    [files, shownStates, fullByDefault],
+  );
+
 
   /** Run one read for a section, flagging it busy and recording a failure on it. */
   const read = useCallback(
@@ -443,9 +462,16 @@ function LoadedStructure({
     [read, update, repositoryId],
   );
 
+  // Expanding a collapsed section (fully applied, or collapsed by hand) lands on its header.
+  const shownStatesRef = useRef(shownStates);
+  shownStatesRef.current = shownStates;
+  const { toggleCollapsed } = collapse;
   const onToggleCollapsed = useCallback(
-    (index: number) => update(index, (state) => ({ ...state, collapsed: !state.collapsed })),
-    [update],
+    (index: number) => {
+      if (shownStatesRef.current[index]?.collapsed) setScrollTarget({ file: index, hunk: null });
+      toggleCollapsed(index);
+    },
+    [toggleCollapsed],
   );
 
   const onToggleFullFile = useCallback(
@@ -564,7 +590,7 @@ function LoadedStructure({
   const context: RowContext = useMemo(
     () => ({
       files,
-      states,
+      states: shownStates,
       fullFile,
       languages,
       highlighter,
@@ -580,7 +606,7 @@ function LoadedStructure({
     }),
     [
       files,
-      states,
+      shownStates,
       fullFile,
       languages,
       highlighter,
