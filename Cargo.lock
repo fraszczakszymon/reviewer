@@ -3645,6 +3645,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "reviewer-anchor"
+version = "0.1.0"
+dependencies = [
+ "reviewer-git",
+ "reviewer-github",
+ "reviewer-testkit",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "reviewer-core"
 version = "0.1.0"
 dependencies = [
