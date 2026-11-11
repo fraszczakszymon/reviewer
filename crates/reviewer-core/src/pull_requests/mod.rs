@@ -1,8 +1,12 @@
-//! The PR list of a repository (spec: user stories 4–7; catalog operations R3, R4, R11).
+//! The PR list of a repository (spec: user stories 4–7; catalog operations R1, R3, R4, R11).
 //!
 //! Each repository has one list per [`PrFilter`]. Refreshing loads it from GitHub and stores it,
 //! so the last loaded list (with the time it was loaded) stays visible offline. Stacked PRs come
 //! back as trees: a PR whose base branch is another open PR's head branch nests under it.
+//!
+//! The repository screen shows the [`PrFilter::AllOpen`] list in two sections: every open PR,
+//! and yours ([`PullRequestList::mine`]), split off here by author against your GitHub login, so
+//! one R3 load serves both. The login is the one R1 last reported, stored so it works offline.
 
 mod store;
 
@@ -75,6 +79,12 @@ pub struct PullRequestList {
     /// The same PRs as stack trees (`main ← #1960 ← #1961 ← …`), in the same order. A lone PR
     /// is a tree of one.
     pub stacks: Vec<PrStack>,
+    /// Your GitHub login (R1) as last seen. `None` until GitHub was reached once.
+    pub viewer_login: Option<String>,
+    /// Your PRs (rows with [`PullRequestRow::by_viewer`]) as stack trees, with the PRs they're
+    /// stacked on so each stack still reads down to its base branch; the same order as
+    /// [`Self::stacks`]. Empty while your login isn't known.
+    pub mine: Vec<PrStack>,
     /// Set by a refresh when the list loaded but part of it didn't (CI status).
     pub warning: Option<String>,
 }
@@ -88,6 +98,9 @@ pub struct PullRequestRow {
     pub url: String,
     /// `None` for a deleted account.
     pub author: Option<PrAuthor>,
+    /// The author's avatar on GitHub (see [`Core::download_avatars`]).
+    #[serde(default)]
+    pub author_avatar_url: Option<String>,
     pub is_draft: bool,
     pub base_ref_name: String,
     pub head_ref_name: String,
@@ -99,6 +112,10 @@ pub struct PullRequestRow {
     pub updated_at: String,
     /// Pending review requests: logins, and `org/team` for teams.
     pub requested_reviewers: Vec<String>,
+    /// Up to 10 assignees, in GitHub's order. Missing from lists cached before assignees were
+    /// loaded; the next refresh fills them in.
+    #[serde(default)]
+    pub assignees: Vec<PrAssignee>,
     /// CI on the head commit (R11). `None` when it has no checks or statuses, or CI couldn't be
     /// loaded.
     pub ci: Option<CiSummary>,
@@ -108,6 +125,14 @@ pub struct PullRequestRow {
     /// Whether you follow this PR. Always current: read from the followed PRs, not the cache.
     #[serde(skip_deserializing)]
     pub followed: bool,
+    /// You opened it: its author is your GitHub login ([`PullRequestList::viewer_login`]).
+    #[serde(skip_deserializing)]
+    pub by_viewer: bool,
+    /// Your review is requested on it, by name. Requests to your teams aren't marked: team
+    /// membership isn't part of the operation catalog (R4's search knows it, but the list is
+    /// built from R3 alone).
+    #[serde(skip_deserializing)]
+    pub review_requested: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +140,15 @@ pub struct PullRequestRow {
 pub struct PrAuthor {
     pub login: String,
     pub is_bot: bool,
+}
+
+/// Someone assigned to a PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrAssignee {
+    pub login: String,
+    /// Their avatar on GitHub (see [`Core::download_avatars`]).
+    pub avatar_url: Option<String>,
 }
 
 /// CI status of a PR's head commit (R11): check runs and commit statuses, bucketed.
@@ -165,23 +199,40 @@ impl Core {
         repository_id: RepositoryId,
         filter: PrFilter,
     ) -> Result<PullRequestList> {
-        let (loaded_at, mut rows, followed) = self.store.with(|conn| {
+        let (loaded_at, mut rows, followed, viewer_login) = self.store.with(|conn| {
             let (loaded_at, rows) = store::load(conn, repository_id, filter)?;
             let followed = crate::follow::followed_numbers(conn, repository_id)?;
-            Ok((loaded_at, rows, followed))
+            let viewer_login = store::viewer_login(conn)?;
+            Ok((loaded_at, rows, followed, viewer_login))
         })?;
+        let is_viewer = |login: &str| {
+            viewer_login
+                .as_deref()
+                .is_some_and(|me| me.eq_ignore_ascii_case(login))
+        };
         for row in &mut rows {
             row.followed = followed.contains(&row.number);
+            row.by_viewer = row.author.as_ref().is_some_and(|a| is_viewer(&a.login));
+            row.review_requested = row.requested_reviewers.iter().any(|r| is_viewer(r));
         }
         let stacks = stacks_by_activity(&rows);
+        let mine = mine(&rows);
         Ok(PullRequestList {
             repository_id,
             filter,
             loaded_at,
             pull_requests: rows,
             stacks,
+            viewer_login,
+            mine,
             warning: None,
         })
+    }
+
+    /// Remembers your GitHub login (from R1), so the list can tell your PRs apart offline.
+    pub(crate) fn remember_viewer_login(&self, login: &str) -> Result<()> {
+        self.store
+            .with(|conn| store::save_viewer_login(conn, login))
     }
 
     /// Loads the list from GitHub (R3 or R4, then R11 for CI) and stores it as the last loaded
@@ -199,6 +250,13 @@ impl Core {
 
         let open = self.github.open_pull_requests(&repo).map_err(failure)?;
         let open_count = open.len();
+        // Your login tells your PRs apart. It's asked for (R1) only while it isn't known: the app
+        // refreshes it on launch through `github_status`. Without it the list still loads.
+        if self.store.with(|conn| store::viewer_login(conn))?.is_none()
+            && let Ok(viewer) = self.github.viewer()
+        {
+            self.remember_viewer_login(&viewer.login)?;
+        }
         let listed = match filter.search() {
             None => open.into_iter().map(|pr| (pr, true)).collect(),
             Some(search) => {
@@ -272,6 +330,22 @@ fn stacks_by_activity(rows: &[PullRequestRow]) -> Vec<PrStack> {
     trees.into_iter().map(PrStack::from).collect()
 }
 
+/// Your PRs as stack trees: the stacks of `rows` cut down to your PRs and the PRs below them.
+/// PRs stacked on top of yours by someone else are left out.
+fn mine(rows: &[PullRequestRow]) -> Vec<PrStack> {
+    let trees = build_stack_trees(rows);
+    let mut wanted = HashSet::new();
+    for row in rows.iter().filter(|row| row.by_viewer) {
+        wanted.extend(stack_path(&trees, row.number).unwrap_or_else(|| vec![row.number]));
+    }
+    let kept: Vec<PullRequestRow> = rows
+        .iter()
+        .filter(|row| wanted.contains(&row.number))
+        .cloned()
+        .collect();
+    stacks_by_activity(&kept)
+}
+
 /// The PRs matching a search, plus the open PRs they're stacked on (marked as not matching), so
 /// a matching PR high up a stack still shows the stack below it.
 fn with_stack_context(
@@ -315,6 +389,7 @@ impl PullRequestRow {
                 login: author.login,
                 is_bot: author.is_bot,
             }),
+            author_avatar_url: pr.author_avatar_url,
             is_draft: pr.is_draft,
             base_ref_name: pr.base_ref_name,
             head_ref_name: pr.head_ref_name,
@@ -333,9 +408,19 @@ impl PullRequestRow {
                     }
                 })
                 .collect(),
+            assignees: pr
+                .assignees
+                .into_iter()
+                .map(|assignee| PrAssignee {
+                    login: assignee.login,
+                    avatar_url: assignee.avatar_url,
+                })
+                .collect(),
             ci,
             matches_filter,
             followed: false,
+            by_viewer: false,
+            review_requested: false,
         }
     }
 }

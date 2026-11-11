@@ -13,7 +13,8 @@
 //!   [`environment`] (tool and storage status for Settings), [`pull_requests`] (the PR list),
 //!   [`follow`] (followed PRs, their refs and revisions), [`diff`] (the diff viewer's view
 //!   model, context and full-file reads), [`sync`] (background sync, new revisions, ref
-//!   cleanup), [`review_state`] (applied change blocks and progress).
+//!   cleanup), [`review_state`] (applied change blocks and progress), [`avatars`] (avatar images
+//!   cached for offline use).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -22,6 +23,7 @@
 //!   [`ToolEnv::git`], so it resolves `git` on the user's shell PATH. A followed PR's clone and
 //!   pinned revision come from `Core::open_git_repo` and [`Core::pinned_revision`].
 
+pub mod avatars;
 pub mod catalog;
 pub mod conversation;
 pub mod diff;
@@ -41,6 +43,7 @@ use std::sync::{Arc, Mutex};
 
 use reviewer_github::{Client, GitHub};
 
+pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};
 pub use catalog::CatalogOperation;
 pub use conversation::{Conversation, ConversationItem, ItemKind};
 pub use diff::{
@@ -52,7 +55,8 @@ pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
 pub use pull_requests::{
-    CiState, CiSummary, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList, PullRequestRow,
+    CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList,
+    PullRequestRow,
 };
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use review_state::{
@@ -74,6 +78,7 @@ pub struct CoreConfig {
     data_dir: PathBuf,
     tools: ToolEnv,
     github: Option<SharedGitHub>,
+    avatar_fetcher: Option<Arc<dyn AvatarFetcher>>,
 }
 
 /// The GitHub client the core uses: the `gh` CLI client in the app, `FakeGitHub` in tests.
@@ -85,6 +90,10 @@ impl std::fmt::Debug for CoreConfig {
             .field("data_dir", &self.data_dir)
             .field("tools", &self.tools)
             .field("github", &self.github.as_ref().map(|_| "custom"))
+            .field(
+                "avatar_fetcher",
+                &self.avatar_fetcher.as_ref().map(|_| "custom"),
+            )
             .finish()
     }
 }
@@ -96,7 +105,14 @@ impl CoreConfig {
             data_dir: data_dir.into(),
             tools: ToolEnv::inherited(),
             github: None,
+            avatar_fetcher: None,
         }
+    }
+
+    /// What downloads avatar images. Defaults to [`HttpAvatarFetcher`]; tests pass a stub.
+    pub fn avatar_fetcher(mut self, fetcher: Arc<dyn AvatarFetcher>) -> Self {
+        self.avatar_fetcher = Some(fetcher);
+        self
     }
 
     /// The GitHub client. Defaults to the `gh` CLI client on the same PATH as [`Self::tools`].
@@ -125,6 +141,8 @@ pub struct Core {
     sync_lock: Mutex<()>,
     /// Recent revision diffs, shared by the diff viewer and review state.
     diffs: diff::DiffCache,
+    /// Cached avatar images (see [`avatars`]).
+    avatars: avatars::AvatarCache,
 }
 
 impl Core {
@@ -134,6 +152,9 @@ impl Core {
         let github = config
             .github
             .unwrap_or_else(|| Arc::new(Client::gh(config.tools.search_path())));
+        let avatar_fetcher = config
+            .avatar_fetcher
+            .unwrap_or_else(|| Arc::new(HttpAvatarFetcher::new()));
         Ok(Self {
             store,
             tools: config.tools,
@@ -141,6 +162,7 @@ impl Core {
             follow_lock: Mutex::new(()),
             sync_lock: Mutex::new(()),
             diffs: diff::DiffCache::default(),
+            avatars: avatars::AvatarCache::new(&config.data_dir, avatar_fetcher),
         })
     }
 

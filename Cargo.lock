@@ -3660,12 +3660,16 @@ dependencies = [
 name = "reviewer-core"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "hex",
+ "reqwest 0.12.28",
  "reviewer-git",
  "reviewer-github",
  "reviewer-testkit",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
 ]

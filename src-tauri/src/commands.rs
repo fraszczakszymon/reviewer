@@ -3,6 +3,7 @@
 //!
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
+use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffView,
     Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, NewerRevision, PrFilter,
@@ -166,6 +167,24 @@ pub async fn refresh_pull_request_list(
         core.refresh_pull_request_list(repository_id, filter)
     })
     .await
+}
+
+// ─── Avatars ────────────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn cached_avatars(
+    app: AppHandle,
+    logins: Vec<String>,
+) -> Result<Vec<Avatar>, ErrorMessage> {
+    with_core(app, move |core| core.cached_avatars(&logins)).await
+}
+
+#[tauri::command]
+pub async fn download_avatars(
+    app: AppHandle,
+    sources: Vec<AvatarSource>,
+) -> Result<Vec<Avatar>, ErrorMessage> {
+    with_core(app, move |core| core.download_avatars(&sources)).await
 }
 
 // ─── Followed PRs ───────────────────────────────────────────────────────────
