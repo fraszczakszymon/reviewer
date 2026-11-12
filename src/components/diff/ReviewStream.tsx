@@ -329,6 +329,12 @@ export function useReviewStream<M extends ArrangedModel>({
     [view, plainDiff, fileOf],
   );
 
+  // An item holding part of its file (a Guided card) shows only its own blocks as changes.
+  const ownBlocks = useMemo(
+    () =>
+      itemBlocks?.map((blocks) => (blocks.length > 0 ? new Set(blocks) : null)) ?? null,
+    [itemBlocks],
+  );
   const baseModel = useMemo(
     () =>
       withReopened(
@@ -336,7 +342,9 @@ export function useReviewStream<M extends ArrangedModel>({
           laidOut,
           modelStates,
           fullByDefault,
-          itemFlags ? { flags: itemFlags, peek: peek && anyApplied } : null,
+          // ⌥ only changes something when blocks are applied or another card's show.
+          { flags: itemFlags ?? [], peek: peek && (anyApplied || ownBlocks !== null) },
+          ownBlocks,
         ),
         itemReopened,
         showsDiffOfDiffs,
@@ -348,6 +356,7 @@ export function useReviewStream<M extends ArrangedModel>({
       itemFlags,
       peek,
       anyApplied,
+      ownBlocks,
       itemReopened,
       showsDiffOfDiffs,
     ],

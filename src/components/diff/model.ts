@@ -78,6 +78,9 @@ export type Row =
       highlight: LineRef;
       /** An added line of an applied block, shown as resulting code. */
       applied?: boolean;
+      /** An added line of a change that isn't this item's (a Guided card shows only its own
+       * changes as a diff; the rest of a shared hunk reads as resulting code, dimmed). */
+      foreign?: boolean;
       /** Removed lines of an applied block (a deletion, nothing added in their place) are hidden
        * just above (or below) this line. */
       removedAbove?: boolean;
@@ -190,11 +193,16 @@ export interface AppliedRender {
   peek: boolean;
 }
 
+/**
+ * `own`: per file, the blocks it shows as changes (null for all). Lines of other blocks (another
+ * Guided card's part of a shared hunk) render as resulting code, unless ⌥ peeks.
+ */
 export function buildModel(
   files: DiffFile[],
   states: Record<number, FileState>,
   fullByDefault: boolean,
   applied: AppliedRender | null = null,
+  own: readonly (ReadonlySet<number> | null)[] | null = null,
 ): StreamModel {
   const rows: Row[] = [];
   const fileRows: number[] = [];
@@ -286,14 +294,18 @@ export function buildModel(
         hunk: hunkIndex,
       });
       const { refs } = hunkLayout(fileIndex, hunk);
-      const flags = applied && !applied.peek ? applied.flags[fileIndex] : undefined;
+      const peek = !!applied?.peek;
+      const flags = applied && !peek ? applied.flags[fileIndex] : undefined;
+      const mine = peek ? null : (own?.[fileIndex] ?? null);
       let hidden = false;
       let last: Extract<Row, { type: "line" }> | null = null;
       for (let lineIndex = 0; lineIndex < hunk.lines.length; lineIndex++) {
         const line = hunk.lines[lineIndex];
-        const resulting = !!flags && line.block !== null && !!flags[line.block];
-        if (resulting && line.kind === "removed") {
-          hidden = true;
+        const foreign = !!mine && line.block !== null && !mine.has(line.block);
+        const resulting = !foreign && !!flags && line.block !== null && !!flags[line.block];
+        if (line.kind === "removed" && (resulting || foreign)) {
+          // Only an applied change of its own marks where its removed lines were.
+          if (resulting) hidden = true;
           continue;
         }
         const appliedLine = resulting && line.kind === "added";
@@ -305,6 +317,7 @@ export function buildModel(
           line,
           highlight: refs[lineIndex],
           applied: appliedLine,
+          foreign: foreign && line.kind === "added",
           // Replaced lines already show as tinted code; only a pure deletion needs a mark.
           removedAbove: hidden && !appliedLine,
         };

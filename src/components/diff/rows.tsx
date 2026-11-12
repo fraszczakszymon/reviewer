@@ -541,6 +541,8 @@ const LINE_TONE = {
   context: { row: "", gutter: "text-subtle", sign: "" },
   /** An added line of an applied block: resulting code, only faintly tinted. */
   applied: { row: "bg-fg/[0.035]", gutter: "text-subtle", sign: "" },
+  /** An added line of another card's change: resulting code, dimmed. */
+  foreign: { row: "", gutter: "text-subtle", sign: "" },
 } as const;
 
 /** Marks where an applied block's removed lines are hidden: a hairline, no colour. */
@@ -550,7 +552,7 @@ const FOCUS_EDGE = "inset 2px 0 0 rgb(var(--accent))";
 
 function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; context: RowContext }) {
   const { line } = row;
-  const tone = LINE_TONE[row.applied ? "applied" : line.kind];
+  const tone = LINE_TONE[row.applied ? "applied" : row.foreign ? "foreign" : line.kind];
   const focused =
     row.hunk !== null && context.focus?.file === row.file && context.focus.hunk === row.hunk;
   const shadows = [
@@ -572,7 +574,9 @@ function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; contex
         title={
           row.removedAbove || row.removedBelow
             ? "Removed lines of an applied change are hidden here (hold ⌥ to show them)"
-            : undefined
+            : row.foreign
+              ? "Part of a change reviewed with another step (hold ⌥ to show it as a diff)"
+              : undefined
         }
       >
         {context.comments && <CommentGutter row={row} comments={context.comments} />}
@@ -583,7 +587,12 @@ function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; contex
           {line.newLine ?? ""}
         </span>
         <span className="w-5 shrink-0 select-none text-center text-subtle">{tone.sign}</span>
-        <code className="selectable diff-code min-w-0 flex-1 whitespace-pre-wrap pr-3 [overflow-wrap:anywhere]">
+        <code
+          className={clsx(
+            "selectable diff-code min-w-0 flex-1 whitespace-pre-wrap pr-3 [overflow-wrap:anywhere]",
+            row.foreign && "opacity-50",
+          )}
+        >
           <LineText line={line} row={row} context={context} />
           {line.noNewline && (
             <span
@@ -619,7 +628,7 @@ function LineText({
   const tokens = context.highlighter.line(row.highlight, context.languages[row.file]);
   // Word-level emphasis within a changed line (`intraline.ts`); not on resulting code.
   const ranges =
-    row.applied || row.hunk === null
+    row.applied || row.foreign || row.hunk === null
       ? null
       : emphasisOf(line, context.files[row.file]?.hunks[row.hunk]?.lines);
   if (ranges) {

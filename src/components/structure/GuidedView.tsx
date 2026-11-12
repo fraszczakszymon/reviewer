@@ -111,6 +111,7 @@ import {
   nodeAt,
   toCardHunk,
   toStreamHunk,
+  type Card,
   type StreamOverlayRows,
   type StructureModel,
   type StructureRow,
@@ -591,10 +592,9 @@ function LoadedStructure({
       source: cards.map((card) => card.file),
       blocks: cards.map((card) => card.blocks),
       // A card holding part of its file (or reading it out of order) shows the whole file in
-      // full.
-      whole: cards.map((card) =>
-        card.shown === view.files[card.file] ? null : view.files[card.file],
-      ),
+      // full, its hunks listing only the card's blocks: other cards' changes there read as
+      // resulting code and have nothing to apply here.
+      whole: cards.map((card) => wholeFileOf(card, view.files[card.file])),
     }),
     [cards, view],
   );
@@ -1061,4 +1061,17 @@ function AlsoInButton({
       )}
     </>
   );
+}
+
+/** A card's whole file for showing it in full; null when the card already is its file. */
+function wholeFileOf(card: Card, file: DiffFile | undefined): DiffFile | null {
+  if (!file || card.shown === file) return null;
+  const own = new Set(card.blocks);
+  return {
+    ...file,
+    hunks: file.hunks.map((hunk) => {
+      const blocks = hunk.blocks.filter((block) => own.has(block));
+      return blocks.length === hunk.blocks.length ? hunk : { ...hunk, blocks };
+    }),
+  };
 }
