@@ -733,9 +733,10 @@ fn llm_failure(error: LlmError) -> CoreError {
             retry_after_secs.map_or("in a minute".to_string(), |s| format!("in {s} s"))
         ),
         LlmError::Refusal { .. } => format!("The model declined to answer. {BILLED}"),
-        LlmError::MaxTokens { .. } => {
-            format!("The answer was cut off at the output limit. {BILLED} Try again.")
-        }
+        LlmError::MaxTokens { usage } => format!(
+            "The answer was cut off at the output limit ({} tokens): this PR may be too large to order in one run. {BILLED}",
+            usage.output_tokens
+        ),
         LlmError::ContextWindowExceeded { .. } => {
             format!("This PR is too large for the model's context window. {BILLED}")
         }

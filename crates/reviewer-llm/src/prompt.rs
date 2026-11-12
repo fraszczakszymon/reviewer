@@ -51,7 +51,9 @@ JSON for follow-up questions.";
 
 const ORDERING_INSTRUCTION: &str =
     "Order this pull request for review now. Respond with the JSON object only.";
-const DEFAULT_ORDERING_MAX_TOKENS: u32 = 16_000;
+/// Room for adaptive thinking plus an answer that places every node of a large PR (one with
+/// ~250K tokens of input ran out at 16K). Streamed, so long answers are fine.
+const DEFAULT_ORDERING_MAX_TOKENS: u32 = 64_000;
 const DEFAULT_FOLLOWUP_MAX_TOKENS: u32 = 4_096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

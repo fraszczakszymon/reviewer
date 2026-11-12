@@ -21,12 +21,73 @@ struct Canned {
     body: String,
 }
 
+/// A 200 answer. A message is streamed, as the API answers `stream: true` (see [`sse`]); anything
+/// else (token counts) is plain JSON.
 fn ok(body: Value) -> Canned {
+    if body["type"] == "message" {
+        return Canned {
+            status: 200,
+            headers: vec![("content-type", "text/event-stream")],
+            body: sse(&body),
+        };
+    }
     Canned {
         status: 200,
         headers: vec![],
         body: body.to_string(),
     }
+}
+
+/// A message as the Messages API streams it: `message_start` (no content yet, input usage), each
+/// content block started, its text or thinking in two deltas (a signature for thinking), stopped;
+/// `message_delta` with the stop reason and the cumulative usage; `message_stop`. Pings between,
+/// as the API sends them.
+fn sse(message: &Value) -> String {
+    let mut events = Vec::new();
+    let mut start = message.clone();
+    start["content"] = json!([]);
+    start["stop_reason"] = Value::Null;
+    start["usage"]["output_tokens"] = json!(1);
+    events.push(json!({"type": "message_start", "message": start}));
+    events.push(json!({"type": "ping"}));
+    for (index, block) in message["content"].as_array().unwrap().iter().enumerate() {
+        let kind = block["type"].as_str().unwrap();
+        let (field, delta_type) = if kind == "thinking" {
+            ("thinking", "thinking_delta")
+        } else {
+            ("text", "text_delta")
+        };
+        let mut empty = block.clone();
+        empty[field] = json!("");
+        events.push(json!({"type": "content_block_start", "index": index, "content_block": empty}));
+        let text = block[field].as_str().unwrap_or_default();
+        let half = text.char_indices().nth(text.chars().count() / 2).map_or(0, |(at, _)| at);
+        for piece in [&text[..half], &text[half..]] {
+            events.push(json!({
+                "type": "content_block_delta",
+                "index": index,
+                "delta": {"type": delta_type, field: piece}
+            }));
+        }
+        if kind == "thinking" {
+            events.push(json!({
+                "type": "content_block_delta",
+                "index": index,
+                "delta": {"type": "signature_delta", "signature": "sig"}
+            }));
+        }
+        events.push(json!({"type": "content_block_stop", "index": index}));
+    }
+    events.push(json!({
+        "type": "message_delta",
+        "delta": {"stop_reason": message["stop_reason"], "stop_sequence": null},
+        "usage": message["usage"]
+    }));
+    events.push(json!({"type": "message_stop"}));
+    events
+        .iter()
+        .map(|event| format!("event: {}\ndata: {event}\n\n", event["type"].as_str().unwrap()))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -91,9 +152,14 @@ fn stub(responses: Vec<Canned>) -> (String, Arc<Mutex<Vec<Captured>>>) {
                 body,
             });
 
+            let content_type = canned
+                .headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("content-type"));
             let mut resp = format!(
-                "HTTP/1.1 {} X\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n",
+                "HTTP/1.1 {} X\r\n{}connection: close\r\ncontent-length: {}\r\n",
                 canned.status,
+                if content_type { "" } else { "content-type: application/json\r\n" },
                 canned.body.len()
             );
             for (k, v) in canned.headers {
@@ -491,4 +557,62 @@ fn followup_over_http_sends_the_same_cached_prefix_and_reports_cache_reads() {
         .unwrap()
     };
     assert_eq!(prefix(&caps[0]), prefix(&caps[1]));
+}
+
+/// Messages go out with `stream: true` and room for a large PR's answer.
+#[test]
+fn messages_are_streamed() {
+    let usage = json!({"input_tokens": 10, "output_tokens": 100});
+    let (url, captured) = stub(vec![ok(message(&ordering_text(), "end_turn", usage))]);
+    let run = provider(&url)
+        .run_ordering(&sample_input(), &RunOptions::default())
+        .unwrap();
+    assert_eq!(run.ordering.summary, "Adds the widget model and endpoint.");
+    let body = captured.lock().unwrap()[0].body.clone();
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["max_tokens"], 64000);
+}
+
+#[test]
+fn a_stream_that_stops_early_is_a_network_failure() {
+    let usage = json!({"input_tokens": 10, "output_tokens": 100});
+    let full = sse(&message(&ordering_text(), "end_turn", usage));
+    let cut = full[..full.find("event: message_delta").unwrap()].to_owned();
+    let e = run_err(Canned {
+        status: 200,
+        headers: vec![("content-type", "text/event-stream")],
+        body: cut,
+    });
+    assert!(matches!(e, LlmError::Network(ref m) if m.contains("closed")), "{e:?}");
+}
+
+#[test]
+fn an_error_event_mid_stream_is_that_error() {
+    let usage = json!({"input_tokens": 10, "output_tokens": 100});
+    let full = sse(&message(&ordering_text(), "end_turn", usage));
+    let mut body = full[..full.find("event: content_block_stop").unwrap()].to_owned();
+    body.push_str(
+        "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n",
+    );
+    let e = run_err(Canned {
+        status: 200,
+        headers: vec![("content-type", "text/event-stream")],
+        body,
+    });
+    assert!(matches!(e, LlmError::Overloaded { .. }), "{e:?}");
+}
+
+/// An answer that comes back as plain JSON after all (a proxy that doesn't stream) still reads.
+#[test]
+fn an_answer_that_isnt_streamed_still_reads() {
+    let usage = json!({"input_tokens": 10, "output_tokens": 100});
+    let (url, _) = stub(vec![Canned {
+        status: 200,
+        headers: vec![],
+        body: message(&ordering_text(), "end_turn", usage).to_string(),
+    }]);
+    let run = provider(&url)
+        .run_ordering(&sample_input(), &RunOptions::default())
+        .unwrap();
+    assert_eq!(run.ordering.summary, "Adds the widget model and endpoint.");
 }
