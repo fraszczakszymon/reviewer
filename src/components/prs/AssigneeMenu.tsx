@@ -52,7 +52,9 @@ export function AssigneeButton({
             : "Assign someone"
         }
         className={clsx(
-          "shrink-0 rounded-full transition-shadow hover:ring-2 hover:ring-accent/40",
+          // Flex, not the default inline box: an inline avatar sits on the text baseline, which
+          // makes the button (and its ring) taller than the circle and pushes it off-centre.
+          "inline-flex shrink-0 items-center rounded-full leading-none transition-shadow hover:ring-2 hover:ring-accent/40",
           anchor && "ring-2 ring-accent/60",
           focusRing,
         )}
