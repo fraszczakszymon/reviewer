@@ -304,7 +304,8 @@ export function useReviewStream<M extends ArrangedModel>({
         : itemFlags,
     [itemFlags, itemBlocks],
   );
-  const collapse = useAppliedCollapse(collapseFlags, states, update);
+  // One hunk at a time keeps viewed items open, so `j`/`k` step through every hunk.
+  const collapse = useAppliedCollapse(collapseFlags, states, update, !oneHunk);
   const shownStates = collapse.states;
   /** What the model is built from: folded items as collapsed (header only, nothing placed). */
   const modelStates = useMemo(() => {

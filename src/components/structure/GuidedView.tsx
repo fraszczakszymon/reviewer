@@ -55,7 +55,7 @@ import { useAppliedCollapse } from "../diff/appliedCollapse";
 import "../diff/diff.css";
 import { DiffStream, type HostRow } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
-import { usePreference } from "../diff/preferences";
+import { ONE_HUNK_AT_A_TIME, usePreference } from "../diff/preferences";
 import { ToolbarIconButton } from "../diff/toolbarControls";
 import {
   HIDE_WHITESPACE,
@@ -527,7 +527,14 @@ function LoadedStructure({
       setSectionStates((current) => ({ ...current, [section]: change(current[section] ?? {}) })),
     [],
   );
-  const sectionCollapse = useAppliedCollapse(sectionFlags, sectionStates, updateSection);
+  // One hunk at a time keeps viewed sections open, so `j`/`k` step through every hunk.
+  const [oneHunk] = usePreference(ONE_HUNK_AT_A_TIME, false);
+  const sectionCollapse = useAppliedCollapse(
+    sectionFlags,
+    sectionStates,
+    updateSection,
+    !oneHunk,
+  );
   const collapsedSections = sectionCollapse.states;
   const isCollapsedSection = useCallback(
     (section: number) => !!collapsedSections[section]?.collapsed,

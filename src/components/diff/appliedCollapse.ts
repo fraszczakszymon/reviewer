@@ -13,6 +13,9 @@
  * "All applied" is the file's state from all its blocks, the same in hide-whitespace mode. The
  * base model's `FileState.collapsed` stays the manual toggle; this hook only derives the states
  * the stream renders from.
+ *
+ * With `auto` off (one hunk at a time: only one hunk shows anyway, and `k` must reach the ones
+ * already viewed), nothing collapses on its own; the chevron still does.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FileState } from "./model";
@@ -22,6 +25,7 @@ export function useAppliedCollapse(
   flags: AppliedFlags | null,
   states: Record<number, FileState>,
   update: (file: number, change: (state: FileState) => FileState) => void,
+  auto = true,
 ): {
   /** `states` with fully applied files collapsed, unless expanded by hand. */
   states: Record<number, FileState>;
@@ -63,6 +67,7 @@ export function useAppliedCollapse(
   }, [flags, applied, update]);
 
   const effective = useMemo(() => {
+    if (!auto) return states;
     let changed = false;
     const next: Record<number, FileState> = { ...states };
     applied.forEach((isApplied, index) => {
@@ -72,14 +77,14 @@ export function useAppliedCollapse(
       }
     });
     return changed ? next : states;
-  }, [states, applied, opened]);
+  }, [states, applied, opened, auto]);
 
-  const latest = useRef({ applied, opened, states });
-  latest.current = { applied, opened, states };
+  const latest = useRef({ applied, opened, states, auto });
+  latest.current = { applied, opened, states, auto };
   const toggleCollapsed = useCallback(
     (file: number) => {
-      const { applied, opened, states } = latest.current;
-      if (!applied[file]) {
+      const { applied, opened, states, auto } = latest.current;
+      if (!auto || !applied[file]) {
         update(file, (state) => ({ ...state, collapsed: !state.collapsed }));
         return;
       }
