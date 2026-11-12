@@ -15,6 +15,8 @@
  * So the gap between two hunks shows with both (its expander reveals lines on either side), and a
  * label never shows under the hunk before the one it introduces. Rows before the first file (the
  * Guided view's summary card) show with the first slice.
+ *
+ * A file shown in full (`whole`) is one slice: the whole file, holding all of its stops.
  */
 import type { HostRow, StreamLayout, StreamRow } from "./DiffStream";
 
@@ -22,7 +24,10 @@ import type { HostRow, StreamLayout, StreamRow } from "./DiffStream";
 export type HunkEnds = ReadonlyMap<number, number>;
 
 export interface Slice {
-  /** The stop it shows: its hunk's header row, or the header row of a file shown as one item. */
+  /** The stops it shows, ascending: hunk header rows, or the header row of a file shown as one
+   * item. One, unless the slice is a whole file. */
+  stops: number[];
+  /** Its first stop. */
   anchor: number;
   file: number;
   /** Its own rows: `from..to` (exclusive). */
@@ -60,6 +65,8 @@ export function sliceStream(
   bandRows: readonly number[],
   hunkEnds: HunkEnds,
   isDiffRow: (row: StreamRow | undefined) => boolean,
+  /** Per file: shown in full, as one slice. */
+  whole?: readonly boolean[],
 ): Slice[] {
   const { rows, fileRows, fileEnds } = layout;
   const bandStarts = bandRows.filter((row) => row >= 0).sort((a, b) => a - b);
@@ -75,7 +82,7 @@ export function sliceStream(
     const cap = rows[end - 1]?.type === "end" ? end - 1 : -1;
     const bandAt = lastAtOrBefore(bandStarts, header);
     const band = bandAt >= 0 ? bandStarts[bandAt] : -1;
-    const add = (anchor: number, from: number, to: number) => {
+    const add = (stops: number[], from: number, to: number) => {
       const shown: number[] = [];
       // What comes before the first file (the summary card) shows with the first slice.
       if (slices.length === 0) for (let row = 0; row < preamble; row++) shown.push(row);
@@ -83,13 +90,17 @@ export function sliceStream(
       shown.push(header);
       for (let row = from; row < to; row++) shown.push(row);
       if (cap >= to) shown.push(cap);
-      slices.push({ anchor, file, from, to, band, rows: shown });
+      slices.push({ stops, anchor: stops[0], file, from, to, band, rows: shown });
     };
 
     const heads: number[] = [];
     for (let row = header + 1; row < end; row++) if (rows[row]?.type === "hunk") heads.push(row);
     if (heads.length === 0) {
-      add(header, header + 1, end);
+      add([header], header + 1, end);
+      return;
+    }
+    if (whole?.[file]) {
+      add(heads, header + 1, end);
       return;
     }
     // Between two hunks: rows trailing the first, then the gap (diff rows), then what leads into
@@ -106,7 +117,7 @@ export function sliceStream(
     heads.forEach((head, index) => {
       const from = index === 0 ? header + 1 : between[index - 1]!.gap;
       const to = between[index]?.lead ?? end;
-      add(head, from, to);
+      add([head], from, to);
     });
   });
   return slices;
@@ -128,6 +139,12 @@ export function sliceFor(slices: readonly Slice[], row: number, current: number)
   if (holding >= 0) return holding;
   const after = slices.findIndex((slice) => slice.to > row);
   return after >= 0 ? after : slices.length - 1;
+}
+
+/** The slice's stop at or before `row` (its first when there's none). */
+export function stopAt(slice: Slice, row: number): number {
+  const at = lastAtOrBefore(slice.stops, row);
+  return slice.stops[Math.max(0, at)];
 }
 
 /** Position of `row` in a slice's rows, or -1. */

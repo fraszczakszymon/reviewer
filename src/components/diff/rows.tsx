@@ -288,7 +288,7 @@ function FileHeaderRow({
               title={
                 file.gaps.every((gap) => gap.lines === 0)
                   ? "The whole file is already shown"
-                  : "Show the whole file with changes inline"
+                  : "Show the whole file with changes inline (f, on the current hunk)"
               }
               onClick={() => context.onToggleFullFile(fileIndex)}
             >

@@ -10,8 +10,8 @@
  * - applied state (the eyes, `v`, ⌥ peek), inherited-source badges, reopened blocks as a diff of
  *   diffs, progress and lines left for the toolbar;
  * - review threads and outdated ones, drafts and the comment box (`c`), open in editor (`o`);
- * - `j`/`k` (hunks) and `v` (apply and move on). `n`/`p` differ (files or nodes): the hosts add
- *   them;
+ * - `j`/`k` (hunks), `v` (apply and move on) and `f` (the current hunk's file in full, or back).
+ *   `n`/`p` differ (files or nodes): the hosts add them;
  * - one hunk at a time (a global preference): the stream shows only the current stop, and the
  *   stop shown is the focus (`streamProps`, which the hosts pass to `DiffStream`).
  *
@@ -681,8 +681,9 @@ export function useReviewStream<M extends ArrangedModel>({
     ],
   );
 
-  // `v` applied a hunk and picked the next one: scroll there once the stream shows the change
-  // (before it's painted: one hunk at a time would show the applied hunk for a frame).
+  // `v` applied a hunk and picked the next one, or `f` toggled a file in full: scroll to that
+  // hunk once the stream shows the change (before it's painted: one hunk at a time would show the
+  // wrong slice for a frame).
   useLayoutEffect(() => {
     if (!scrollTarget) return;
     const stream = streamRef.current;
@@ -711,7 +712,7 @@ export function useReviewStream<M extends ArrangedModel>({
       if (event.defaultPrevented || event.isComposing) return;
       if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
       const stream = streamRef.current;
-      const keys = flags ? ["j", "k", "v"] : ["j", "k"];
+      const keys = flags ? ["j", "k", "v", "f"] : ["j", "k", "f"];
       if (!stream || !keys.includes(event.key)) return;
       event.preventDefault();
       const { stops, fileRows, fileEnds, rows } = model;
@@ -745,8 +746,7 @@ export function useReviewStream<M extends ArrangedModel>({
         else stream.scrollToRow(target.row);
         return;
       }
-      if (!flags) return;
-      // v: the current hunk is the focus while it's in view, else the one at the top of the
+      // v, f: the current hunk is the focus while it's in view, else the one at the top of the
       // view (or the next one, between items).
       let at = current && visible ? index : -1;
       if (at < 0) {
@@ -759,6 +759,18 @@ export function useReviewStream<M extends ArrangedModel>({
       }
       const target = stops[at];
       if (!target) return;
+      if (event.key === "f") {
+        // Its file in full (or back to hunks), staying on the hunk: one hunk at a time then
+        // shows the whole file. A file shown as one item has nothing more to show.
+        const { items, states } = latest.current;
+        const file = shownFile(items.files[target.file], states[target.file]);
+        if (target.hunk === null || file.gaps.every((gap) => gap.lines === 0)) return;
+        onToggleFullFile(target.file);
+        focusStop(target.file, target.hunk);
+        setScrollTarget({ file: target.file, hunk: target.hunk });
+        return;
+      }
+      if (!flags) return;
       // A hunk without blocks (whitespace hidden, its lines aligned differently than in the
       // normal diff) has nothing to apply: never stop on it.
       const stateIn = (flags: AppliedFlags, stop: Stop): AppliedState => {
@@ -780,7 +792,7 @@ export function useReviewStream<M extends ArrangedModel>({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, model, focus, flags, blocksOf, fileOf, onToggleApplied, focusStop]);
+  }, [active, model, focus, flags, blocksOf, fileOf, onToggleApplied, onToggleFullFile, focusStop]);
 
   const banners = (
     <>
@@ -885,7 +897,7 @@ export function KeyHints({
     <p className="flex flex-wrap items-center gap-1 border-t border-separator px-3 py-2 text-xs text-subtle">
       <Kbd>j</Kbd>
       <Kbd>k</Kbd> hunks <span className="mx-1" /> <Kbd>n</Kbd>
-      <Kbd>p</Kbd> {second}
+      <Kbd>p</Kbd> {second} <span className="mx-1" /> <Kbd>f</Kbd> full file
       {stream.flags && (
         <>
           <span className="mx-1" /> <Kbd>v</Kbd> apply <span className="mx-1" />

@@ -20,7 +20,8 @@
  * where it was.
  *
  * **One hunk at a time** (`single`): the stream shows one slice (`slices.ts`), the current stop
- * with its file header and band row, and a footer to step through them. The handle takes the same
+ * with its file header and band row (or, for a file shown in full, the whole file), and a footer
+ * to step through them. The handle takes the same
  * calls in the whole stream's rows: going to a row or file shows the slice that holds it, so
  * `j`/`k`, `v`, `n`/`p`, the sidebars and jumps to drafts move between slices unchanged.
  */
@@ -40,7 +41,15 @@ import {
 } from "react";
 import type { Row } from "./model";
 import { ROW_HEIGHT, RowView, type RowContext } from "./rows";
-import { indexIn, rangeIn, sliceFor, sliceLayout, sliceStream, type Slice } from "./slices";
+import {
+  indexIn,
+  rangeIn,
+  sliceFor,
+  sliceLayout,
+  sliceStream,
+  stopAt,
+  type Slice,
+} from "./slices";
 import { ChevronIcon } from "./icons";
 import { IconButton } from "../ui";
 
@@ -210,27 +219,31 @@ export interface SingleProps {
   onShown?: (row: number) => void;
 }
 
-/** Under a slice's rows: where it is among the slices, and buttons to step through them. */
+/** Under a slice's rows: where its hunks are among all of them, and buttons to step through. */
 function SliceFooter({
-  index,
+  first,
   count,
+  total,
   onStep,
 }: {
-  index: number;
+  /** Index of the slice's first stop among all stops. */
+  first: number;
+  /** Its stops (more than one for a whole file). */
   count: number;
+  total: number;
   onStep: (step: number) => void;
 }) {
   return (
     <div className="flex select-none items-center justify-center gap-1 py-3 text-xs tabular-nums text-subtle">
-      <IconButton label="Previous hunk (k)" disabled={index === 0} onClick={() => onStep(-1)}>
+      <IconButton label="Previous (k)" disabled={first === 0} onClick={() => onStep(-1)}>
         <ChevronIcon className="rotate-180" />
       </IconButton>
       <span className="min-w-16 text-center">
-        {index + 1} of {count}
+        {count > 1 ? `${first + 1}–${first + count}` : first + 1} of {total}
       </span>
       <IconButton
-        label="Next hunk (j)"
-        disabled={index === count - 1}
+        label="Next (j)"
+        disabled={first + count >= total}
         onClick={() => onStep(1)}
       >
         <ChevronIcon />
@@ -239,13 +252,13 @@ function SliceFooter({
   );
 }
 
-/** The slice shown, by its anchor row's key: rows are rebuilt (applying, context), keys stay. */
+/** The stop shown, by its row's key: rows are rebuilt (applying, context), keys stay. */
 interface Shown {
   key: string;
   file: number;
 }
 
-/** Where to scroll once a newly shown slice has rendered (a row below its anchor). */
+/** Where to scroll once a newly shown slice has rendered (a row below its stop). */
 interface Pending {
   row: number;
   align: RowAlign;
@@ -255,33 +268,51 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
   { single = false, onShown, ...props },
   ref,
 ) {
-  const { model, band, activeAt } = props;
+  const { model, band, activeAt, context } = props;
   const inner = useRef<StreamHandle>(null);
   const hunkEnds = useMemo(() => (single ? hunkSpans(model.rows).endOf : null), [single, model]);
+  // Files shown in full are one slice each.
+  const whole = context.fullFile;
   const slices = useMemo(
-    () => (hunkEnds ? sliceStream(model, band?.rows ?? [], hunkEnds, isDiffRow) : []),
-    [hunkEnds, model, band],
+    () => (hunkEnds ? sliceStream(model, band?.rows ?? [], hunkEnds, isDiffRow, whole) : []),
+    [hunkEnds, model, band, whole],
   );
+  /** Per slice, how many stops come before it (the footer's numbers). */
+  const firstStops = useMemo(() => {
+    let count = 0;
+    return slices.map((slice) => {
+      const first = count;
+      count += slice.stops.length;
+      return first;
+    });
+  }, [slices]);
+  const totalStops = (firstStops[firstStops.length - 1] ?? 0) + (slices.at(-1)?.stops.length ?? 0);
   const [shown, setShown] = useState<Shown | null>(null);
   /** The row at the top of the whole stream, last seen: where one hunk at a time starts. */
   const lastTop = useRef(0);
   const pending = useRef<Pending | null>(null);
 
-  // The slice to show: the one shown before (by key), else one of its file (or the next file
-  // with one: its rows went away, e.g. a folded section), else, on switching to one hunk at a
-  // time, the one at the top of the whole stream as last seen.
-  let current = -1;
-  if (slices.length > 0) {
-    if (shown) {
-      current = slices.findIndex((slice) => model.rows[slice.anchor]?.key === shown.key);
-      if (current < 0) current = slices.findIndex((slice) => slice.file >= shown.file);
-      if (current < 0) current = slices.length - 1;
-    } else {
-      current = Math.max(0, sliceFor(slices, lastTop.current, -1));
+  // The stop to show and its slice: the stop shown before (by key), else the first of its file
+  // (or of the next file with one: its rows went away, e.g. a folded section), else, on switching
+  // to one hunk at a time, the one at the top of the whole stream as last seen.
+  const { current, stopRow } = useMemo(() => {
+    if (slices.length === 0) return { current: -1, stopRow: -1 };
+    const at = (index: number, row: number) => ({ current: index, stopRow: stopAt(slices[index], row) });
+    if (!shown) {
+      const index = Math.max(0, sliceFor(slices, lastTop.current, -1));
+      return at(index, lastTop.current);
     }
-  }
+    const row = model.rows.findIndex((row) => row.key === shown.key);
+    if (row >= 0) {
+      const index = sliceFor(slices, row, -1);
+      if (index >= 0) return at(index, slices[index].stops.includes(row) ? row : -1);
+    }
+    const index = slices.findIndex((slice) => slice.file >= shown.file);
+    return at(index >= 0 ? index : slices.length - 1, -1);
+  }, [slices, model, shown]);
   const slice: Slice | null = slices[current] ?? null;
-  const shownKey = slice ? (model.rows[slice.anchor]?.key ?? null) : null;
+  const shownKey = slice ? (model.rows[stopRow]?.key ?? null) : null;
+  const sliceKey = slice ? (model.rows[slice.anchor]?.key ?? null) : null;
 
   const sliced = useMemo(
     () => (slice ? sliceLayout(model, slice, band?.rows) : null),
@@ -292,25 +323,31 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
     [band, sliced],
   );
 
-  // Each time the slice shown changes: remember it, and scroll to where `show` was asked to.
+  // Each time the stop shown changes: remember it, and tell the host (it focuses that stop).
   const lastShown = useRef<Shown | null>(null);
   useLayoutEffect(() => {
     if (!slice || !shownKey) return;
     if (shown?.key !== shownKey) setShown({ key: shownKey, file: slice.file });
     lastShown.current = { key: shownKey, file: slice.file };
-    const target = pending.current;
+  }, [shownKey]);
+  const onShownRef = useRef(onShown);
+  onShownRef.current = onShown;
+  useEffect(() => {
+    if (slice) onShownRef.current?.(stopRow);
+  }, [shownKey]);
+
+  // Each time another slice shows: scroll to the row `show` was asked for, else to the stop when
+  // it isn't the slice's first (a hunk deep in a whole file).
+  useLayoutEffect(() => {
+    if (!slice) return;
+    const target =
+      pending.current ?? (stopRow !== slice.anchor ? { row: stopRow, align: "content" } : null);
     pending.current = null;
     if (target) {
       const at = indexIn(slice, target.row);
       if (at >= 0) inner.current?.scrollToRow(at, target.align);
     }
-  }, [shownKey]);
-  // Tell the host (it focuses that stop).
-  const onShownRef = useRef(onShown);
-  onShownRef.current = onShown;
-  useEffect(() => {
-    if (slice) onShownRef.current?.(slice.anchor);
-  }, [shownKey]);
+  }, [sliceKey]);
 
   // Back to the whole stream: start where the slice was. Into one hunk at a time: start at the
   // row at the top (`lastTop`).
@@ -327,20 +364,27 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
     else inner.current?.scrollToRow(row);
   }, [single]);
 
+  /** Show slice `target` at `row` (its first stop when null): the stop holding the row, scrolled
+   * to the row when it's below that stop. */
   const show = useCallback(
     (target: number, row: number | null, align: RowAlign = "content") => {
       const next = slices[target];
       if (!next) return;
-      const deeper = row !== null && row > next.anchor && indexIn(next, row) >= 0;
-      if (target === current) {
-        if (deeper) inner.current?.scrollToRow(indexIn(next, row), align);
-        else inner.current?.scrollToRow(0, "top");
+      const stop = row === null ? next.anchor : stopAt(next, row);
+      const deeper = row !== null && row > stop && indexIn(next, row) >= 0 ? { row, align } : null;
+      const key = model.rows[stop]?.key ?? "";
+      if (target !== current) {
+        pending.current = deeper;
+        setShown({ key, file: next.file });
         return;
       }
-      pending.current = deeper ? { row, align } : null;
-      setShown({ key: model.rows[next.anchor]?.key ?? "", file: next.file });
+      if (stop !== stopRow) setShown({ key, file: next.file });
+      const handle = inner.current;
+      if (deeper) handle?.scrollToRow(indexIn(next, deeper.row), align);
+      else if (stop !== next.anchor) handle?.scrollToRow(indexIn(next, stop), "content");
+      else handle?.scrollToRow(0, "top");
     },
-    [slices, current, model],
+    [slices, current, stopRow, model],
   );
 
   useImperativeHandle(
@@ -384,7 +428,7 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
   }
   return (
     <StreamView
-      key={`slice:${shownKey}`}
+      key={`slice:${sliceKey}`}
       ref={inner}
       {...props}
       model={sliced.layout}
@@ -396,8 +440,9 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
       }}
       footer={
         <SliceFooter
-          index={current}
-          count={slices.length}
+          first={firstStops[current] ?? 0}
+          count={slice.stops.length}
+          total={totalStops}
           onStep={(step) => show(current + step, null)}
         />
       }
