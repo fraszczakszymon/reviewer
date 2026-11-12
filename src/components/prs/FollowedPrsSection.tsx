@@ -7,12 +7,15 @@ import {
   type PullRequestRow,
   type Repository,
   type RepositoryId,
+  type ReviewStatus,
 } from "../../lib/core";
+import { usePreference } from "../diff/preferences";
 import { PullRequestIcon } from "../icons";
 import { NewRepliesBadge, newRepliesText } from "../threads/NewReplies";
 import { UnpublishedDraftsMark } from "../triage/TriageButtons";
 import { focusRing } from "../ui";
 import { FollowEye } from "./followStack";
+import { CheckIcon, CrossIcon, DotIcon, LayersIcon } from "./icons";
 import { absoluteTime, revisionName } from "./format";
 
 export interface PrKey {
@@ -165,7 +168,43 @@ function buildTree(
   return items;
 }
 
-/** The sidebar's "Followed PRs": grouped under their repository, as stack trees. */
+/** A repository's tree split into stacks: each root with everything above it. */
+function stacksOf(items: TreeItem[]): TreeItem[][] {
+  const stacks: TreeItem[][] = [];
+  for (const item of items) {
+    if (item.depth === 0 || stacks.length === 0) stacks.push([item]);
+    else stacks[stacks.length - 1].push(item);
+  }
+  return stacks;
+}
+
+/** Stacks folded to one PR, remembered on this Mac: `repositoryId#number` of the PR kept. */
+const FOLDED_STACKS = "sidebar.foldedStacks";
+
+function useFoldedStacks(): [ReadonlySet<string>, (key: string, folded: boolean) => void] {
+  const [stored, setStored] = usePreference(FOLDED_STACKS, "[]");
+  const folded = useMemo(() => {
+    try {
+      const value: unknown = JSON.parse(stored);
+      return new Set(Array.isArray(value) ? value.filter((v) => typeof v === "string") : []);
+    } catch {
+      return new Set<string>();
+    }
+  }, [stored]);
+  const set = (key: string, fold: boolean) => {
+    const next = new Set(folded);
+    if (fold) next.add(key);
+    else next.delete(key);
+    setStored(JSON.stringify([...next]));
+  };
+  return [folded, set];
+}
+
+/**
+ * The sidebar's "Followed PRs": grouped under their repository, as stack trees. A stack (two PRs
+ * or more) folds to the PR whose layers icon was clicked: that PR alone, with the number of PRs
+ * folded away; clicking the icon again unfolds it.
+ */
 export function FollowedPrsSection({
   followed,
   repositories,
@@ -190,6 +229,7 @@ export function FollowedPrsSection({
     }
     return result;
   }, [followed]);
+  const [folded, setFolded] = useFoldedStacks();
   const cached = useCachedStacks(
     groups.map((g) => g.repositoryId),
     (followed ?? [])
@@ -210,14 +250,29 @@ export function FollowedPrsSection({
     <div className="space-y-2">
       {groups.map(({ repositoryId, prs }) => {
         const repository = repositories?.find((r) => r.id === repositoryId);
-        const items = buildTree(prs, cached.get(repositoryId));
+        const keyOf = (number: number) => `${repositoryId}#${number}`;
+        // A folded stack shows only the PR it was folded to (its first, should there be two).
+        const items = stacksOf(buildTree(prs, cached.get(repositoryId))).flatMap((stack) => {
+          const kept = stack.find((item) => item.pr && folded.has(keyOf(item.number)));
+          if (!kept || stack.length < 2) {
+            return stack.map((item) => ({ item, stacked: stack.length > 1, hidden: 0 }));
+          }
+          const root = stack[0];
+          return [
+            {
+              item: { ...kept, depth: 0, lines: [], base: root.base },
+              stacked: true,
+              hidden: stack.length - 1,
+            },
+          ];
+        });
         return (
           <div key={repositoryId}>
             <p className="truncate px-2 text-xs text-subtle">
               {repository?.fullName ?? "Repository"}
             </p>
             <ul className="mt-px space-y-px">
-              {items.map((item) => (
+              {items.map(({ item, stacked, hidden }) => (
                 <li key={item.number}>
                   {/* The default branch says nothing; only an unusual base (a release branch, or
                       the branch of a PR that's gone) is worth a line. */}
@@ -234,6 +289,14 @@ export function FollowedPrsSection({
                         current={samePr(selected, item.pr)}
                         onSelect={() =>
                           onSelect({ repositoryId, number: item.number })
+                        }
+                        fold={
+                          stacked
+                            ? {
+                                hidden,
+                                onToggle: () => setFolded(keyOf(item.number), hidden === 0),
+                              }
+                            : null
                         }
                       />
                     ) : (
@@ -294,12 +357,15 @@ function FollowedRow({
   pr,
   current,
   onSelect,
+  fold,
 }: {
   pr: FollowedPr;
   current: boolean;
   onSelect: () => void;
+  /** In a stack: fold it to this PR, or (`hidden` PRs folded away) unfold it. */
+  fold: { hidden: number; onToggle: () => void } | null;
 }) {
-  return (
+  const row = (
     <button
       type="button"
       onClick={onSelect}
@@ -322,6 +388,33 @@ function FollowedRow({
       </span>
       <PrMarks pr={pr} />
     </button>
+  );
+  if (!fold) return row;
+  const folded = fold.hidden > 0;
+  return (
+    <div className="group flex min-w-0 flex-1 items-center">
+      {row}
+      <button
+        type="button"
+        onClick={fold.onToggle}
+        aria-pressed={folded}
+        title={
+          folded
+            ? `${fold.hidden} more ${fold.hidden === 1 ? "PR" : "PRs"} in this stack. Click to show the whole stack.`
+            : "Fold the stack to this PR"
+        }
+        className={clsx(
+          "ml-0.5 inline-flex h-5 shrink-0 items-center gap-0.5 rounded px-0.5 text-2xs font-medium tabular-nums transition-opacity hover:bg-fg/10",
+          folded
+            ? "text-accent"
+            : "text-subtle opacity-0 focus-visible:opacity-100 group-hover:opacity-100",
+          focusRing,
+        )}
+      >
+        <LayersIcon width={13} height={13} />
+        {folded && fold.hidden}
+      </button>
+    </div>
   );
 }
 
@@ -374,7 +467,7 @@ function MissingLink({
 
 /** The PR icon's colour: open, draft, merged or closed. */
 function prIconTone(pr: FollowedPr): string {
-  if (pr.state === "merged") return "text-accent";
+  if (pr.state === "merged") return "text-done";
   if (pr.state === "closed") return "text-danger";
   return pr.isDraft ? "text-subtle" : "text-success";
 }
@@ -382,11 +475,13 @@ function prIconTone(pr: FollowedPr): string {
 /** Compact marks at the end of a followed PR's row: new replies, a newer revision, merged or
  * closed. */
 function PrMarks({ pr }: { pr: FollowedPr }) {
+  const review = pr.state === "open" ? pr.reviewStatus : null;
   if (
     !pr.hasNewRevision &&
     pr.state === "open" &&
     pr.newReplies <= 0 &&
-    pr.draftsNeedingTriage <= 0
+    pr.draftsNeedingTriage <= 0 &&
+    !review
   ) {
     return null;
   }
@@ -408,11 +503,41 @@ function PrMarks({ pr }: { pr: FollowedPr }) {
         </span>
       )}
       {pr.state !== "open" && (
-        <span className="rounded bg-fg/[0.06] px-1 text-2xs font-medium text-muted">
+        <span
+          className={clsx(
+            "rounded px-1 text-2xs font-medium",
+            pr.state === "merged" ? "bg-done/15 text-done" : "bg-fg/[0.06] text-muted",
+          )}
+        >
           {pr.state === "merged" ? "Merged" : "Closed"}
         </span>
       )}
+      {review && <ReviewMark status={review} />}
     </span>
+  );
+}
+
+const REVIEW_LABEL: Record<ReviewStatus, string> = {
+  waiting: "Waiting for review",
+  changesRequested: "Changes requested",
+  approved: "Approved",
+};
+
+/** An open PR's review status: an orange dot (waiting), a red cross, a green tick. */
+function ReviewMark({ status }: { status: ReviewStatus }) {
+  const Icon = status === "approved" ? CheckIcon : status === "changesRequested" ? CrossIcon : DotIcon;
+  return (
+    <Icon
+      width={13}
+      height={13}
+      aria-label={REVIEW_LABEL[status]}
+      className={clsx(
+        "shrink-0",
+        status === "approved" && "text-success",
+        status === "changesRequested" && "text-danger",
+        status === "waiting" && "text-warning",
+      )}
+    />
   );
 }
 
@@ -431,6 +556,7 @@ function describe(pr: FollowedPr): string {
   }
   if (pr.state !== "open")
     lines.push(pr.state === "merged" ? "Merged" : "Closed");
+  else if (pr.reviewStatus) lines.push(REVIEW_LABEL[pr.reviewStatus]);
   if (pr.unpublishedDraftsWarning) {
     lines.push(
       `You still have ${pr.drafts} unpublished ${pr.drafts === 1 ? "draft" : "drafts"} on it`,

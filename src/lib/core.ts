@@ -294,7 +294,13 @@ export interface FollowedPr {
   draftsNeedingTriage: number;
   /** Merged or closed with unpublished drafts: warn in the list and the PR header. */
   unpublishedDraftsWarning: boolean;
+  /** Where it stands with its reviewers; null until a sync reads it. */
+  reviewStatus: ReviewStatus | null;
 }
+
+/** A PR's review status: GitHub's review decision, else each reviewer's latest approval or
+ * change request. */
+export type ReviewStatus = "waiting" | "changesRequested" | "approved";
 
 // Sync (ticket 10).
 
