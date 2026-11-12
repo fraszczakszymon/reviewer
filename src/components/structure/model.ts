@@ -267,8 +267,9 @@ export type StructureRow =
   /** `file`: the first card after the header (for keeping the scroll position). */
   | { type: "section"; key: string; file: number; section: number }
   | { type: "module"; key: string; file: number; section: number; module: number }
-  /** A node's label, inside its card. `node` indexes the stream's nodes. */
-  | { type: "node"; key: string; file: number; node: number }
+  /** A node's label, inside its card. `node` indexes the stream's nodes. `trails` for one
+   * shown with the hunk above it. */
+  | { type: "node"; key: string; file: number; node: number; trails?: boolean }
   | OverlayRow;
 
 /**
@@ -278,7 +279,7 @@ export type StructureRow =
  */
 export type OverlayRow =
   | { type: "summary"; key: string; file: number }
-  | { type: "nodeNotes"; key: string; file: number; node: number };
+  | { type: "nodeNotes"; key: string; file: number; node: number; trails?: boolean };
 
 /** Which overlay rows the stream shows. */
 export interface StreamOverlayRows {
@@ -375,16 +376,18 @@ export function layoutStream(
     let hunks = false;
     /** The hunk whose rows these are; null in a gap. */
     let lastHunk: number | null = null;
-    const notes = (node: number) => {
+    /** `trails`: right after a hunk, for the node shown with it (one hunk at a time keeps the
+     * label with that hunk). */
+    const notes = (node: number, trails = false) => {
       if (overlay?.nodeNotes(node)) {
-        rows.push({ type: "nodeNotes", key: `llm:n${node}`, file: index, node });
+        rows.push({ type: "nodeNotes", key: `llm:n${node}`, file: index, node, trails });
       }
     };
-    const label = (node: number) => {
+    const label = (node: number, trails = false) => {
       if (!nodes[node].labelled) return;
       nodeRows[node] = rows.length;
-      rows.push({ type: "node", key: `${index}n${node - first}`, file: index, node });
-      notes(node);
+      rows.push({ type: "node", key: `${index}n${node - first}`, file: index, node, trails });
+      notes(node, trails);
     };
     /** Labels up to `hunk`'s owner, then those stacked under it (sharing `hunk`). */
     const labelsFor = (hunk: number) => {
@@ -408,7 +411,7 @@ export function layoutStream(
           nodes[next].hunks.length === 0 &&
           (nodes[next].firstHunk === lastHunk || nodes[next].firstHunk === null)
         ) {
-          label(next++);
+          label(next++, true);
         }
         lastHunk = null;
       }

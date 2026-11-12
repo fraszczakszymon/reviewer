@@ -11,7 +11,9 @@
  *   diffs, progress and lines left for the toolbar;
  * - review threads and outdated ones, drafts and the comment box (`c`), open in editor (`o`);
  * - `j`/`k` (hunks) and `v` (apply and move on). `n`/`p` differ (files or nodes): the hosts add
- *   them.
+ *   them;
+ * - one hunk at a time (a global preference): the stream shows only the current stop, and the
+ *   stop shown is the focus (`streamProps`, which the hosts pass to `DiffStream`).
  *
  * Per item, applied state and the rest come from its file in the view (`items.source`); an
  * item's own eye applies only its blocks (`items.blocks`). The stream model is built item by item
@@ -43,7 +45,7 @@ import { OutdatedThreads } from "../threads/OutdatedThreads";
 import { useThreads, type ThreadsSource } from "../threads/useThreads";
 import { Button, Kbd } from "../ui";
 import { useAppliedCollapse } from "./appliedCollapse";
-import type { StreamHandle, StreamLayout } from "./DiffStream";
+import type { SingleProps, StreamHandle, StreamLayout } from "./DiffStream";
 import { Highlighter, languageOf } from "./highlight";
 import { SidebarIcon } from "./icons";
 import { blockLineCounts, linesLeft } from "./linesLeft";
@@ -58,7 +60,7 @@ import {
   type StreamModel,
 } from "./model";
 import { useOpenInEditor, type RowEditor } from "./openInEditor";
-import { usePreference, FULL_FILES_BY_DEFAULT } from "./preferences";
+import { usePreference, FULL_FILES_BY_DEFAULT, ONE_HUNK_AT_A_TIME } from "./preferences";
 import { withReopened, type ReopenedRowContext } from "./reopened";
 import {
   blockKey,
@@ -72,7 +74,13 @@ import {
   type ReviewProgressSummary,
 } from "./review";
 import { Counts, type ExpandDirection, type RowContext, type RowReview } from "./rows";
-import { HIDE_WHITESPACE, ReviewMeter, ToolbarIconButton, ViewOptions } from "./toolbarControls";
+import {
+  HIDE_WHITESPACE,
+  OneHunkToggle,
+  ReviewMeter,
+  ToolbarIconButton,
+  ViewOptions,
+} from "./toolbarControls";
 
 export { HIDE_WHITESPACE };
 
@@ -147,6 +155,8 @@ export interface ReviewStream<M extends ArrangedModel> {
   overlay: ReactNode;
   /** Rendered above the stream: the applied-state error and outdated threads. */
   banners: ReactNode;
+  /** For `DiffStream`: one hunk at a time. */
+  streamProps: Required<SingleProps>;
 }
 
 /** Per item, the per-block values of its file (`source` maps items to the view's files). */
@@ -223,6 +233,7 @@ export function useReviewStream<M extends ArrangedModel>({
   onProgress,
 }: ReviewStreamOptions<M>): ReviewStream<M> {
   const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
+  const [oneHunk] = usePreference(ONE_HUNK_AT_A_TIME, false);
   const [states, setStates] = useState<Record<number, FileState>>({});
   const [focus, setFocus] = useState<Focus | null>(null);
   /** Where `v` moves to, once the stream shows the hunk it just applied. */
@@ -517,6 +528,19 @@ export function useReviewStream<M extends ArrangedModel>({
     latest.current.onFocusStop?.(file, hunk);
   }, []);
 
+  // One hunk at a time: the stop shown is the focus. Not told to `onFocusStop`: the host's own
+  // focus (a node `n`/`p` went to) may be one the hunk shows along with others.
+  const onShown = useCallback((row: number) => {
+    const stop = arrangedRef.current?.stops.find((stop) => stop.row === row);
+    if (!stop) return;
+    setFocus((focus) =>
+      focus?.file === stop.file && focus.hunk === stop.hunk
+        ? focus
+        : { file: stop.file, hunk: stop.hunk },
+    );
+  }, []);
+  const streamProps = useMemo(() => ({ single: oneHunk, onShown }), [oneHunk, onShown]);
+
   /** The blocks of a display hunk of an item (as shown), or (with `hunk` null) the item's own. */
   const blocksOf = useCallback(
     (item: number, hunk: number | null): readonly number[] => {
@@ -657,8 +681,9 @@ export function useReviewStream<M extends ArrangedModel>({
     ],
   );
 
-  // `v` applied a hunk and picked the next one: scroll there once the stream shows the change.
-  useEffect(() => {
+  // `v` applied a hunk and picked the next one: scroll there once the stream shows the change
+  // (before it's painted: one hunk at a time would show the applied hunk for a frame).
+  useLayoutEffect(() => {
     if (!scrollTarget) return;
     const stream = streamRef.current;
     const stop = model.stops.find(
@@ -791,18 +816,14 @@ export function useReviewStream<M extends ArrangedModel>({
     editor,
     overlay: openInEditor.toast,
     banners,
+    streamProps,
   };
 }
 
 /**
- * The Changes toolbar both views share: the PR's progress and lines left on the left, then the
- * host's controls (`children`); on the right the host's extras, the diff's counts, "Hide
- * whitespace" and the sidebar toggle.
- */
-/**
  * The Changes toolbar, the same in both views. Left: the counter (progress ring, files, +/−, and
  * reopened changes when there are any). Right: the view's controls as icons (`end`, then
- * `children`), the view options and the sidebar toggle.
+ * `children`), one hunk at a time, the view options and the sidebar toggle.
  */
 export function ViewerToolbar({
   view,
@@ -841,6 +862,7 @@ export function ViewerToolbar({
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {end}
         {children}
+        <OneHunkToggle />
         <ViewOptions />
         <ToolbarIconButton label={sidebar.label} active={sidebar.open} onClick={sidebar.onToggle}>
           <SidebarIcon />

@@ -1,14 +1,15 @@
 /**
  * Pieces of the Changes toolbar shared by both views (`ViewerToolbar` in `ReviewStream.tsx`): the
- * progress ring on the left, and the view options popover on the right.
+ * progress ring on the left; the one-hunk-at-a-time switch and the view options popover on the
+ * right.
  */
 import clsx from "clsx";
-import { SlidersIcon } from "@primer/octicons-react";
+import { FocusCenterIcon, SlidersIcon } from "@primer/octicons-react";
 import { useState, type ComponentProps } from "react";
 import { SHOW_DRAFTS } from "../drafts/useComments";
 import { AnchoredPopover } from "../popover";
 import { IconButton, focusRing } from "../ui";
-import { usePreference } from "./preferences";
+import { ONE_HUNK_AT_A_TIME, usePreference } from "./preferences";
 import type { ReviewProgressSummary } from "./review";
 
 /**
@@ -126,6 +127,29 @@ export function ToolbarIconButton({
       )}
       {...props}
     />
+  );
+}
+
+/**
+ * One hunk at a time or every hunk in one scroll: a global preference, blue while on. With it on,
+ * the stream shows only the current hunk; `j`/`k`, `v` and the footer under the hunk move on.
+ */
+export function OneHunkToggle() {
+  const [on, setOn] = usePreference(ONE_HUNK_AT_A_TIME, false);
+  return (
+    <ToolbarIconButton
+      label="One hunk at a time"
+      title={
+        on
+          ? "One hunk at a time: on\nClick to show every hunk in one scroll."
+          : "One hunk at a time\nShow only the current hunk; j/k and v move on."
+      }
+      aria-pressed={on}
+      active={on}
+      onClick={() => setOn(!on)}
+    >
+      <FocusCenterIcon size={14} />
+    </ToolbarIconButton>
   );
 }
 

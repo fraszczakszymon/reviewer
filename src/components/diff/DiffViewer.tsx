@@ -322,6 +322,7 @@ function LoadedDiff({
             model={model}
             context={context}
             onActiveChange={setActiveFile}
+            {...stream.streamProps}
           />
         </div>
         {stream.overlay}

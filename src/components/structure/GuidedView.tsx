@@ -958,6 +958,7 @@ function LoadedStructure({
             tail
             activeAt={activeAt}
             onActiveChange={setActiveNode}
+            {...stream.streamProps}
           />
         </div>
         {stream.overlay}

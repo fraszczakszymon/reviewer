@@ -18,6 +18,11 @@
  * When rows are inserted or removed above the viewport (a full-file toggle, a collapsed file,
  * context arriving, a hunk applied or peeked at, drafts and threads), the row at the top stays
  * where it was.
+ *
+ * **One hunk at a time** (`single`): the stream shows one slice (`slices.ts`), the current stop
+ * with its file header and band row, and a footer to step through them. The handle takes the same
+ * calls in the whole stream's rows: going to a row or file shows the slice that holds it, so
+ * `j`/`k`, `v`, `n`/`p`, the sidebars and jumps to drafts move between slices unchanged.
  */
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import clsx from "clsx";
@@ -35,6 +40,9 @@ import {
 } from "react";
 import type { Row } from "./model";
 import { ROW_HEIGHT, RowView, type RowContext } from "./rows";
+import { indexIn, rangeIn, sliceFor, sliceLayout, sliceStream, type Slice } from "./slices";
+import { ChevronIcon } from "./icons";
+import { IconButton } from "../ui";
 
 /** A row the diff rows don't know, drawn by the host (`renderHost`). */
 export interface HostRow {
@@ -42,6 +50,9 @@ export interface HostRow {
   key: string;
   /** The file (stream item) it sits before or in, for keeping the scroll position. */
   file: number;
+  /** Right after a hunk, it belongs to that hunk (one hunk at a time shows it there) rather than
+   * to the next one. */
+  trails?: boolean;
 }
 
 export type StreamRow = Row | HostRow;
@@ -176,24 +187,245 @@ function lastAtOrBefore(starts: readonly number[], index: number): number {
   return found;
 }
 
-export const DiffStream = forwardRef<
-  StreamHandle,
-  {
-    model: StreamLayout;
-    context: RowContext;
-    /** Draws a host row; `pinned` for a band row pinned at the top. */
-    renderHost?: (row: HostRow, pinned: boolean) => ReactNode;
-    /** A host row's estimated height (it's measured once rendered). */
-    estimateHost?: (row: HostRow) => number;
-    band?: StreamBand;
-    /** Room after the last row, so the last rows can reach the top too. */
-    tail?: boolean;
-    /** What the row at the top stands for (default: its file); told on change. */
-    activeAt?: (row: number) => number;
-    onActiveChange: (active: number) => void;
+interface StreamProps {
+  model: StreamLayout;
+  context: RowContext;
+  /** Draws a host row; `pinned` for a band row pinned at the top. */
+  renderHost?: (row: HostRow, pinned: boolean) => ReactNode;
+  /** A host row's estimated height (it's measured once rendered). */
+  estimateHost?: (row: HostRow) => number;
+  band?: StreamBand;
+  /** Room after the last row, so the last rows can reach the top too. */
+  tail?: boolean;
+  /** What the row at the top stands for (default: its file); told on change. */
+  activeAt?: (row: number) => number;
+  onActiveChange: (active: number) => void;
+}
+
+/** One hunk at a time, from `useReviewStream`'s `streamProps`. */
+export interface SingleProps {
+  /** Show one stop (hunk) at a time. */
+  single?: boolean;
+  /** One hunk at a time: the slice shown changed; `row` is its stop's row. */
+  onShown?: (row: number) => void;
+}
+
+/** Under a slice's rows: where it is among the slices, and buttons to step through them. */
+function SliceFooter({
+  index,
+  count,
+  onStep,
+}: {
+  index: number;
+  count: number;
+  onStep: (step: number) => void;
+}) {
+  return (
+    <div className="flex select-none items-center justify-center gap-1 py-3 text-xs tabular-nums text-subtle">
+      <IconButton label="Previous hunk (k)" disabled={index === 0} onClick={() => onStep(-1)}>
+        <ChevronIcon className="rotate-180" />
+      </IconButton>
+      <span className="min-w-16 text-center">
+        {index + 1} of {count}
+      </span>
+      <IconButton
+        label="Next hunk (j)"
+        disabled={index === count - 1}
+        onClick={() => onStep(1)}
+      >
+        <ChevronIcon />
+      </IconButton>
+    </div>
+  );
+}
+
+/** The slice shown, by its anchor row's key: rows are rebuilt (applying, context), keys stay. */
+interface Shown {
+  key: string;
+  file: number;
+}
+
+/** Where to scroll once a newly shown slice has rendered (a row below its anchor). */
+interface Pending {
+  row: number;
+  align: RowAlign;
+}
+
+export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(function DiffStream(
+  { single = false, onShown, ...props },
+  ref,
+) {
+  const { model, band, activeAt } = props;
+  const inner = useRef<StreamHandle>(null);
+  const hunkEnds = useMemo(() => (single ? hunkSpans(model.rows).endOf : null), [single, model]);
+  const slices = useMemo(
+    () => (hunkEnds ? sliceStream(model, band?.rows ?? [], hunkEnds, isDiffRow) : []),
+    [hunkEnds, model, band],
+  );
+  const [shown, setShown] = useState<Shown | null>(null);
+  /** The row at the top of the whole stream, last seen: where one hunk at a time starts. */
+  const lastTop = useRef(0);
+  const pending = useRef<Pending | null>(null);
+
+  // The slice to show: the one shown before (by key), else one of its file (or the next file
+  // with one: its rows went away, e.g. a folded section), else, on switching to one hunk at a
+  // time, the one at the top of the whole stream as last seen.
+  let current = -1;
+  if (slices.length > 0) {
+    if (shown) {
+      current = slices.findIndex((slice) => model.rows[slice.anchor]?.key === shown.key);
+      if (current < 0) current = slices.findIndex((slice) => slice.file >= shown.file);
+      if (current < 0) current = slices.length - 1;
+    } else {
+      current = Math.max(0, sliceFor(slices, lastTop.current, -1));
+    }
   }
->(function DiffStream(
-  { model, context, renderHost, estimateHost, band, tail, activeAt, onActiveChange },
+  const slice: Slice | null = slices[current] ?? null;
+  const shownKey = slice ? (model.rows[slice.anchor]?.key ?? null) : null;
+
+  const sliced = useMemo(
+    () => (slice ? sliceLayout(model, slice, band?.rows) : null),
+    [model, slice, band],
+  );
+  const sliceBand = useMemo(
+    () => (band && sliced?.bandRows ? { height: band.height, rows: sliced.bandRows } : band),
+    [band, sliced],
+  );
+
+  // Each time the slice shown changes: remember it, and scroll to where `show` was asked to.
+  const lastShown = useRef<Shown | null>(null);
+  useLayoutEffect(() => {
+    if (!slice || !shownKey) return;
+    if (shown?.key !== shownKey) setShown({ key: shownKey, file: slice.file });
+    lastShown.current = { key: shownKey, file: slice.file };
+    const target = pending.current;
+    pending.current = null;
+    if (target) {
+      const at = indexIn(slice, target.row);
+      if (at >= 0) inner.current?.scrollToRow(at, target.align);
+    }
+  }, [shownKey]);
+  // Tell the host (it focuses that stop).
+  const onShownRef = useRef(onShown);
+  onShownRef.current = onShown;
+  useEffect(() => {
+    if (slice) onShownRef.current?.(slice.anchor);
+  }, [shownKey]);
+
+  // Back to the whole stream: start where the slice was. Into one hunk at a time: start at the
+  // row at the top (`lastTop`).
+  const wasSingle = useRef(single);
+  useLayoutEffect(() => {
+    if (wasSingle.current === single) return;
+    wasSingle.current = single;
+    if (single) return;
+    setShown(null);
+    const last = lastShown.current;
+    const row = last ? model.rows.findIndex((row) => row.key === last.key) : -1;
+    if (row < 0) return;
+    if (model.rows[row]?.type === "file") inner.current?.scrollToFile(last!.file);
+    else inner.current?.scrollToRow(row);
+  }, [single]);
+
+  const show = useCallback(
+    (target: number, row: number | null, align: RowAlign = "content") => {
+      const next = slices[target];
+      if (!next) return;
+      const deeper = row !== null && row > next.anchor && indexIn(next, row) >= 0;
+      if (target === current) {
+        if (deeper) inner.current?.scrollToRow(indexIn(next, row), align);
+        else inner.current?.scrollToRow(0, "top");
+        return;
+      }
+      pending.current = deeper ? { row, align } : null;
+      setShown({ key: model.rows[next.anchor]?.key ?? "", file: next.file });
+    },
+    [slices, current, model],
+  );
+
+  useImperativeHandle(
+    ref,
+    (): StreamHandle =>
+      slice
+        ? {
+            scrollToFile: (file) => {
+              const header = model.fileRows[file];
+              if (header !== undefined) show(sliceFor(slices, header, -1), null);
+            },
+            scrollToRow: (row, align) => show(sliceFor(slices, row, current), row, align),
+            topRow: () => slice.rows[inner.current?.topRow() ?? 0] ?? slice.anchor,
+            isRangeVisible: (first, last) => {
+              const range = rangeIn(slice, first, last);
+              return !!range && !!inner.current?.isRangeVisible(range[0], range[1]);
+            },
+            revealElement: (element) => inner.current?.revealElement(element),
+          }
+        : {
+            scrollToFile: (file) => inner.current?.scrollToFile(file),
+            scrollToRow: (row, align) => inner.current?.scrollToRow(row, align),
+            topRow: () => inner.current?.topRow() ?? 0,
+            isRangeVisible: (first, last) => !!inner.current?.isRangeVisible(first, last),
+            revealElement: (element) => inner.current?.revealElement(element),
+          },
+    [slice, slices, current, model, show],
+  );
+
+  if (!slice || !sliced) {
+    return (
+      <StreamView
+        key="all"
+        ref={inner}
+        {...props}
+        onTopRow={(row) => {
+          lastTop.current = row;
+        }}
+      />
+    );
+  }
+  return (
+    <StreamView
+      key={`slice:${shownKey}`}
+      ref={inner}
+      {...props}
+      model={sliced.layout}
+      band={sliceBand}
+      tail={false}
+      activeAt={(row) => {
+        const at = slice.rows[row] ?? slice.anchor;
+        return activeAt ? activeAt(at) : (model.rows[at]?.file ?? 0);
+      }}
+      footer={
+        <SliceFooter
+          index={current}
+          count={slices.length}
+          onStep={(step) => show(current + step, null)}
+        />
+      }
+    />
+  );
+});
+
+const StreamView = forwardRef<
+  StreamHandle,
+  StreamProps & {
+    /** Below the rows, inside the scroller. */
+    footer?: ReactNode;
+    /** The row at the top changed (under the pinned headers). */
+    onTopRow?: (row: number) => void;
+  }
+>(function StreamView(
+  {
+    model,
+    context,
+    renderHost,
+    estimateHost,
+    band,
+    tail,
+    activeAt,
+    onActiveChange,
+    footer,
+    onTopRow,
+  },
   ref,
 ) {
   const { rows, fileRows, fileEnds } = model;
@@ -284,6 +516,10 @@ export const DiffStream = forwardRef<
   const top = virtualizer.getVirtualItemForOffset(scrollOffset + pinnedHeight + 1);
   const active = top ? (activeAt ? activeAt(top.index) : (rows[top.index]?.file ?? 0)) : 0;
   useEffect(() => onActiveChange(active), [active, onActiveChange]);
+  const topIndex = top?.index ?? 0;
+  const onTopRowRef = useRef(onTopRow);
+  onTopRowRef.current = onTopRow;
+  useEffect(() => onTopRowRef.current?.(topIndex), [topIndex]);
 
   // Keep the row at the top in place when rows change elsewhere, then remember the new anchor.
   const anchorRef = useRef<Anchor | null>(null);
@@ -481,6 +717,7 @@ export const DiffStream = forwardRef<
           );
         })}
       </div>
+      {footer}
     </div>
   );
 });

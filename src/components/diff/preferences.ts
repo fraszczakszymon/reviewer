@@ -10,6 +10,9 @@ import { useCallback, useEffect, useState } from "react";
 /** Show every file in full (changes inline) instead of hunks with collapsed context. */
 export const FULL_FILES_BY_DEFAULT = "viewer.fullFilesByDefault";
 
+/** Show one hunk at a time instead of every hunk in one scroll. */
+export const ONE_HUNK_AT_A_TIME = "viewer.oneHunkAtATime";
+
 type Preference = boolean | number | string;
 
 const STORAGE_PREFIX = "reviewer.";
