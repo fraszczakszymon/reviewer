@@ -281,6 +281,13 @@ pub(crate) struct PrDetails {
     closed_at: Option<String>,
     labels: Option<Nodes<LabelWire>>,
     head_repository: Option<HeadRepository>,
+    review_decision: Option<String>,
+    latest_opinionated_reviews: Option<Nodes<ReviewStateWire>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ReviewStateWire {
+    state: ReviewState,
 }
 
 #[derive(Deserialize)]
@@ -318,6 +325,14 @@ impl From<PrDetails> for PullRequestDetails {
             head_repository_url: d.head_repository.map(|r| r.url),
             merged_at: d.merged_at,
             closed_at: d.closed_at,
+            review_status: ReviewStatus::from_github(
+                d.review_decision.as_deref(),
+                d.latest_opinionated_reviews
+                    .map(Nodes::into_vec)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|review| review.state),
+            ),
         }
     }
 }

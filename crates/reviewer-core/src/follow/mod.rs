@@ -22,7 +22,7 @@ pub(crate) use store::{followed_numbers, insert_revision, save_details};
 use std::sync::MutexGuard;
 
 use reviewer_git::{Oid, Repo, Revision};
-use reviewer_github::{PullRequestDetails, RepoRef};
+use reviewer_github::{PullRequestDetails, RepoRef, ReviewStatus};
 use serde::Serialize;
 
 use crate::Core;
@@ -85,6 +85,8 @@ pub struct FollowedPr {
     /// Merged or closed with unpublished drafts: the warning in the list and the PR header, so
     /// the work isn't lost unnoticed.
     pub unpublished_drafts_warning: bool,
+    /// Where it stands with its reviewers (the sidebar's mark); `None` until a sync reads it.
+    pub review_status: Option<ReviewStatus>,
 }
 
 /// One observed state of a followed PR. Its diff is GitHub's three-dot diff:

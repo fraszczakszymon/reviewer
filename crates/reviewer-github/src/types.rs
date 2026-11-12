@@ -281,6 +281,44 @@ pub struct Label {
     pub color: String,
 }
 
+/// Where a PR stands with its reviewers (R6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReviewStatus {
+    /// No approval yet, or not enough of them.
+    #[default]
+    Waiting,
+    ChangesRequested,
+    Approved,
+}
+
+impl ReviewStatus {
+    /// GitHub's `reviewDecision`, which is null when the base branch requires no reviews; then
+    /// the latest approval or change request of each reviewer (`latestOpinionatedReviews`):
+    /// any change request wins, then any approval.
+    pub fn from_github(
+        decision: Option<&str>,
+        latest: impl IntoIterator<Item = ReviewState>,
+    ) -> Self {
+        match decision {
+            Some("APPROVED") => ReviewStatus::Approved,
+            Some("CHANGES_REQUESTED") => ReviewStatus::ChangesRequested,
+            Some(_) => ReviewStatus::Waiting,
+            None => {
+                let mut status = ReviewStatus::Waiting;
+                for state in latest {
+                    match state {
+                        ReviewState::ChangesRequested => return ReviewStatus::ChangesRequested,
+                        ReviewState::Approved => status = ReviewStatus::Approved,
+                        _ => {}
+                    }
+                }
+                status
+            }
+        }
+    }
+}
+
 /// R6.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PullRequestDetails {
@@ -293,6 +331,8 @@ pub struct PullRequestDetails {
     pub head_repository_url: Option<String>,
     pub merged_at: Option<String>,
     pub closed_at: Option<String>,
+    #[serde(default)]
+    pub review_status: ReviewStatus,
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1,0 +1,69 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4938
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 62
+
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "id": "PR_kwDOsynth0061",
+        "number": 160,
+        "title": "Synthetic change 60",
+        "url": "https://github.com/acme/widgets/pull/160",
+        "isDraft": false,
+        "state": "OPEN",
+        "author": {
+          "__typename": "User",
+          "login": "dev-5"
+        },
+        "baseRefName": "main",
+        "baseRefOid": "c0ffee6800000000000000000000000000000004",
+        "headRefName": "feature/topic-59",
+        "headRefOid": "c0ffee0100000000000000000000000000000001",
+        "isCrossRepository": false,
+        "headRepositoryOwner": {
+          "login": "dev-1"
+        },
+        "createdAt": "2030-01-01T09:41:00Z",
+        "updatedAt": "2030-01-01T11:47:00Z",
+        "reviewRequests": {
+          "nodes": []
+        },
+        "body": "Synthetic comment 1.\n\nSecond paragraph with `code`.",
+        "mergedAt": null,
+        "closedAt": null,
+        "labels": {
+          "nodes": [
+            {
+              "name": "label-1",
+              "color": "0e8a16"
+            },
+            {
+              "name": "label-2",
+              "color": "d73a4a"
+            }
+          ]
+        },
+        "headRepository": {
+          "nameWithOwner": "acme/widgets",
+          "url": "https://github.com/acme/widgets"
+        },
+        "reviewDecision": null,
+        "latestOpinionatedReviews": {
+          "nodes": [
+            {
+              "state": "APPROVED"
+            },
+            {
+              "state": "APPROVED"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

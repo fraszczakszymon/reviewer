@@ -267,6 +267,21 @@ enum Trigger {
     Operation(OperationId),
 }
 
+/// As GitHub without required reviews (`reviewDecision` null): each reviewer's latest approval or
+/// change request decides.
+fn review_status(reviews: &[Review]) -> ReviewStatus {
+    let mut latest: Vec<(Option<&str>, ReviewState)> = Vec::new();
+    for review in reviews {
+        if !matches!(review.state, ReviewState::Approved | ReviewState::ChangesRequested) {
+            continue;
+        }
+        let author = review.author.as_ref().map(|a| a.login.as_str());
+        latest.retain(|(other, _)| *other != author);
+        latest.push((author, review.state));
+    }
+    ReviewStatus::from_github(None, latest.into_iter().map(|(_, state)| state))
+}
+
 /// Where a PR lives inside `State`.
 #[derive(Clone, Copy)]
 struct At {
@@ -1287,6 +1302,7 @@ impl GitHub for FakeGitHub {
                 head_repository,
                 merged_at: p.merged_at.clone(),
                 closed_at: p.closed_at.clone(),
+                review_status: review_status(&p.reviews),
             })
         })
     }

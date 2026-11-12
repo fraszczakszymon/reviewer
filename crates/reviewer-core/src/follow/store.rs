@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use reviewer_git::Revision;
-use reviewer_github::PullRequestDetails;
+use reviewer_github::{PullRequestDetails, ReviewStatus};
 use rusqlite::{Connection, Row, params};
 
 use super::{FollowedPr, PrLabel, PrState, RevisionInfo};
@@ -95,9 +95,9 @@ pub(crate) fn save_details(
              (followed_pr_id, node_id, title, body, url, author_login, author_is_bot, state,
               is_draft, base_ref_name, head_ref_name, is_cross_repository, head_repository,
               head_repository_url, labels, created_at, updated_at, merged_at, closed_at,
-              head_ref_oid, base_ref_oid)
+              head_ref_oid, base_ref_oid, review_status)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                 ?19, ?20, ?21)",
+                 ?19, ?20, ?21, ?22)",
         params![
             followed_pr_id,
             summary.id,
@@ -120,9 +120,27 @@ pub(crate) fn save_details(
             details.closed_at,
             summary.head_ref_oid,
             summary.base_ref_oid,
+            review_status_text(details.review_status),
         ],
     )?;
     Ok(())
+}
+
+fn review_status_text(status: ReviewStatus) -> &'static str {
+    match status {
+        ReviewStatus::Waiting => "waiting",
+        ReviewStatus::ChangesRequested => "changes_requested",
+        ReviewStatus::Approved => "approved",
+    }
+}
+
+fn review_status_of(text: Option<String>) -> Option<ReviewStatus> {
+    match text?.as_str() {
+        "waiting" => Some(ReviewStatus::Waiting),
+        "changes_requested" => Some(ReviewStatus::ChangesRequested),
+        "approved" => Some(ReviewStatus::Approved),
+        _ => None,
+    }
 }
 
 /// Pins a followed PR's review to revision `to`, if it is still pinned to `from`. Returns whether
@@ -203,7 +221,8 @@ pub(super) fn load(
                 lr.fetched_at,
                 f.refs_deleted_at,
                 {new_replies},
-                {drafts}, {needing_triage}
+                {drafts}, {needing_triage},
+                d.review_status
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
@@ -286,5 +305,6 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
         drafts,
         drafts_needing_triage: row.get(36)?,
         unpublished_drafts_warning: state != PrState::Open && drafts > 0,
+        review_status: review_status_of(row.get(37)?),
     })
 }

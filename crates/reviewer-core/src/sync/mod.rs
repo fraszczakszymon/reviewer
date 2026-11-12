@@ -178,6 +178,16 @@ impl Core {
                 };
                 if target.seen.matches(&snapshot) {
                     unchanged.push(target.followed_pr_id);
+                    // PRs synced before the review status was read get it now (R6, once).
+                    if !target.review_status_known
+                        && let Err(error) = self.refresh_details(target)
+                    {
+                        report.problems.push(problem(
+                            target.repository_id,
+                            target.number,
+                            error.to_string(),
+                        ));
+                    }
                     if without_threads.contains(&target.followed_pr_id)
                         && let Err(error) =
                             self.fetch_threads(&target.pr_ref()).and_then(|threads| {
@@ -226,6 +236,25 @@ impl Core {
         }
         report.last_synced_at = self.store.with(|conn| store::last_synced_at(conn))?;
         Ok(report)
+    }
+
+    /// Reads and stores a PR's details (R6) again, nothing else.
+    fn refresh_details(&self, target: &Target) -> Result<()> {
+        let number = target.number;
+        let details = self
+            .github
+            .pull_request_details(&target.pr_ref())
+            .map_err(|error| github_failure(&format!("sync PR #{number}"), &error))?;
+        let _guard = self.follow_guard();
+        let still_followed = self
+            .store
+            .with(|conn| store::followed_pr_id(conn, target.repository_id, number))?;
+        if still_followed == Some(target.followed_pr_id) {
+            self.store.with(|conn| {
+                crate::follow::save_details(conn, target.followed_pr_id, &details)
+            })?;
+        }
+        Ok(())
     }
 
     /// Brings one PR that the poll shows changed up to date. `None` if it was unfollowed

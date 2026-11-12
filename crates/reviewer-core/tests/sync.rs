@@ -9,7 +9,7 @@ use reviewer_core::{
     Core, FollowedPr, FollowedPrId, NewerRevision, PrState, RepositoryId, SyncReport, SyncStatus,
     SyncedPr,
 };
-use reviewer_github::OperationId;
+use reviewer_github::{OperationId, ReviewState, ReviewStatus};
 use reviewer_testkit::{Change, numbered_lines, write};
 use support::scenario::Scenario;
 
@@ -575,4 +575,62 @@ fn all_followed_prs_are_polled_in_one_query() {
         s.github.reads()[0].target,
         format!("acme/widgets#{first},acme/widgets#{second}")
     );
+}
+
+#[test]
+fn reviews_on_github_set_the_review_status() {
+    let s = Scenario::new();
+    let pr = feature_pr(&s);
+    let (core, id) = s.core_with_repository();
+    let status = |core: &Core| core.followed_pull_request(id, pr).unwrap().review_status;
+    let followed = core.follow_pull_request(id, pr).unwrap();
+    assert_eq!(followed.review_status, Some(ReviewStatus::Waiting));
+
+    let r = s.repo.pr(pr);
+    s.github.add_review(&r, "carol", ReviewState::Commented, "A question");
+    assert_online(&sync(&core));
+    assert_eq!(status(&core), Some(ReviewStatus::Waiting));
+
+    s.github.add_review(&r, "carol", ReviewState::Approved, "Looks good");
+    assert_online(&sync(&core));
+    assert_eq!(status(&core), Some(ReviewStatus::Approved));
+
+    s.github.add_review(&r, "dave", ReviewState::ChangesRequested, "Not yet");
+    assert_online(&sync(&core));
+    assert_eq!(status(&core), Some(ReviewStatus::ChangesRequested));
+
+    // Each reviewer's latest approval or change request counts.
+    s.github.add_review(&r, "dave", ReviewState::Approved, "Now yes");
+    assert_online(&sync(&core));
+    assert_eq!(status(&core), Some(ReviewStatus::Approved));
+}
+
+#[test]
+fn prs_synced_before_the_review_status_was_read_get_it_once() {
+    let s = Scenario::new();
+    let pr = feature_pr(&s);
+    let (core, id) = s.core_with_repository();
+    core.follow_pull_request(id, pr).unwrap();
+    s.github.add_review(&s.repo.pr(pr), "carol", ReviewState::Approved, "Looks good");
+    assert_online(&sync(&core));
+    // As a database from before migration 0022 has it.
+    rusqlite::Connection::open(core.database_path())
+        .unwrap()
+        .execute("UPDATE pull_request_details SET review_status = NULL", [])
+        .unwrap();
+    assert_eq!(core.followed_pull_request(id, pr).unwrap().review_status, None);
+
+    s.github.clear_log();
+    let report = sync(&core);
+    assert_online(&report);
+    assert!(report.updated.is_empty());
+    assert_eq!(s.github.read_operations(), [OperationId::R5, OperationId::R6]);
+    assert_eq!(
+        core.followed_pull_request(id, pr).unwrap().review_status,
+        Some(ReviewStatus::Approved)
+    );
+
+    s.github.clear_log();
+    assert_online(&sync(&core));
+    assert_eq!(s.github.read_operations(), [OperationId::R5]);
 }

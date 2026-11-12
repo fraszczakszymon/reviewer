@@ -440,6 +440,35 @@ fn r6_details() {
     assert!(!d.labels.is_empty());
     assert!(d.head_repository.is_some());
     assert!(d.merged_at.is_some());
+    // Recorded before the review fields were asked for: waiting.
+    assert_eq!(d.review_status, ReviewStatus::Waiting);
+}
+
+/// Synthetic: a repository without required reviews (`reviewDecision` null), two approvals.
+#[test]
+fn r6_review_status_comes_from_latest_reviews_without_a_decision() {
+    let mut gh = FakeGh::new();
+    gh.ok("r6_details_reviews.http");
+    let d = gh.client().pull_request_details(&pr()).unwrap();
+    let query = gh.body(1)["query"].as_str().unwrap_or_default().to_owned();
+    assert!(query.contains("reviewDecision"));
+    assert!(query.contains("latestOpinionatedReviews"));
+    assert_eq!(d.review_status, ReviewStatus::Approved);
+}
+
+#[test]
+fn review_status_follows_the_decision_else_the_latest_reviews() {
+    use ReviewState::*;
+    let status = |decision: Option<&str>, latest: &[ReviewState]| {
+        ReviewStatus::from_github(decision, latest.iter().copied())
+    };
+    assert_eq!(status(Some("APPROVED"), &[ChangesRequested]), ReviewStatus::Approved);
+    assert_eq!(status(Some("CHANGES_REQUESTED"), &[]), ReviewStatus::ChangesRequested);
+    // Required reviews not met yet, approvals or not.
+    assert_eq!(status(Some("REVIEW_REQUIRED"), &[Approved]), ReviewStatus::Waiting);
+    assert_eq!(status(None, &[]), ReviewStatus::Waiting);
+    assert_eq!(status(None, &[Approved, Approved]), ReviewStatus::Approved);
+    assert_eq!(status(None, &[Approved, ChangesRequested]), ReviewStatus::ChangesRequested);
 }
 
 #[test]

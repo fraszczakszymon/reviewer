@@ -17,6 +17,8 @@ pub(super) struct Target {
     pub name: String,
     pub number: u64,
     pub seen: Seen,
+    /// The stored details hold the review status (PRs synced before it was read don't).
+    pub review_status_known: bool,
 }
 
 impl Target {
@@ -65,7 +67,7 @@ pub(super) fn targets(conn: &Connection) -> Result<Vec<Target>> {
     let mut stmt = conn.prepare(
         "SELECT f.id, f.repository_id, rp.owner, rp.name, f.number,
                 COALESCE(d.head_ref_oid, r.head_oid), COALESCE(d.base_ref_oid, r.base_oid),
-                d.base_ref_name, d.state, d.updated_at
+                d.base_ref_name, d.state, d.updated_at, d.review_status IS NOT NULL
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
@@ -90,6 +92,7 @@ pub(super) fn targets(conn: &Connection) -> Result<Vec<Target>> {
                 state: row.get(8)?,
                 updated_at: row.get(9)?,
             },
+            review_status_known: row.get(10)?,
         })
     })?;
     rows.map(|row| Ok(row?)).collect()
