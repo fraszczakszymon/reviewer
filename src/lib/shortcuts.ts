@@ -37,6 +37,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Global", keys: ["⌘", "⇧", "R"], description: "Sync now" },
   { section: "Global", keys: ["⌘", "⇧", "D"], description: "Drafts panel" },
   { section: "Global", keys: ["⌘", "."], description: "Keyboard shortcuts" },
+  { section: "Global", keys: ["⌃", "⌘", "S"], description: "Show / hide the sidebar" },
   { section: "Global", keys: ["Esc"], description: "Dismiss / close Settings or panel" },
 
   { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request list" },
@@ -52,6 +53,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["j", "k"], description: "Next / previous hunk" },
   { section: "Diff", keys: ["n", "p"], description: "Next / previous file" },
   { section: "Diff", keys: ["v"], description: "Apply hunk and move on" },
+  { section: "Diff", keys: ["f"], description: "Current hunk's file in full / back" },
   { section: "Diff", keys: ["⌥"], description: "Hold to peek at applied blocks" },
   { section: "Diff", keys: ["c"], description: "Comment on selection, hovered line or focus" },
   { section: "Diff", keys: ["o"], description: "Open selection, hovered line or focus in editor" },

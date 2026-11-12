@@ -10,7 +10,7 @@ import {
 } from "../../lib/core";
 import { IconButton } from "../ui";
 import { absoluteTime, relativeTime, useNow } from "./format";
-import { RefreshIcon } from "./icons";
+import { AirplaneIcon, RefreshIcon } from "./icons";
 
 /**
  * Every followed PR, for badges deep in the tree (the PR list) without threading props through
@@ -96,6 +96,60 @@ export function useSync(onSynced: () => void): {
 type Connection = "online" | "offline" | "problem" | "unknown";
 
 /**
+ * The connection as an airplane, as in airplane mode: blue when offline (no internet, so no
+ * syncing), crossed out and grey when online (syncing works), crossed out and orange when online
+ * but syncing fails, faint while it's being checked.
+ */
+export function ConnectionIcon({
+  connection,
+  size = 14,
+  className,
+}: {
+  connection: Connection;
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <AirplaneIcon
+      width={size}
+      height={size}
+      crossed={connection !== "offline"}
+      className={clsx(
+        "shrink-0",
+        connection === "offline" && "text-accent",
+        connection === "online" && "text-subtle",
+        connection === "problem" && "text-warning",
+        connection === "unknown" && "text-subtle opacity-50",
+        className,
+      )}
+    />
+  );
+}
+
+/** What the footer and the rail say about syncing. */
+function useSyncStatus(progress: SyncProgress | null, githubStatus: GitHubStatus | null) {
+  const now = useNow(30_000);
+  const last = progress?.last ?? null;
+  // Before the first answer, the startup sync is running.
+  const syncing = progress?.syncing ?? true;
+  const connection = connectionOf(progress, githubStatus);
+  const lastSyncedAt = last?.lastSyncedAt ?? null;
+  const details = [
+    progress?.error?.message,
+    last?.status === "offline" || last?.status === "failed" ? last.message : null,
+    ...(last?.problems ?? []).map((problem) => `#${problem.number}: ${problem.message}`),
+    lastSyncedAt ? `Last synced ${absoluteTime(lastSyncedAt)}` : null,
+  ].filter((line): line is string => !!line);
+  const problems = last?.problems.length ?? 0;
+  const summary = syncing
+    ? "syncing…"
+    : lastSyncedAt
+      ? `synced ${relativeTime(lastSyncedAt, now)}`
+      : "nothing synced yet";
+  return { syncing, connection, details, problems, summary };
+}
+
+/**
  * The sidebar footer's sync line: online or offline, when followed PRs last synced, and "Sync
  * now". Being offline is shown calmly; it's a normal state, never an error dialog.
  */
@@ -108,41 +162,17 @@ export function SyncFooter({
   githubStatus: GitHubStatus | null;
   onSyncNow: () => void;
 }) {
-  const now = useNow(30_000);
-  const last = progress?.last ?? null;
-  // Before the first answer, the startup sync is running.
-  const syncing = progress?.syncing ?? true;
-  const connection = connectionOf(progress, githubStatus);
-  const lastSyncedAt = last?.lastSyncedAt ?? null;
-
-  const details = [
-    progress?.error?.message,
-    last?.status === "offline" || last?.status === "failed" ? last.message : null,
-    ...(last?.problems ?? []).map((problem) => `#${problem.number}: ${problem.message}`),
-    lastSyncedAt ? `Last synced ${absoluteTime(lastSyncedAt)}` : null,
-  ].filter((line): line is string => !!line);
-  const problems = last?.problems.length ?? 0;
-
+  const { syncing, connection, details, problems, summary } = useSyncStatus(
+    progress,
+    githubStatus,
+  );
   return (
     <div className="flex h-7 items-center gap-2 pl-2 text-xs text-muted" role="status">
-      <span
-        aria-hidden="true"
-        className={clsx(
-          "h-2 w-2 shrink-0 rounded-full",
-          connection === "online" && "bg-success",
-          connection === "offline" && "bg-subtle",
-          connection === "problem" && "bg-warning",
-          connection === "unknown" && "border border-subtle",
-        )}
-      />
+      <ConnectionIcon connection={connection} />
       <span className="min-w-0 flex-1 truncate" title={details.join("\n") || undefined}>
         <span className="font-medium text-fg">{CONNECTION_LABEL[connection]}</span>
         {" · "}
-        {syncing
-          ? "syncing…"
-          : lastSyncedAt
-            ? `synced ${relativeTime(lastSyncedAt, now)}`
-            : "nothing synced yet"}
+        {summary}
         {!syncing && problems > 0 && (
           <span className="text-warning">
             {" · "}
@@ -154,6 +184,44 @@ export function SyncFooter({
         <RefreshIcon width={13} height={13} className={clsx(syncing && "animate-spin")} />
       </IconButton>
     </div>
+  );
+}
+
+/** The collapsed sidebar's sync button: the airplane alone; the details in its tooltip. */
+export function SyncRailButton({
+  progress,
+  githubStatus,
+  onSyncNow,
+  className,
+}: {
+  progress: SyncProgress | null;
+  githubStatus: GitHubStatus | null;
+  onSyncNow: () => void;
+  className?: string;
+}) {
+  const { syncing, connection, details, problems, summary } = useSyncStatus(
+    progress,
+    githubStatus,
+  );
+  const lines = [
+    `${CONNECTION_LABEL[connection]} · ${summary}`,
+    problems > 0 ? (problems === 1 ? "1 PR not synced" : `${problems} PRs not synced`) : null,
+    ...details,
+    syncing ? null : "Click to sync now (⌘⇧R)",
+  ].filter((line): line is string => !!line);
+  return (
+    <IconButton
+      label={lines.join("\n")}
+      onClick={onSyncNow}
+      disabled={syncing}
+      className={clsx("h-8 w-8 disabled:opacity-100", className)}
+    >
+      <ConnectionIcon
+        connection={connection}
+        size={16}
+        className={clsx(syncing && "animate-pulse", problems > 0 && "text-warning")}
+      />
+    </IconButton>
   );
 }
 

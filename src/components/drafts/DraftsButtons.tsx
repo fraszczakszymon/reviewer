@@ -34,10 +34,40 @@ export function DraftsHeaderButton({
   );
 }
 
-/** The sidebar footer's entry: every PR's draft count; toggles the panel (⌘⇧D). */
-export function DraftsFooterButton({ followed }: { followed: FollowedPr[] | null }) {
+/** The sidebar footer's entry: every PR's draft count; toggles the panel (⌘⇧D). `compact`: the
+ * collapsed sidebar's icon, the count on it. */
+export function DraftsFooterButton({
+  followed,
+  compact = false,
+}: {
+  followed: FollowedPr[] | null;
+  compact?: boolean;
+}) {
   const { count } = useAllDrafts(followed);
   const { open } = useDraftsPanel();
+  if (compact) {
+    return (
+      <button
+        type="button"
+        onClick={toggleDraftsPanel}
+        aria-pressed={open}
+        aria-label={`Drafts${count > 0 ? ` (${count})` : ""}`}
+        title={`Drafts${count > 0 ? `: ${count}` : ""} (⌘⇧D)`}
+        className={clsx(
+          "relative inline-flex h-8 w-8 items-center justify-center rounded-md text-muted",
+          open ? "bg-accent/15 text-fg" : "hover:bg-fg/10 hover:text-fg",
+          focusRing,
+        )}
+      >
+        <CommentIcon size={16} />
+        {count > 0 && (
+          <span className="absolute -right-0.5 -top-0.5 min-w-[14px] rounded-full bg-accent px-1 text-center text-2xs font-semibold tabular-nums leading-[14px] text-on-accent">
+            {count}
+          </span>
+        )}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
