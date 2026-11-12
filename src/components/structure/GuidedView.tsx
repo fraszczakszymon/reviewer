@@ -85,6 +85,7 @@ import {
   NodeNotes,
   SummaryCard,
   nodeHasNotes,
+  summaryHasContent,
   type OrderingOverlay,
 } from "../ordering/StreamNotes";
 import { useOffline } from "../publish/online";
@@ -447,7 +448,7 @@ function LoadedStructure({
   const overlayRows = useMemo((): StreamOverlayRows | null => {
     if (!overlay) return null;
     return {
-      summary: true,
+      summary: summaryHasContent(overlay),
       nodeNotes: (node) =>
         !!nodes[node] && nodeHasNotes(overlay, nodes[node].node.id, nodes[node].labelled),
     };

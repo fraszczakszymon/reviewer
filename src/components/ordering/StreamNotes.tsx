@@ -72,12 +72,21 @@ function contextOf(target: FollowUpTarget): string | undefined {
  * part of it, or a node no longer in the flow. Follow-up questions can no longer be asked from
  * the UI (removed 2026-11-12); answers asked before still show and can be deleted.
  */
-export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
-  const { ordering } = overlay;
-  // Answers about nodes show under the node, when the flow still has it.
-  const answers = ordering.followups.filter(
+/** Answers the summary card shows: about the PR, or about a node the flow no longer has. */
+function cardAnswers(overlay: OrderingOverlay) {
+  return overlay.ordering.followups.filter(
     (followup) => followup.target.kind !== "node" || !overlay.nodes.has(followup.target.id),
   );
+}
+
+/** Whether the summary card has anything to show (an empty run leaves it blank). */
+export function summaryHasContent(overlay: OrderingOverlay): boolean {
+  return overlay.ordering.summary.trim() !== "" || cardAnswers(overlay).length > 0;
+}
+
+export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
+  const { ordering } = overlay;
+  const answers = cardAnswers(overlay);
   return (
     <div className="px-4 pb-1 pt-3">
       <section
@@ -99,7 +108,9 @@ export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
             {MODEL_NAMES[ordering.run.model] ?? ordering.run.model}
           </span>
         </div>
-        <p className="selectable mt-1.5 whitespace-pre-line text-base">{ordering.summary}</p>
+        {ordering.summary.trim() && (
+          <p className="selectable mt-1.5 whitespace-pre-line text-base">{ordering.summary}</p>
+        )}
         {ordering.unknownIds.length > 0 && (
           <p className="mt-1.5 text-xs text-subtle">
             {`${ordering.unknownIds.length} unknown ${ordering.unknownIds.length === 1 ? "id was" : "ids were"} ignored.`}
