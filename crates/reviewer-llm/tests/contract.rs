@@ -250,9 +250,38 @@ fn max_tokens_truncation_is_a_typed_error_through_the_provider() {
     assert_eq!(err.billed_usage().unwrap().output_tokens, 16000);
 }
 
+/// Structured outputs write an object's fields in the schema's `properties` order, so the schema
+/// must go out in reading order: the summary first, a layer's title before its narrative and
+/// nodes, a note's node before what it says. (Sent with its keys sorted, it had the model write
+/// the summary last and a layer's narrative before naming it; it answered with empty skeletons.)
+#[test]
+fn the_schema_goes_out_in_writing_order() {
+    let usage = json!({"input_tokens": 10, "output_tokens": 100});
+    let (url, captured) = stub(vec![ok(message(&ordering_text(), "end_turn", usage))]);
+    provider(&url)
+        .run_ordering(&sample_input(), &RunOptions::default())
+        .unwrap();
+    let body = captured.lock().unwrap()[0].body.clone();
+    let schema = &body["output_config"]["format"]["schema"];
+    let keys = |v: &Value| {
+        let properties = v["properties"].as_object().unwrap();
+        properties.keys().cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(keys(schema), ["summary", "layers", "nodes"]);
+    assert_eq!(
+        keys(&schema["properties"]["layers"]["items"]),
+        ["title", "narrative", "node_ids", "transition"]
+    );
+    assert_eq!(
+        keys(&schema["properties"]["nodes"]["items"]),
+        ["node_id", "explanation", "attention", "attention_reason"]
+    );
+}
+
 #[test]
 fn an_empty_answer_is_an_error_quoting_the_reasoning_summary() {
-    // Schema-valid but empty, as the model can answer (keys in the API's order).
+    // Schema-valid but empty, as the model answered while the schema went out with its keys
+    // sorted (and so the summary last).
     let skeleton = r#"{"layers":[{"narrative":"","node_ids":[],"title":"","transition":""}],"nodes":[],"summary":""}"#;
     let mut body = message(
         skeleton,

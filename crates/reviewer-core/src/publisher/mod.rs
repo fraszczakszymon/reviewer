@@ -766,7 +766,7 @@ impl Run<'_> {
     ) -> Result<Submitted> {
         match self.stage(pull_request_id, plan, request) {
             Ok(submitted) => Ok(submitted),
-            Err(Staged::Failed(failure)) => Err(self.roll_back(failure)),
+            Err(Staged::Failed(failure)) => Err(self.roll_back(*failure)),
             Err(Staged::Unconfirmed(message)) => Err(PublishError::Unconfirmed { message }),
         }
     }
@@ -991,27 +991,27 @@ impl Run<'_> {
 
 /// How the staged writes ended, short of success.
 enum Staged {
-    /// Roll back.
-    Failed(StepFailure),
+    /// Roll back. (Boxed: a GitHub error can carry a JSON value, which makes it large.)
+    Failed(Box<StepFailure>),
     /// W4's outcome is unknown and GitHub says the review isn't pending: don't touch it.
     Unconfirmed(String),
 }
 
 impl Staged {
     fn failed(step: &str, error: GitHubError) -> Self {
-        Staged::Failed(StepFailure {
+        Staged::Failed(Box::new(StepFailure {
             step: step.to_owned(),
             error,
             submitting: false,
-        })
+        }))
     }
 
     fn submit_failed(error: GitHubError) -> Self {
-        Staged::Failed(StepFailure {
+        Staged::Failed(Box::new(StepFailure {
             step: "submitting the review".to_owned(),
             error,
             submitting: true,
-        })
+        }))
     }
 }
 
