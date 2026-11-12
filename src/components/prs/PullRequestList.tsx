@@ -16,7 +16,7 @@ import {
 } from "../../lib/core";
 import { Avatar, prefetchAvatars } from "../avatar/Avatar";
 import { AssigneeButton } from "./AssigneeMenu";
-import { ChevronDownIcon, PullRequestIcon, WarningIcon } from "../icons";
+import { ChevronDownIcon, OpenIcon, PullRequestIcon, WarningIcon } from "../icons";
 import { NewRepliesBadge } from "../threads/NewReplies";
 import { Badge, Button, Kbd, RichText, focusRing } from "../ui";
 import {
@@ -686,22 +686,44 @@ function PrRow({
       {isRoot && stackSize > 1 && !progress && (
         <FollowStackEye stackSize={stackSize} disabled={busy} onFollowStack={onFollowStack} />
       )}
+      {/* Fixed-width cells, so the icons line up from row to row: the stack is 1 to 3 circles
+          wide (right-aligned against the CI mark), and the eye is a padded button when it
+          follows but a bare icon once followed. */}
+      <span className="flex w-12 shrink-0 justify-end">
+        <AssigneeButton
+          repositoryId={repositoryId}
+          number={pr.number}
+          assignees={pr.assignees}
+          onChanged={onAssigned}
+          onError={onError}
+        />
+      </span>
       <CiIndicator ci={pr.ci} />
-      <AssigneeButton
-        repositoryId={repositoryId}
-        number={pr.number}
-        assignees={pr.assignees}
-        onChanged={onAssigned}
-        onError={onError}
-      />
-      <FollowEye
-        number={pr.number}
-        followed={followed}
-        stackSize={stackSize}
-        progress={progress}
-        disabled={busy}
-        onFollow={onFollow}
-      />
+      <span className="flex min-w-[20px] shrink-0 justify-center">
+        <FollowEye
+          number={pr.number}
+          followed={followed}
+          stackSize={stackSize}
+          progress={progress}
+          disabled={busy}
+          onFollow={onFollow}
+        />
+      </span>
+      <button
+        type="button"
+        aria-label={`Open #${pr.number} on GitHub`}
+        title={`Open #${pr.number} on GitHub`}
+        onClick={(event) => {
+          event.stopPropagation();
+          void core.openUrl(pr.url).catch(onError);
+        }}
+        className={clsx(
+          "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-fg/10 hover:text-fg",
+          focusRing,
+        )}
+      >
+        <OpenIcon width={14} height={14} />
+      </button>
     </div>
   );
 }
