@@ -154,15 +154,24 @@ interface HunkLayout {
   refs: LineRef[];
 }
 
+/**
+ * A hunk's id in keys: where it starts. Not its index: the same file can be laid out with other
+ * hunks (a Guided card's own, or its whole file in full), and keys must not name another hunk's
+ * rows there (the highlighter caches by them; the stream keeps its place by them).
+ */
+function hunkId(hunk: DiffHunk): string {
+  return `${hunk.oldStart}.${hunk.newStart}`;
+}
+
 /** Hunk lines grouped per side for highlighting: context and added lines read as the new file,
  * removed lines as the old one. Computed once per hunk. */
 const hunkLayouts = new WeakMap<DiffHunk, HunkLayout>();
 
-function hunkLayout(file: number, hunkIndex: number, hunk: DiffHunk): HunkLayout {
+function hunkLayout(file: number, hunk: DiffHunk): HunkLayout {
   let layout = hunkLayouts.get(hunk);
   if (!layout) {
-    const newSide: Segment = { key: `${file}h${hunkIndex}+`, texts: [] };
-    const oldSide: Segment = { key: `${file}h${hunkIndex}-`, texts: [] };
+    const newSide: Segment = { key: `${file}h${hunkId(hunk)}+`, texts: [] };
+    const oldSide: Segment = { key: `${file}h${hunkId(hunk)}-`, texts: [] };
     const refs = hunk.lines.map((line) => {
       const segment = line.kind === "removed" ? oldSide : newSide;
       segment.texts.push(line.text);
@@ -272,11 +281,11 @@ export function buildModel(
       stops.push({ file: fileIndex, hunk: hunkIndex, row: rows.length });
       rows.push({
         type: "hunk",
-        key: `${fileIndex}h${hunkIndex}`,
+        key: `${fileIndex}h${hunkId(hunk)}`,
         file: fileIndex,
         hunk: hunkIndex,
       });
-      const { refs } = hunkLayout(fileIndex, hunkIndex, hunk);
+      const { refs } = hunkLayout(fileIndex, hunk);
       const flags = applied && !applied.peek ? applied.flags[fileIndex] : undefined;
       let hidden = false;
       let last: Extract<Row, { type: "line" }> | null = null;
@@ -290,7 +299,7 @@ export function buildModel(
         const appliedLine = resulting && line.kind === "added";
         last = {
           type: "line",
-          key: `${fileIndex}h${hunkIndex}l${lineIndex}`,
+          key: `${fileIndex}h${hunkId(hunk)}l${lineIndex}`,
           file: fileIndex,
           hunk: hunkIndex,
           line,
