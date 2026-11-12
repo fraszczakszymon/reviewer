@@ -215,14 +215,12 @@ function AssigneeList({
                     <span className="ml-auto min-w-0 truncate text-xs text-muted">
                       {person.name}
                     </span>
-                    {/* Check or spinner on the right, so an unassigned list has no empty gutter. */}
-                    <span className="flex w-3.5 shrink-0 justify-center">
-                      {busy === person.login ? (
-                        <span className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-r-transparent text-muted" />
-                      ) : (
-                        isAssigned && <CheckIcon size={14} className="text-accent" />
-                      )}
-                    </span>
+                    {/* Check or spinner only where there is one: no reserved gutter. */}
+                    {busy === person.login ? (
+                      <span className="inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-current border-r-transparent text-muted" />
+                    ) : (
+                      isAssigned && <CheckIcon size={14} className="shrink-0 text-accent" />
+                    )}
                   </button>
                 </li>
               );
