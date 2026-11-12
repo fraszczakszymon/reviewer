@@ -100,12 +100,9 @@ export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
           </span>
         </div>
         <p className="selectable mt-1.5 whitespace-pre-line text-base">{ordering.summary}</p>
-        {(ordering.unknownIds.length > 0 || ordering.unplacedByModel.length > 0) && (
+        {ordering.unknownIds.length > 0 && (
           <p className="mt-1.5 text-xs text-subtle">
-            {ordering.unplacedByModel.length > 0 &&
-              `The model left ${ordering.unplacedByModel.length} ${ordering.unplacedByModel.length === 1 ? "change" : "changes"} out: ${ordering.unplacedByModel.length === 1 ? "it's" : "they're"} in Unplaced. `}
-            {ordering.unknownIds.length > 0 &&
-              `${ordering.unknownIds.length} unknown ${ordering.unknownIds.length === 1 ? "id was" : "ids were"} ignored.`}
+            {`${ordering.unknownIds.length} unknown ${ordering.unknownIds.length === 1 ? "id was" : "ids were"} ignored.`}
           </p>
         )}
         {answers.length > 0 && (
