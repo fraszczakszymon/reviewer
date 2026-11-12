@@ -66,6 +66,7 @@ import { withReopened, type ReopenedRowContext } from "./reopened";
 import {
   blockKey,
   fileProgress,
+  isSingleItem,
   fileState,
   reviewProgress,
   stateOf,
@@ -602,14 +603,39 @@ export function useReviewStream<M extends ArrangedModel>({
         : { file: stop.file, hunk: stop.hunk },
     );
   }, []);
-  // The footer numbers hunks by each item's own (not as laid out in full, nor collapsed).
-  const hunkCounts = useMemo(
-    () => items.files.map((file) => Math.max(1, file.hunks.length)),
-    [items.files],
-  );
+  // The footer's numbers: the PR's hunks as the progress ring counts them (hunks with something
+  // to apply, a file shown as one item as one), numbered in reading order where each first shows
+  // (a hunk two Guided cards share keeps its first number). Per item, per hunk of its own (not as
+  // laid out in full, nor collapsed): 0 for a hunk that isn't counted.
+  const hunkNumbers = useMemo(() => {
+    let total = 0;
+    for (const file of view.files) {
+      total += isSingleItem(file) ? 1 : file.hunks.filter((hunk) => hunk.blocks.length > 0).length;
+    }
+    const numbers = new Map<string, number>();
+    const numberOf = (key: string) => {
+      let number = numbers.get(key);
+      if (number === undefined) {
+        number = Math.min(total, numbers.size + 1);
+        numbers.set(key, number);
+      }
+      return number;
+    };
+    const perItem = items.files.map((file, item) => {
+      const index = source?.[item] ?? item;
+      const whole = view.files[index];
+      if (!whole || isSingleItem(whole) || isSingleItem(file)) return [numberOf(`${index}`)];
+      return file.hunks.map((hunk) => {
+        if (hunk.blocks.length === 0) return 0;
+        const at = findHunk(whole, hunk);
+        return numberOf(`${index}:${at >= 0 ? at : `@${hunk.newStart}`}`);
+      });
+    });
+    return { perItem, total };
+  }, [view, items.files, source]);
   const streamProps = useMemo(
-    () => ({ single: oneHunk, onShown, hunkCounts }),
-    [oneHunk, onShown, hunkCounts],
+    () => ({ single: oneHunk, onShown, hunkNumbers }),
+    [oneHunk, onShown, hunkNumbers],
   );
 
   /** The blocks of a display hunk of an item (as shown), or (with `hunk` null) the item's own. */

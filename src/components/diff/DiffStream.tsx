@@ -225,9 +225,10 @@ export interface SingleProps {
   single?: boolean;
   /** One hunk at a time: the slice shown changed; `row` is its stop's row. */
   onShown?: (row: number) => void;
-  /** Per file (stream item), its own hunks (at least 1), for the footer's numbers: they don't
-   * change as files collapse once applied or show in full. */
-  hunkCounts?: readonly number[];
+  /** The footer's numbers: per file (stream item), per hunk of its own, its number among the
+   * PR's `total` hunks in reading order (0 for none). They don't change as files collapse once
+   * applied or show in full. */
+  hunkNumbers?: { perItem: readonly (readonly number[])[]; total: number };
 }
 
 /** Under a slice's rows: which of the PR's hunks it shows, and buttons to step through. */
@@ -277,7 +278,7 @@ interface Place {
 }
 
 export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(function DiffStream(
-  { single = false, onShown, hunkCounts, ...props },
+  { single = false, onShown, hunkNumbers, ...props },
   ref,
 ) {
   const { model, band, activeAt, context } = props;
@@ -289,16 +290,7 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
     () => (hunkEnds ? sliceStream(model, band?.rows ?? [], hunkEnds, isDiffRow, whole) : []),
     [hunkEnds, model, band, whole],
   );
-  /** Per file, how many of the PR's hunks come before it; and all of them (the footer). */
-  const { hunksBefore, totalHunks } = useMemo(() => {
-    let count = 0;
-    const before = (hunkCounts ?? model.fileRows.map(() => 1)).map((hunks) => {
-      const at = count;
-      count += Math.max(1, hunks);
-      return at;
-    });
-    return { hunksBefore: before, totalHunks: count };
-  }, [hunkCounts, model.fileRows]);
+
   const [shown, setShown] = useState<Shown | null>(null);
   /** The row at the top of the whole stream, last seen: where one hunk at a time starts. */
   const lastTop = useRef(0);
@@ -472,8 +464,8 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
       }}
       footer={
         <SliceFooter
-          {...footerRange(slice, model, hunksBefore, hunkCounts)}
-          total={totalHunks}
+          {...footerRange(slice, model, hunkNumbers?.perItem[slice.file] ?? [])}
+          total={hunkNumbers?.total ?? slices.length}
           first={current === 0}
           last={current === slices.length - 1}
           onStep={(step) => show(current + step, null)}
@@ -483,21 +475,24 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
   );
 });
 
-/** The hunks a slice shows, 1-based in the PR's reading order: its hunk, or all of its file's
- * (a whole file, or one shown as a single item). */
+/** The numbers of the hunks a slice shows (`numbers`: its file's, per hunk of its own): its
+ * hunk's (or the last counted one before it), or the range of its file's (a whole file, or one
+ * shown as a single item). */
 function footerRange(
   slice: Slice,
   model: StreamLayout,
-  hunksBefore: readonly number[],
-  hunkCounts: readonly number[] | undefined,
+  numbers: readonly number[],
 ): { from: number; to: number } {
-  const before = hunksBefore[slice.file] ?? 0;
   const anchor = model.rows[slice.anchor];
   if (!slice.whole && anchor?.type === "hunk") {
     const hunk = (anchor as Row & { type: "hunk" }).hunk;
-    return { from: before + hunk + 1, to: before + hunk + 1 };
+    let number = 0;
+    for (let at = hunk; at >= 0 && number === 0; at--) number = numbers[at] ?? 0;
+    return { from: Math.max(1, number), to: Math.max(1, number) };
   }
-  return { from: before + 1, to: before + Math.max(1, hunkCounts?.[slice.file] ?? 1) };
+  const counted = numbers.filter((number) => number > 0);
+  if (counted.length === 0) return { from: 1, to: 1 };
+  return { from: Math.min(...counted), to: Math.max(...counted) };
 }
 
 const StreamView = forwardRef<
