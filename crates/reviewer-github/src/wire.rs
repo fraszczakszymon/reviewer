@@ -32,6 +32,58 @@ pub(crate) struct AssigneeWire {
     avatar_url: Option<String>,
 }
 
+impl From<AssigneeWire> for Assignee {
+    fn from(a: AssigneeWire) -> Self {
+        Assignee {
+            login: a.login,
+            avatar_url: a.avatar_url,
+        }
+    }
+}
+
+/// R12.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AssignableUserWire {
+    id: String,
+    login: String,
+    name: Option<String>,
+    avatar_url: Option<String>,
+}
+
+impl From<AssignableUserWire> for AssignableUser {
+    fn from(u: AssignableUserWire) -> Self {
+        AssignableUser {
+            id: u.id,
+            login: u.login,
+            name: u.name.filter(|n| !n.trim().is_empty()),
+            avatar_url: u.avatar_url,
+        }
+    }
+}
+
+/// W9's `assignable`, a PR.
+#[derive(Deserialize)]
+pub(crate) struct AssignableWire {
+    id: String,
+    assignees: Option<Nodes<AssigneeWire>>,
+}
+
+impl From<AssignableWire> for Assignment {
+    fn from(a: AssignableWire) -> Self {
+        Assignment {
+            pull_request_id: a.id,
+            assignees: a
+                .assignees
+                .map(Nodes::into_vec)
+                .unwrap_or_default()
+                .into_iter()
+                .map(Assignee::from)
+                .collect(),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Oid {
     oid: String,

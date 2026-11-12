@@ -13,8 +13,8 @@ pub enum Access {
 #[rustfmt::skip]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum OperationId {
-    R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11,
-    W1, W2, W3, W4, W5, W6, W7, W8,
+    R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12,
+    W1, W2, W3, W4, W5, W6, W7, W8, W9,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -76,6 +76,8 @@ pub const OPERATIONS: &[Operation] = &[
         "pullRequest(number) { reviews(states: [PENDING]) { id body commit } } plus its threads via reviewThreads"),
     op(R11, Read, "CI status summary", "PR list and header", "GraphQL statusCheckRollup", "Checks: read, Commit statuses: read",
         "pr<i>: repository(owner, name) { pullRequest(number) { statusCheckRollup { state contexts { counts by state } } } }"),
+    op(R12, Read, "People who can be assigned to the repository's PRs (login, name, avatar)", "assigning someone from the PR list", "GraphQL repository.assignableUsers, paginated", "Metadata: read",
+        "repository(owner, name) { assignableUsers(first: 100, after) { nodes { id login name avatarUrl(size: 64) } pageInfo } }"),
     op(W1, Write, "Start a pending review at the pinned head", "publish", "addPullRequestReview(commitOID)", "Pull requests: write",
         "addPullRequestReview(input: { pullRequestId, commitOID })"),
     op(W2, Write, "Add a line, multi-line or file-level thread", "publish", "addPullRequestReviewThread(subjectType, pullRequestReviewId)", "Pull requests: write",
@@ -92,6 +94,8 @@ pub const OPERATIONS: &[Operation] = &[
         "resolveReviewThread(input: { threadId }) / unresolveReviewThread(input: { threadId })"),
     op(W8, Write, "Top-level PR comment", "conversation panel", "addComment", "Pull requests: write, or Issues: write",
         "addComment(input: { subjectId: <PR node id>, body })"),
+    op(W9, Write, "Assign or unassign someone on a PR", "the PR list's assignee menu", "addAssigneesToAssignable / removeAssigneesFromAssignable", "Pull requests: write, or Issues: write",
+        "addAssigneesToAssignable(input: { assignableId: <PR node id>, assigneeIds: [<user node id>] }) { assignable { ... on PullRequest { assignees(first: 10) { nodes { login avatarUrl } } } } }"),
 ];
 
 /// The catalog entry for `id`.
@@ -110,7 +114,8 @@ mod tests {
         assert_eq!(
             ids,
             vec![
-                R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, W1, W2, W3, W4, W5, W6, W7, W8
+                R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, W1, W2, W3, W4, W5, W6, W7, W8,
+                W9
             ]
         );
         for o in OPERATIONS {

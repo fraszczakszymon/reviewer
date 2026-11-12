@@ -1,0 +1,34 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4970
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 30
+
+{
+  "data": {
+    "repository": {
+      "assignableUsers": {
+        "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "Y3Vyc29yOnN5bnRoLWExMg=="
+        },
+        "nodes": [
+          {
+            "id": "U_kwDOsynthA001",
+            "login": "dev-1",
+            "name": "Synthetic Developer",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?s=64&v=4"
+          },
+          {
+            "id": "U_kwDOsynthA002",
+            "login": "dev-2",
+            "name": "",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/1000002?s=64&v=4"
+          }
+        ]
+      }
+    }
+  }
+}

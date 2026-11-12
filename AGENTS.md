@@ -30,7 +30,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 - **Hashing:** SHA-256, hex-encoded.
 - **Never touch the user's working copy.** No checkout, no changes to HEAD, index or branches of any worktree. App refs live only under `refs/reviewer/`.
 - **Secrets** (PAT, Anthropic key) only in the macOS Keychain, never in SQLite or logs.
-- **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags. Only catalog operations reach GitHub.
+- **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags (assignees, catalog W9, are the one exception). Only catalog operations reach GitHub.
 
 ## Core wiring (how the crates come together)
 

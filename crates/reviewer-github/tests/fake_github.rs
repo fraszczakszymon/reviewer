@@ -575,3 +575,45 @@ fn both_implementations_fit_behind_one_shared_trait_object() {
         .join()
         .unwrap();
 }
+
+#[test]
+fn assignees_are_set_by_user_id_at_most_ten() {
+    let (gh, pr) = setup();
+    let repo = pr.repo.clone();
+    let bob = gh.add_assignable_user(&repo, "bob", Some("Bob"));
+    gh.add_assignable_user(&repo, "alice", None);
+    let listed: Vec<_> = gh
+        .assignable_users(&repo)
+        .unwrap()
+        .into_iter()
+        .map(|u| u.login)
+        .collect();
+    assert_eq!(listed, ["alice", "bob"]);
+
+    let set = |user_id: &str, assigned| {
+        gh.set_assigned(&SetAssigned {
+            pull_request_id: gh.pull_request_id(&pr),
+            user_id: user_id.into(),
+            login: String::new(),
+            assigned,
+        })
+    };
+    // Assigning twice keeps one; the PR list shows it.
+    set(&bob.id, true).unwrap();
+    let assignment = set(&bob.id, true).unwrap();
+    assert_eq!(assignment.assignees.len(), 1);
+    let open = gh.open_pull_requests(&repo).unwrap();
+    assert_eq!(open[0].assignees[0].login, "bob");
+    assert!(set(&bob.id, false).unwrap().assignees.is_empty());
+
+    assert!(matches!(set("U_nobody", true), Err(Error::NotFound { .. })));
+    for n in 0..10 {
+        let user = gh.add_assignable_user(&repo, &format!("dev-{n}"), None);
+        set(&user.id, true).unwrap();
+    }
+    assert!(matches!(
+        set(&bob.id, true),
+        Err(Error::Http { status: 422, .. })
+    ));
+    assert_eq!(gh.write_operations().len(), 15);
+}

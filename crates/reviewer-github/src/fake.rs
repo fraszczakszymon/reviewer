@@ -232,6 +232,8 @@ struct State {
 struct Repo {
     info: RepositoryInfo,
     prs: Vec<Pr>,
+    /// Who can be assigned to its PRs (R12, W9).
+    assignable: Vec<AssignableUser>,
 }
 
 struct Pr {
@@ -672,6 +674,7 @@ impl FakeGitHub {
         st.repos.push(Repo {
             info: info.clone(),
             prs: Vec::new(),
+            assignable: Vec::new(),
         });
         info
     }
@@ -1064,6 +1067,26 @@ impl FakeGitHub {
         let mut st = self.lock();
         st.writes.clear();
         st.reads.clear();
+    }
+
+    /// Makes `login` assignable to the repository's PRs (R12, W9). Returns them as R12 lists
+    /// them; their avatar is [`avatar_url`].
+    pub fn add_assignable_user(
+        &self,
+        repo: &RepoRef,
+        login: &str,
+        name: Option<&str>,
+    ) -> AssignableUser {
+        let mut st = self.lock();
+        let r = st.find_repo(repo).expect("unknown repository");
+        let user = AssignableUser {
+            id: format!("U_fake_{login}"),
+            login: login.to_owned(),
+            name: name.map(str::to_owned),
+            avatar_url: Some(avatar_url(login)),
+        };
+        st.repos[r].assignable.push(user.clone());
+        user
     }
 
     // -- state inspection (not recorded) ---------------------------------------------------------
@@ -1525,6 +1548,49 @@ impl GitHub for FakeGitHub {
                 })
             },
             |r| r.thread_id.clone(),
+        )
+    }
+
+    fn assignable_users(&self, repo: &RepoRef) -> Result<Vec<AssignableUser>> {
+        self.read(OperationId::R12, repo.to_string(), |st| {
+            let r = st.find_repo(repo)?;
+            let mut users = st.repos[r].assignable.clone();
+            users.sort_by(|a, b| a.login.cmp(&b.login));
+            Ok(users)
+        })
+    }
+
+    fn set_assigned(&self, input: &SetAssigned) -> Result<Assignment> {
+        self.write(
+            WriteRequest::SetAssigned(input.clone()),
+            |st| {
+                let at = st.find_pr_by_id(&input.pull_request_id)?;
+                let login = st.repos[at.repo]
+                    .assignable
+                    .iter()
+                    .find(|u| u.id == input.user_id)
+                    .map(|u| u.login.clone())
+                    .ok_or_else(|| not_found(&input.user_id))?;
+                let assignees = &mut st.pr_mut(at).summary.assignees;
+                let present = assignees.iter().any(|a| a.login == login);
+                if input.assigned && !present {
+                    if assignees.len() >= 10 {
+                        return Err(Error::Http {
+                            status: 422,
+                            message: "A pull request can have at most 10 assignees.".into(),
+                        });
+                    }
+                    assignees.push(assignee(&login));
+                } else if !input.assigned && present {
+                    assignees.retain(|a| a.login != login);
+                }
+                st.touch(at);
+                Ok(Assignment {
+                    pull_request_id: input.pull_request_id.clone(),
+                    assignees: st.pr(at).summary.assignees.clone(),
+                })
+            },
+            |a| a.pull_request_id.clone(),
         )
     }
 

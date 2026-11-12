@@ -627,3 +627,33 @@ pub struct AddPrComment {
     pub pull_request_id: String,
     pub body: String,
 }
+
+/// Someone who can be assigned to a repository's PRs (R12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssignableUser {
+    /// Their node id, which W9 assigns by.
+    pub id: String,
+    pub login: String,
+    /// Their profile name, when they set one.
+    pub name: Option<String>,
+    /// Their [`AVATAR_SIZE`]-pixel avatar.
+    pub avatar_url: Option<String>,
+}
+
+/// W9: assign one person to a PR, or unassign them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetAssigned {
+    pub pull_request_id: String,
+    /// The person's node id ([`AssignableUser::id`]).
+    pub user_id: String,
+    /// Their login, for the audit log; not sent to GitHub.
+    pub login: String,
+    pub assigned: bool,
+}
+
+/// What W9 left: the PR's assignees afterwards (up to 10, GitHub's limit).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Assignment {
+    pub pull_request_id: String,
+    pub assignees: Vec<Assignee>,
+}

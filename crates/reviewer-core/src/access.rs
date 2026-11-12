@@ -10,7 +10,7 @@
 //! `read_only`; then publishing and "Send now" are refused with [`CoreError::ReadOnly`] before
 //! anything is sent. Drafts and outbox items are still saved and queued.
 //!
-//! **Test connection** ([`Core::test_github_connection`]) runs every *read* operation (R1–R11)
+//! **Test connection** ([`Core::test_github_connection`]) runs every *read* operation (R1–R12)
 //! and reports pass or fail for each, naming the permission a failed one needs. It never writes:
 //! write permission can't be probed without writing, so it is learned on the first write.
 
@@ -19,11 +19,11 @@ use std::sync::{Arc, RwLock};
 
 use reviewer_github::catalog::{self, OPERATIONS, OperationId};
 use reviewer_github::{
-    AddPrComment, AddReviewReply, AddReviewThread, CiStatus, ConversationComment, CreatedComment,
-    CreatedThread, DeleteReview, Error as GitHubError, GitHub, PendingReview, PrPoll, PrRef,
-    PullRequestDetails, PullRequestSummary, ReplyNow, RepoRef, RepositoryInfo, Review,
-    ReviewThread, SearchFilter, SetThreadResolved, StartReview, StartedReview, SubmitReview,
-    SubmittedReview, ThreadResolution, Viewer,
+    AddPrComment, AddReviewReply, AddReviewThread, AssignableUser, Assignment, CiStatus,
+    ConversationComment, CreatedComment, CreatedThread, DeleteReview, Error as GitHubError, GitHub,
+    PendingReview, PrPoll, PrRef, PullRequestDetails, PullRequestSummary, ReplyNow, RepoRef,
+    RepositoryInfo, Review, ReviewThread, SearchFilter, SetAssigned, SetThreadResolved,
+    StartReview, StartedReview, SubmitReview, SubmittedReview, ThreadResolution, Viewer,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -66,7 +66,7 @@ pub struct GitHubAccess {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionCheck {
-    /// `R1`…`R11`.
+    /// `R1`…`R12`.
     pub operation: String,
     pub name: String,
     pub passed: bool,
@@ -188,6 +188,10 @@ impl GitHub for GitHubSlot {
         self.current().ci_status(prs)
     }
 
+    fn assignable_users(&self, repo: &RepoRef) -> GhResult<Vec<AssignableUser>> {
+        self.current().assignable_users(repo)
+    }
+
     fn start_review(&self, input: &StartReview) -> GhResult<StartedReview> {
         self.note(self.current().start_review(input))
     }
@@ -211,6 +215,10 @@ impl GitHub for GitHubSlot {
     }
     fn add_pr_comment(&self, input: &AddPrComment) -> GhResult<CreatedComment> {
         self.note(self.current().add_pr_comment(input))
+    }
+
+    fn set_assigned(&self, input: &SetAssigned) -> GhResult<Assignment> {
+        self.note(self.current().set_assigned(input))
     }
 }
 
@@ -265,7 +273,7 @@ impl Core {
         }
     }
 
-    /// "Test connection": runs every read operation (R1–R11) against `repository_id` and one of
+    /// "Test connection": runs every read operation (R1–R12) against `repository_id` and one of
     /// its PRs, and reports pass or fail for each. Never runs a write.
     pub fn test_github_connection(
         &self,
@@ -303,6 +311,7 @@ impl Core {
             OperationId::R11,
             github.ci_status(std::slice::from_ref(&pr)).map(drop),
         );
+        run(OperationId::R12, github.assignable_users(&repo).map(drop));
 
         Ok(ConnectionTest {
             repository: repository.full_name,

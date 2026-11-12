@@ -1,0 +1,29 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4970
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 30
+
+{
+  "data": {
+    "addAssigneesToAssignable": {
+      "assignable": {
+        "id": "PR_kwDOsynthP101",
+        "assignees": {
+          "nodes": [
+            {
+              "login": "dev-1",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/1000001?s=64&v=4"
+            },
+            {
+              "login": "dev-3",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/1000003?s=64&v=4"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

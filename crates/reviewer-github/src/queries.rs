@@ -296,6 +296,30 @@ mutation UnresolveThread($input: UnresolveReviewThreadInput!) {
   unresolveReviewThread(input: $input) { thread { id isResolved } }
 }";
 
+pub const ASSIGNABLE_USERS: &str = "
+query AssignableUsers($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    assignableUsers(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id login name avatarUrl(size: 64) }
+    }
+  }
+}";
+
+pub const ADD_ASSIGNEES: &str = "
+mutation AddAssignees($input: AddAssigneesToAssignableInput!) {
+  addAssigneesToAssignable(input: $input) {
+    assignable { ... on PullRequest { id assignees(first: 10) { nodes { login avatarUrl(size: 64) } } } }
+  }
+}";
+
+pub const REMOVE_ASSIGNEES: &str = "
+mutation RemoveAssignees($input: RemoveAssigneesFromAssignableInput!) {
+  removeAssigneesFromAssignable(input: $input) {
+    assignable { ... on PullRequest { id assignees(first: 10) { nodes { login avatarUrl(size: 64) } } } }
+  }
+}";
+
 pub const ADD_COMMENT: &str = "
 mutation AddComment($input: AddCommentInput!) {
   addComment(input: $input) { commentEdge { node { id url } } }

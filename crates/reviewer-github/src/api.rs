@@ -37,6 +37,8 @@ pub trait GitHub {
     fn pending_review(&self, pr: &PrRef) -> Result<Option<PendingReview>>;
     /// R11: one aliased query for all `prs`; results come back in request order.
     fn ci_status(&self, prs: &[PrRef]) -> Result<Vec<CiStatus>>;
+    /// R12: everyone who can be assigned to the repository's PRs (paginated).
+    fn assignable_users(&self, repo: &RepoRef) -> Result<Vec<AssignableUser>>;
 
     /// W1.
     fn start_review(&self, input: &StartReview) -> Result<StartedReview>;
@@ -54,6 +56,8 @@ pub trait GitHub {
     fn set_thread_resolved(&self, input: &SetThreadResolved) -> Result<ThreadResolution>;
     /// W8.
     fn add_pr_comment(&self, input: &AddPrComment) -> Result<CreatedComment>;
+    /// W9.
+    fn set_assigned(&self, input: &SetAssigned) -> Result<Assignment>;
 }
 
 /// A write, as passed to the [`WriteObserver`] and recorded by the fake.
@@ -67,6 +71,7 @@ pub enum WriteRequest {
     ReplyNow(ReplyNow),
     SetThreadResolved(SetThreadResolved),
     AddPrComment(AddPrComment),
+    SetAssigned(SetAssigned),
 }
 
 impl WriteRequest {
@@ -80,11 +85,12 @@ impl WriteRequest {
             WriteRequest::ReplyNow(_) => OperationId::W6,
             WriteRequest::SetThreadResolved(_) => OperationId::W7,
             WriteRequest::AddPrComment(_) => OperationId::W8,
+            WriteRequest::SetAssigned(_) => OperationId::W9,
         }
     }
 }
 
-/// What a write produced: the node id it created or changed (review, thread or comment).
+/// What a write produced: the node id it created or changed (review, thread, comment or PR).
 pub type WriteOutcome<'a> = std::result::Result<&'a str, &'a Error>;
 
 /// Called once per write attempt, after GitHub answered (or failed). `reviewer-core` installs

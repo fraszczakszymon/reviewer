@@ -595,6 +595,26 @@ fn r11_ci_rollups_in_request_order() {
     );
 }
 
+#[test]
+fn r12_assignable_users_follow_cursors() {
+    let mut gh = FakeGh::new();
+    gh.ok("r12_page1.http").ok("r12_page2.http");
+    let users = gh.client().assignable_users(&repo()).unwrap();
+    assert_eq!(gh.calls(), 2);
+    assert_eq!(gh.variables(1)["after"], Value::Null);
+    assert_eq!(gh.variables(2)["after"], "Y3Vyc29yOnN5bnRoLWExMg==");
+    let logins: Vec<_> = users.iter().map(|u| u.login.as_str()).collect();
+    assert_eq!(logins, ["dev-1", "dev-2", "dev-3"]);
+    assert!(users.iter().all(|u| u.id.starts_with("U_")));
+    assert_eq!(users[0].name.as_deref(), Some("Synthetic Developer"));
+    // Blank and missing names both read as no name.
+    assert_eq!(
+        (users[1].name.as_ref(), users[2].name.as_ref()),
+        (None, None)
+    );
+    assert!(users[0].avatar_url.as_deref().unwrap().contains("s=64"));
+}
+
 // -- writes --------------------------------------------------------------------------------------
 
 type Log = Arc<Mutex<Vec<(OperationId, std::result::Result<String, String>)>>>;
@@ -812,6 +832,51 @@ fn immediate_writes_and_rollback() {
 }
 
 #[test]
+fn w9_assign_and_unassign() {
+    let mut gh = FakeGh::new();
+    gh.ok("w9_assign.http").ok("w9_unassign.http");
+    let (client, log) = observed(&gh);
+    let input = |assigned| SetAssigned {
+        pull_request_id: "PR_kwDOsynthP101".into(),
+        user_id: "U_kwDOsynthA003".into(),
+        login: "dev-3".into(),
+        assigned,
+    };
+
+    let assigned = client.set_assigned(&input(true)).unwrap();
+    assert_eq!(assigned.pull_request_id, "PR_kwDOsynthP101");
+    let logins: Vec<_> = assigned
+        .assignees
+        .iter()
+        .map(|a| a.login.as_str())
+        .collect();
+    assert_eq!(logins, ["dev-1", "dev-3"]);
+    assert!(
+        gh.body(1)["query"]
+            .as_str()
+            .unwrap()
+            .contains("addAssigneesToAssignable")
+    );
+    // The login is only for the audit log.
+    assert_eq!(
+        gh.variables(1),
+        json!({"input": {"assignableId": "PR_kwDOsynthP101", "assigneeIds": ["U_kwDOsynthA003"]}})
+    );
+
+    let unassigned = client.set_assigned(&input(false)).unwrap();
+    assert!(unassigned.assignees.is_empty());
+    assert!(
+        gh.body(2)["query"]
+            .as_str()
+            .unwrap()
+            .contains("removeAssigneesFromAssignable")
+    );
+
+    let ops: Vec<_> = log.lock().unwrap().iter().map(|(op, _)| *op).collect();
+    assert_eq!(ops, [OperationId::W9, OperationId::W9]);
+}
+
+#[test]
 fn rejected_mutation_is_reported_to_caller_and_hook() {
     let mut gh = FakeGh::new();
     gh.failed(
@@ -866,6 +931,15 @@ fn invalid_writes_never_reach_gh() {
                     side: DiffSide::Right,
                 }),
             },
+        })
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)));
+    let err = client
+        .set_assigned(&SetAssigned {
+            pull_request_id: "PR_1".into(),
+            user_id: " ".into(),
+            login: "dev-1".into(),
+            assigned: true,
         })
         .unwrap_err();
     assert!(matches!(err, Error::InvalidInput(_)));

@@ -255,6 +255,15 @@ pub(crate) fn summarize(request: &WriteRequest) -> String {
             i.thread_id
         ),
         WriteRequest::AddPrComment(i) => format!("PR comment: {}", excerpt(&i.body)),
+        WriteRequest::SetAssigned(i) => format!(
+            "{} {}",
+            if i.assigned { "assign" } else { "unassign" },
+            if i.login.is_empty() {
+                &i.user_id
+            } else {
+                &i.login
+            }
+        ),
     }
 }
 

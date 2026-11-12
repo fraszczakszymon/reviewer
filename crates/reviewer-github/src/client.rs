@@ -341,6 +341,10 @@ pub(crate) fn validate_write(request: &WriteRequest) -> Result<()> {
             need(&i.pull_request_id, "pull request id")?;
             need(&i.body, "comment body")
         }
+        WriteRequest::SetAssigned(i) => {
+            need(&i.pull_request_id, "pull request id")?;
+            need(&i.user_id, "user id")
+        }
     }
 }
 
@@ -627,6 +631,42 @@ impl<T: Transport> GitHub for Client<T> {
                 })
             },
             |r| &r.thread_id,
+        )
+    }
+
+    fn assignable_users(&self, repo: &RepoRef) -> Result<Vec<AssignableUser>> {
+        let vars = json!({ "owner": repo.owner, "name": repo.name });
+        let raw = self.paginate(
+            OperationId::R12,
+            queries::ASSIGNABLE_USERS,
+            vars,
+            &["repository", "assignableUsers"],
+            None,
+        )?;
+        decode_all::<wire::AssignableUserWire, _>("assignable user", raw)
+    }
+
+    fn set_assigned(&self, input: &SetAssigned) -> Result<Assignment> {
+        let (query, field) = if input.assigned {
+            (queries::ADD_ASSIGNEES, "addAssigneesToAssignable")
+        } else {
+            (queries::REMOVE_ASSIGNEES, "removeAssigneesFromAssignable")
+        };
+        let vars = json!({
+            "input": { "assignableId": input.pull_request_id, "assigneeIds": [input.user_id] }
+        });
+        self.write(
+            WriteRequest::SetAssigned(input.clone()),
+            query,
+            vars,
+            |data| {
+                let assignable = data
+                    .pointer(&format!("/{field}/assignable"))
+                    .cloned()
+                    .ok_or_else(|| Error::malformed("W9", "no assignable"))?;
+                Ok(wire::decode::<wire::AssignableWire>("W9", assignable)?.into())
+            },
+            |a: &Assignment| &a.pull_request_id,
         )
     }
 
