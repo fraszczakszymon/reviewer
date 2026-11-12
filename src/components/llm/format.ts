@@ -14,6 +14,19 @@ export function formatTokens(tokens: number): string {
   return `${(tokens / 1_000_000).toFixed(2)}M`;
 }
 
+/**
+ * Every input token of a call (or a sum of calls): uncached, read from the cache and written to
+ * it. The API's `input_tokens` is only the uncached part after the last cache breakpoint, so on
+ * a cached prompt it is tiny next to the whole input.
+ */
+export function totalInputTokens(t: {
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens?: number;
+}): number {
+  return t.inputTokens + t.cacheReadTokens + (t.cacheWriteTokens ?? 0);
+}
+
 /** "850 ms", "12.4 s", "2 min 5 s". */
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${ms} ms`;

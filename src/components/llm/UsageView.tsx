@@ -13,7 +13,7 @@ import {
 } from "../../lib/core";
 import { Button } from "../ui";
 import { CostBadge } from "./CostBadge";
-import { MODEL_NAMES, formatCost, formatTokens } from "./format";
+import { MODEL_NAMES, formatCost, formatTokens, totalInputTokens } from "./format";
 
 type RangeId = "month" | "7d" | "30d";
 
@@ -233,7 +233,7 @@ function TotalsCard({
 }
 
 function tokenLine(t: UsageTotals): string {
-  return `${formatTokens(t.inputTokens)} in · ${formatTokens(t.cacheReadTokens)} cached · ${formatTokens(t.outputTokens)} out`;
+  return `${formatTokens(totalInputTokens(t))} in (${formatTokens(t.cacheReadTokens)} from cache) · ${formatTokens(t.outputTokens)} out`;
 }
 
 /** A simple bar list: one row per group, the bar scaled to the most expensive. */

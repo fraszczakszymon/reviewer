@@ -840,7 +840,7 @@ export function ViewerToolbar({
         <IconButton
           label={sidebar.label}
           onClick={sidebar.onToggle}
-          className={clsx(sidebar.open && "text-fg")}
+          className={clsx(sidebar.open && "!text-accent")}
         >
           <SidebarIcon />
         </IconButton>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { DiffView, FollowedPr, Repository } from "../../lib/core";
 import { conversationCount, useConversation } from "../conversation/ConversationPanel";
 import { DraftsHeaderButton } from "../drafts/DraftsButtons";
-import { PrLlmCost } from "../ordering/PrLlmCost";
 import { useDraftReveal, usePrDrafts } from "../drafts/store";
 import type { DraftsSource } from "../drafts/useComments";
 import { CommitsTab, useRevisionCommits } from "../pr/CommitsTab";
@@ -187,6 +186,7 @@ export function FollowedPrView({
         return (
           <ChangesView
             pr={pr}
+            repositoryName={repository?.fullName ?? null}
             active={active && tab === "changes"}
             onViewChange={setDiff}
             drafts={draftsSource}
@@ -204,8 +204,6 @@ export function FollowedPrView({
         onUnfollow={onUnfollow}
         actions={
           <>
-            {/* Ticket 30: what the PR's LLM runs cost so far (shown once above zero). */}
-            <PrLlmCost repository={repository?.fullName ?? null} number={pr.number} />
             {/* Ticket 16: drafts left on a merged or closed PR, and drafts waiting for triage. */}
             <UnpublishedDraftsWarning pr={pr} />
             <ResumeTriageButton pr={pr} drafts={drafts} />

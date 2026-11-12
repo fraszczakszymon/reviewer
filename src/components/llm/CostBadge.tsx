@@ -1,12 +1,12 @@
-import { formatCost, formatDuration, formatTokens } from "./format";
+import { formatCost, formatDuration, formatTokens, totalInputTokens } from "./format";
 
 /** What one LLM call (or the sum of several) used and cost. */
 export interface CostBadgeData {
-  /** Uncached input tokens. */
+  /** Uncached input tokens (the API's `input_tokens`). */
   inputTokens: number;
   /** Cache reads. */
   cacheReadTokens: number;
-  /** Cache writes (5-minute and 1-hour together). Shown in the tooltip only. */
+  /** Cache writes (5-minute and 1-hour together). */
   cacheWriteTokens?: number;
   outputTokens: number;
   durationMs?: number;
@@ -17,8 +17,30 @@ export interface CostBadgeData {
 }
 
 /**
- * Compact cost line for an LLM run: tokens in / cached / out, duration and cost, with the full
- * breakdown in the tooltip. Reused wherever a run is shown (ordering run, follow-ups, usage).
+ * The full breakdown, one line each: input (with how much came from or went to the cache),
+ * output, duration and cost. The badge's tooltip, and the Regenerate dropdown.
+ */
+export function costDetailLines(data: CostBadgeData): string[] {
+  const cache = [
+    `${data.inputTokens.toLocaleString()} uncached`,
+    data.cacheWriteTokens !== undefined
+      ? `${data.cacheWriteTokens.toLocaleString()} written to cache`
+      : null,
+    `${data.cacheReadTokens.toLocaleString()} read from cache`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return [
+    `Input: ${totalInputTokens(data).toLocaleString()} tokens (${cache})`,
+    `Output: ${data.outputTokens.toLocaleString()} tokens`,
+    data.durationMs !== undefined ? `Duration: ${formatDuration(data.durationMs)}` : null,
+    `Cost: ${formatCost(data.cost)}${data.pricingDate ? ` (prices as of ${data.pricingDate})` : ""}`,
+  ].filter((line): line is string => line !== null);
+}
+
+/**
+ * Compact cost line for an LLM run: tokens in (all of them, cached or not) and out, duration and
+ * cost, with the full breakdown in the tooltip. Used for follow-up answers and on the Usage screen.
  */
 export function CostBadge({
   data,
@@ -28,31 +50,13 @@ export function CostBadge({
   className?: string;
 }) {
   const parts = [
-    `${formatTokens(data.inputTokens)} in`,
-    `${formatTokens(data.cacheReadTokens)} cached`,
+    `${formatTokens(totalInputTokens(data))} in`,
     `${formatTokens(data.outputTokens)} out`,
   ];
-  if (data.durationMs !== undefined)
-    parts.push(formatDuration(data.durationMs));
-  const title = [
-    `Input (uncached): ${data.inputTokens.toLocaleString()} tokens`,
-    `Cache reads: ${data.cacheReadTokens.toLocaleString()} tokens`,
-    data.cacheWriteTokens !== undefined
-      ? `Cache writes: ${data.cacheWriteTokens.toLocaleString()} tokens`
-      : null,
-    `Output: ${data.outputTokens.toLocaleString()} tokens`,
-    data.durationMs !== undefined
-      ? `Duration: ${formatDuration(data.durationMs)}`
-      : null,
-    `Cost: ${formatCost(data.cost)}${
-      data.pricingDate ? ` (prices as of ${data.pricingDate})` : ""
-    }`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  if (data.durationMs !== undefined) parts.push(formatDuration(data.durationMs));
   return (
     <span
-      title={title}
+      title={costDetailLines(data).join("\n")}
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-fg/[0.06] px-1.5 py-px text-xs text-muted ${className ?? ""}`}
     >
       <span>{parts.join(" · ")}</span>

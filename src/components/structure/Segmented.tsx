@@ -50,7 +50,7 @@ export function Segmented<T extends string>({
               "flex h-5 items-center justify-center whitespace-nowrap rounded text-xs font-medium transition-colors",
               option.icon ? "w-6" : "px-2",
               focusRing,
-              selected ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg",
+              selected ? "bg-raised text-accent shadow-sm" : "text-muted hover:text-fg",
             )}
             onClick={() => !selected && onChange(option.value)}
           >

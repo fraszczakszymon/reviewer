@@ -31,12 +31,15 @@ const MODES: readonly SegmentedOption<ChangesMode>[] = [
 
 export function ChangesView({
   pr,
+  repositoryName,
   active,
   onViewChange,
   drafts,
   threads,
 }: {
   pr: FollowedPr;
+  /** `owner/name`, for the PR's LLM cost; null while unknown. */
+  repositoryName: string | null;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
   /** Told about each loaded diff (the tab's file count), and null while loading. */
@@ -50,6 +53,7 @@ export function ChangesView({
     return (
       <LayersView
         pr={pr}
+        repositoryName={repositoryName}
         active={active}
         toolbarExtras={extras}
         onViewChange={onViewChange}

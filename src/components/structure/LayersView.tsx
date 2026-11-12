@@ -75,11 +75,10 @@ import {
   type ReviewProgressSummary,
 } from "../diff/review";
 import type { DraftsSource } from "../drafts/useComments";
-import { CostBadge } from "../llm/CostBadge";
 import { arrangeByOrdering, orderingShape } from "../ordering/arrange";
 import { revisionLabel } from "../ordering/format";
 import { GenerateButton, useGenerate } from "../ordering/Generate";
-import { AskButton, Spinner, callBadgeData, clearQuestionDraft } from "../ordering/notes";
+import { AskButton, Spinner, clearQuestionDraft } from "../ordering/notes";
 import {
   bumpLlmCost,
   dismissRunError,
@@ -190,6 +189,7 @@ function sameRevision(a: DiffCommits, b: DiffCommits): boolean {
 
 export function LayersView({
   pr,
+  repositoryName,
   active,
   toolbarExtras,
   onViewChange,
@@ -197,6 +197,8 @@ export function LayersView({
   threads,
 }: {
   pr: FollowedPr;
+  /** `owner/name`, for the PR's LLM cost in the Regenerate dropdown; null while unknown. */
+  repositoryName: string | null;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
   /** The host's toolbar controls (the view switch), on the right before the view's own. */
@@ -280,7 +282,9 @@ export function LayersView({
   const runState = useOrderingRun(repositoryId, number);
   const generate = useGenerate({
     repositoryId,
+    repositoryName,
     number,
+    lastRun: ordering?.run ?? null,
     ready: load.state === "ready" && load.view.files.length > 0,
     keySet,
     offline,
@@ -421,12 +425,7 @@ export function LayersView({
           label: sidebarOpen ? "Hide depth rail" : "Show depth rail",
           onToggle: () => setSidebarOpen(!sidebarOpen),
         }}
-        end={
-          <>
-            {ordering && <CostBadge data={callBadgeData(ordering.run)} />}
-            <GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />
-          </>
-        }
+        end={<GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />}
       >
         {toolbarExtras}
         {ordering && (

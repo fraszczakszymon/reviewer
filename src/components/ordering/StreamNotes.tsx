@@ -13,7 +13,6 @@ import type {
   PrOrdering,
   RepositoryId,
 } from "../../lib/core";
-import { CostBadge } from "../llm/CostBadge";
 import { MODEL_NAMES } from "../llm/format";
 import { revisionLabel } from "./format";
 import {
@@ -24,7 +23,6 @@ import {
   ExplanationNote,
   LookClosely,
   Sparkle,
-  callBadgeData,
 } from "./notes";
 
 /** An ordering as the stream shows it, with what the reviewer can do with it. */
@@ -174,7 +172,6 @@ export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
           <span className="text-xs text-subtle">
             {MODEL_NAMES[ordering.run.model] ?? ordering.run.model}
           </span>
-          <CostBadge data={callBadgeData(ordering.run)} />
           <AskButton
             className="ml-auto"
             disabledReason={overlay.askDisabled}

@@ -108,7 +108,7 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
 
 /**
  * The viewer's display options, global preferences that apply to every PR: draft comments
- * inline, and hide whitespace. A dot on the button marks a choice that hides something.
+ * inline, and hide whitespace. The icon turns blue (active) while a choice hides something.
  */
 export function ViewOptions() {
   const [hideWhitespace, setHideWhitespace] = usePreference(HIDE_WHITESPACE, false);
@@ -121,16 +121,10 @@ export function ViewOptions() {
         label="View options"
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
-        className={clsx("relative", anchor && "bg-fg/10 text-fg")}
+        className={clsx(anchor && "bg-fg/10", hiding && "!text-accent")}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         <SlidersIcon size={14} />
-        {hiding && (
-          <span
-            aria-hidden="true"
-            className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-accent"
-          />
-        )}
       </IconButton>
       {anchor && (
         <AnchoredPopover

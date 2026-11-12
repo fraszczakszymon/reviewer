@@ -1,7 +1,9 @@
 /**
  * Generate (ticket 26): the only way an ordering run starts. Clicking it asks the core for an
  * estimate (the free token-counting endpoint), shows it ("~48k tokens · ≈ $0.29 on Claude Opus
- * 5.5") with Run and Cancel, and runs only on Run. It needs an Anthropic key (with a link to
+ * 5.5") with Run and Cancel, and runs only on Run. With an ordering, the same dropdown is where
+ * its cost lives: the last run's tokens, duration and cost, and what the PR's LLM calls cost so
+ * far (ticket 30); nothing else in the PR shows them. It needs an Anthropic key (with a link to
  * Settings › LLM when there's none) and a connection. While the run is in flight (one request,
  * no streaming) the button spins; the run belongs to the PR (see `store.ts`), so leaving the
  * view doesn't lose it and a second click can't pay twice.
@@ -9,10 +11,19 @@
 import clsx from "clsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { core, errorMessage, type OrderingCostEstimate, type RepositoryId } from "../../lib/core";
+import {
+  core,
+  errorMessage,
+  type LlmCall,
+  type OrderingCostEstimate,
+  type RepositoryId,
+  type UsageTotals,
+} from "../../lib/core";
+import { costDetailLines } from "../llm/CostBadge";
 import { MODEL_NAMES, formatCost, formatTokens } from "../llm/format";
 import { Button, focusRing } from "../ui";
-import { Sparkle, Spinner } from "./notes";
+import { Sparkle, Spinner, callBadgeData } from "./notes";
+import { usePrLlmCost } from "./PrLlmCost";
 import { openLlmSettings, startOrderingRun, useOrderingRun } from "./store";
 
 type Flow =
@@ -32,19 +43,26 @@ export interface GenerateFlow {
 
 export function useGenerate({
   repositoryId,
+  repositoryName,
   number,
+  lastRun,
   ready,
   keySet,
   offline,
 }: {
   repositoryId: RepositoryId;
+  /** `owner/name`, for the PR's LLM cost; null while unknown. */
+  repositoryName: string | null;
   number: number;
+  /** The run behind the current ordering; null before the first one. */
+  lastRun: LlmCall | null;
   /** The structure is laid out. */
   ready: boolean;
   keySet: boolean | null;
   offline: boolean;
 }): GenerateFlow {
   const { running } = useOrderingRun(repositoryId, number);
+  const prCost = usePrLlmCost(repositoryName, number);
   const [flow, setFlow] = useState<Flow | null>(null);
   const attempt = useRef(0);
 
@@ -86,7 +104,9 @@ export function useGenerate({
     void startOrderingRun(repositoryId, number);
   }, [close, repositoryId, number]);
 
-  const popover = flow ? <EstimatePopover flow={flow} onRun={run} onClose={close} /> : null;
+  const popover = flow ? (
+    <EstimatePopover flow={flow} lastRun={lastRun} prCost={prCost} onRun={run} onClose={close} />
+  ) : null;
   return { running, disabledReason, request, popover };
 }
 
@@ -140,10 +160,14 @@ const WIDTH = 320;
 
 function EstimatePopover({
   flow,
+  lastRun,
+  prCost,
   onRun,
   onClose,
 }: {
   flow: Flow;
+  lastRun: LlmCall | null;
+  prCost: UsageTotals | null;
   onRun: () => void;
   onClose: () => void;
 }) {
@@ -185,6 +209,28 @@ function EstimatePopover({
       <div className="flex items-center gap-1.5 font-semibold">
         <Sparkle /> Ordering run
       </div>
+      {lastRun && (
+        <section className="mt-2 border-b border-separator pb-2.5 text-xs text-muted">
+          <h3 className="mb-0.5 text-2xs font-semibold uppercase tracking-wide text-subtle">
+            Last run · {MODEL_NAMES[lastRun.model] ?? lastRun.model}
+          </h3>
+          {costDetailLines(callBadgeData(lastRun)).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          {prCost && prCost.cost > 0 && (
+            <p className="mt-1.5">
+              This PR so far:{" "}
+              <span className="font-medium text-fg">{formatCost(prCost.cost)}</span> over{" "}
+              {prCost.runs} {prCost.runs === 1 ? "call" : "calls"} (ordering runs and follow-ups)
+            </p>
+          )}
+        </section>
+      )}
+      {lastRun && (
+        <h3 className="mt-2.5 text-2xs font-semibold uppercase tracking-wide text-subtle">
+          New run
+        </h3>
+      )}
       {flow.state === "estimating" ? (
         <p className="mt-2 flex items-center gap-2 text-muted">
           <Spinner /> Counting tokens…
