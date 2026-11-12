@@ -602,7 +602,15 @@ export function useReviewStream<M extends ArrangedModel>({
         : { file: stop.file, hunk: stop.hunk },
     );
   }, []);
-  const streamProps = useMemo(() => ({ single: oneHunk, onShown }), [oneHunk, onShown]);
+  // The footer numbers hunks by each item's own (not as laid out in full, nor collapsed).
+  const hunkCounts = useMemo(
+    () => items.files.map((file) => Math.max(1, file.hunks.length)),
+    [items.files],
+  );
+  const streamProps = useMemo(
+    () => ({ single: oneHunk, onShown, hunkCounts }),
+    [oneHunk, onShown, hunkCounts],
+  );
 
   /** The blocks of a display hunk of an item (as shown), or (with `hunk` null) the item's own. */
   const blocksOf = useCallback(

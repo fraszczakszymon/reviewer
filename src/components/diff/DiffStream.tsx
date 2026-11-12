@@ -225,35 +225,38 @@ export interface SingleProps {
   single?: boolean;
   /** One hunk at a time: the slice shown changed; `row` is its stop's row. */
   onShown?: (row: number) => void;
+  /** Per file (stream item), its own hunks (at least 1), for the footer's numbers: they don't
+   * change as files collapse once applied or show in full. */
+  hunkCounts?: readonly number[];
 }
 
-/** Under a slice's rows: where its hunks are among all of them, and buttons to step through. */
+/** Under a slice's rows: which of the PR's hunks it shows, and buttons to step through. */
 function SliceFooter({
-  first,
-  count,
+  from,
+  to,
   total,
+  first,
+  last,
   onStep,
 }: {
-  /** Index of the slice's first stop among all stops. */
-  first: number;
-  /** Its stops (more than one for a whole file). */
-  count: number;
+  /** The hunks it shows, 1-based, among the PR's `total` in reading order. */
+  from: number;
+  to: number;
   total: number;
+  /** The first or last slice. */
+  first: boolean;
+  last: boolean;
   onStep: (step: number) => void;
 }) {
   return (
     <div className="flex select-none items-center justify-center gap-1 py-3 text-xs tabular-nums text-subtle">
-      <IconButton label="Previous (k)" disabled={first === 0} onClick={() => onStep(-1)}>
+      <IconButton label="Previous (k)" disabled={first} onClick={() => onStep(-1)}>
         <ChevronIcon className="rotate-180" />
       </IconButton>
       <span className="min-w-16 text-center">
-        {count > 1 ? `${first + 1}–${first + count}` : first + 1} of {total}
+        {to > from ? `${from}–${to}` : from} of {total}
       </span>
-      <IconButton
-        label="Next (j)"
-        disabled={first + count >= total}
-        onClick={() => onStep(1)}
-      >
+      <IconButton label="Next (j)" disabled={last} onClick={() => onStep(1)}>
         <ChevronIcon />
       </IconButton>
     </div>
@@ -274,7 +277,7 @@ interface Place {
 }
 
 export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(function DiffStream(
-  { single = false, onShown, ...props },
+  { single = false, onShown, hunkCounts, ...props },
   ref,
 ) {
   const { model, band, activeAt, context } = props;
@@ -286,16 +289,16 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
     () => (hunkEnds ? sliceStream(model, band?.rows ?? [], hunkEnds, isDiffRow, whole) : []),
     [hunkEnds, model, band, whole],
   );
-  /** Per slice, how many stops come before it (the footer's numbers). */
-  const firstStops = useMemo(() => {
+  /** Per file, how many of the PR's hunks come before it; and all of them (the footer). */
+  const { hunksBefore, totalHunks } = useMemo(() => {
     let count = 0;
-    return slices.map((slice) => {
-      const first = count;
-      count += slice.stops.length;
-      return first;
+    const before = (hunkCounts ?? model.fileRows.map(() => 1)).map((hunks) => {
+      const at = count;
+      count += Math.max(1, hunks);
+      return at;
     });
-  }, [slices]);
-  const totalStops = (firstStops[firstStops.length - 1] ?? 0) + (slices.at(-1)?.stops.length ?? 0);
+    return { hunksBefore: before, totalHunks: count };
+  }, [hunkCounts, model.fileRows]);
   const [shown, setShown] = useState<Shown | null>(null);
   /** The row at the top of the whole stream, last seen: where one hunk at a time starts. */
   const lastTop = useRef(0);
@@ -469,15 +472,33 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
       }}
       footer={
         <SliceFooter
-          first={firstStops[current] ?? 0}
-          count={slice.stops.length}
-          total={totalStops}
+          {...footerRange(slice, model, hunksBefore, hunkCounts)}
+          total={totalHunks}
+          first={current === 0}
+          last={current === slices.length - 1}
           onStep={(step) => show(current + step, null)}
         />
       }
     />
   );
 });
+
+/** The hunks a slice shows, 1-based in the PR's reading order: its hunk, or all of its file's
+ * (a whole file, or one shown as a single item). */
+function footerRange(
+  slice: Slice,
+  model: StreamLayout,
+  hunksBefore: readonly number[],
+  hunkCounts: readonly number[] | undefined,
+): { from: number; to: number } {
+  const before = hunksBefore[slice.file] ?? 0;
+  const anchor = model.rows[slice.anchor];
+  if (!slice.whole && anchor?.type === "hunk") {
+    const hunk = (anchor as Row & { type: "hunk" }).hunk;
+    return { from: before + hunk + 1, to: before + hunk + 1 };
+  }
+  return { from: before + 1, to: before + Math.max(1, hunkCounts?.[slice.file] ?? 1) };
+}
 
 const StreamView = forwardRef<
   StreamHandle,
