@@ -201,6 +201,21 @@ function AssigneeList({
                       focusRing,
                     )}
                   >
+                    <Avatar
+                      login={person.login}
+                      avatarUrl={person.avatarUrl}
+                      size={18}
+                      title=""
+                    />
+                    {/* The login stays whole; the full name gives way. */}
+                    <span className="max-w-[70%] shrink-0 truncate">
+                      {person.login}
+                      {person.isViewer && <span className="text-muted"> (you)</span>}
+                    </span>
+                    <span className="ml-auto min-w-0 truncate text-xs text-muted">
+                      {person.name}
+                    </span>
+                    {/* Check or spinner on the right, so an unassigned list has no empty gutter. */}
                     <span className="flex w-3.5 shrink-0 justify-center">
                       {busy === person.login ? (
                         <span className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-r-transparent text-muted" />
@@ -208,21 +223,6 @@ function AssigneeList({
                         isAssigned && <CheckIcon size={14} className="text-accent" />
                       )}
                     </span>
-                    <Avatar
-                      login={person.login}
-                      avatarUrl={person.avatarUrl}
-                      size={18}
-                      title=""
-                    />
-                    <span className="min-w-0 truncate">
-                      {person.login}
-                      {person.isViewer && <span className="text-muted"> (you)</span>}
-                    </span>
-                    {person.name && (
-                      <span className="ml-auto min-w-0 truncate text-xs text-muted">
-                        {person.name}
-                      </span>
-                    )}
                   </button>
                 </li>
               );
