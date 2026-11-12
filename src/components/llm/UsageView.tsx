@@ -233,7 +233,7 @@ function TotalsCard({
 }
 
 function tokenLine(t: UsageTotals): string {
-  return `${formatTokens(totalInputTokens(t))} in (${formatTokens(t.cacheReadTokens)} from cache) · ${formatTokens(t.outputTokens)} out`;
+  return `${formatTokens(totalInputTokens(t))} in · ${formatTokens(t.outputTokens)} out`;
 }
 
 /** A simple bar list: one row per group, the bar scaled to the most expensive. */

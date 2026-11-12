@@ -1,8 +1,7 @@
 /**
  * The ordering run's rows in the Layers stream (tickets 26–29): the summary card that
  * opens the view, a layer's narrative under its header and its transition note after it (LLM
- * order), and a node's notes under its label: its explanation, the answers to questions about it
- * and the Ask box.
+ * order), and a node's notes under its label: its explanation and earlier answers about it.
  */
 import clsx from "clsx";
 import type {
@@ -17,8 +16,6 @@ import { MODEL_NAMES } from "../llm/format";
 import { revisionLabel } from "./format";
 import {
   AnswerNote,
-  AskBox,
-  AskButton,
   Expandable,
   ExplanationNote,
   LookClosely,
@@ -38,24 +35,8 @@ export interface OrderingOverlay {
   nodeAnswers: Map<string, FollowUp[]>;
   /** Answers about layers, by title (shown at the layer in LLM order). */
   layerAnswers: Map<string, FollowUp[]>;
-  /** Where the Ask box is open. */
-  asking: FollowUpTarget | null;
-  askPending: boolean;
-  askError: string | null;
-  /** Why questions can't be asked now (a stale ordering, offline, no key); null when they can. */
-  askDisabled: string | null;
-  onAsk: (target: FollowUpTarget) => void;
-  onCancelAsk: () => void;
-  onSend: (target: FollowUpTarget, question: string) => void;
   onDismiss: (nodeId: string, dismissed: boolean) => void;
   onDeleteAnswer: (followup: FollowUp) => void;
-}
-
-export function sameTarget(a: FollowUpTarget | null, b: FollowUpTarget): boolean {
-  if (!a || a.kind !== b.kind) return false;
-  if (a.kind === "node" && b.kind === "node") return a.id === b.id;
-  if (a.kind === "layer" && b.kind === "layer") return a.title === b.title;
-  return true;
 }
 
 /** The layers that show at a layer of the stream in the current order. */
@@ -63,25 +44,20 @@ function shownLayerTitles(overlay: OrderingOverlay): Set<string> {
   return new Set(overlay.layers?.map((layer) => layer.title) ?? []);
 }
 
-/** Does a node get a notes row: an explanation shown, answers, the Ask box, or (whole-file
- * nodes, which have no label) a flag. */
+/** Does a node get a notes row: an explanation shown, earlier answers, or (whole-file nodes,
+ * which have no label) a flag. */
 export function nodeHasNotes(overlay: OrderingOverlay, nodeId: string, labelled: boolean): boolean {
   const note = overlay.nodes.get(nodeId);
   return (
     (!!note?.explanation && !note.explanationDismissed) ||
     (overlay.nodeAnswers.get(nodeId)?.length ?? 0) > 0 ||
-    sameTarget(overlay.asking, { kind: "node", id: nodeId }) ||
     (!labelled && !!note?.lookClosely)
   );
 }
 
-/** Does a layer (LLM order) get an intro row: a narrative, answers or the Ask box. */
+/** Does a layer (LLM order) get an intro row: a narrative or earlier answers. */
 export function layerHasIntro(overlay: OrderingOverlay, layer: OrderingLayer): boolean {
-  return (
-    !!layer.narrative ||
-    (overlay.layerAnswers.get(layer.title)?.length ?? 0) > 0 ||
-    sameTarget(overlay.asking, { kind: "layer", title: layer.title })
-  );
+  return !!layer.narrative || (overlay.layerAnswers.get(layer.title)?.length ?? 0) > 0;
 }
 
 function Answers({
@@ -113,31 +89,11 @@ function contextOf(target: FollowUpTarget): string | undefined {
   return undefined;
 }
 
-function Ask({
-  overlay,
-  target,
-  label,
-}: {
-  overlay: OrderingOverlay;
-  target: FollowUpTarget;
-  label: string;
-}) {
-  if (!sameTarget(overlay.asking, target)) return null;
-  return (
-    <AskBox
-      repositoryId={overlay.repositoryId}
-      number={overlay.number}
-      target={target}
-      label={label}
-      pending={overlay.askPending}
-      error={overlay.askError}
-      onSend={(question) => overlay.onSend(target, question)}
-      onCancel={overlay.onCancelAsk}
-    />
-  );
-}
-
-/** The card that opens the view: the PR's summary, its cost, and questions about the whole PR. */
+/**
+ * The card that opens the view: the PR's summary, and earlier answers about the whole PR (or
+ * about a layer or node this order doesn't show). Follow-up questions can no longer be asked
+ * from the UI (removed 2026-11-12); answers asked before still show and can be deleted.
+ */
 export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
   const { ordering } = overlay;
   const layerTitles = shownLayerTitles(overlay);
@@ -151,7 +107,6 @@ export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
       (followup.target.kind === "layer" && !layerTitles.has(followup.target.title)) ||
       (followup.target.kind === "node" && !placedNodes.has(followup.target.id)),
   );
-  const target: FollowUpTarget = { kind: "pr" };
   return (
     <div className="px-4 pb-1 pt-3">
       <section
@@ -172,11 +127,6 @@ export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
           <span className="text-xs text-subtle">
             {MODEL_NAMES[ordering.run.model] ?? ordering.run.model}
           </span>
-          <AskButton
-            className="ml-auto"
-            disabledReason={overlay.askDisabled}
-            onClick={() => overlay.onAsk(target)}
-          />
         </div>
         <p className="selectable mt-1.5 whitespace-pre-line text-base">{ordering.summary}</p>
         {(ordering.unknownIds.length > 0 || ordering.unplacedByModel.length > 0) && (
@@ -187,10 +137,9 @@ export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
               `${ordering.unknownIds.length} unknown ${ordering.unknownIds.length === 1 ? "id was" : "ids were"} ignored.`}
           </p>
         )}
-        {(answers.length > 0 || sameTarget(overlay.asking, target)) && (
+        {answers.length > 0 && (
           <div className="mt-2 space-y-2">
             <Answers overlay={overlay} answers={answers} withContext />
-            <Ask overlay={overlay} target={target} label="this PR" />
           </div>
         )}
       </section>
@@ -198,7 +147,7 @@ export function SummaryCard({ overlay }: { overlay: OrderingOverlay }) {
   );
 }
 
-/** A layer's narrative under its header (LLM order), with questions about the layer. */
+/** A layer's narrative under its header (LLM order), and earlier answers about the layer. */
 export function LayerIntro({
   overlay,
   layer,
@@ -206,7 +155,6 @@ export function LayerIntro({
   overlay: OrderingOverlay;
   layer: OrderingLayer;
 }) {
-  const target: FollowUpTarget = { kind: "layer", title: layer.title };
   const answers = overlay.layerAnswers.get(layer.title) ?? [];
   const aside = layer.kind !== "placed";
   return (
@@ -219,18 +167,11 @@ export function LayerIntro({
             lines={2}
             className={clsx("min-w-0 flex-1 text-sm", aside ? "text-subtle" : "text-muted")}
           />
-          {layer.kind === "placed" && (
-            <AskButton
-              disabledReason={overlay.askDisabled}
-              onClick={() => overlay.onAsk(target)}
-            />
-          )}
         </div>
       )}
-      {(answers.length > 0 || sameTarget(overlay.asking, target)) && (
+      {answers.length > 0 && (
         <div className="mt-1.5 space-y-2">
           <Answers overlay={overlay} answers={answers} />
-          <Ask overlay={overlay} target={target} label={`the layer “${layer.title}”`} />
         </div>
       )}
     </div>
@@ -252,23 +193,19 @@ export function TransitionNote({ layer }: { layer: OrderingLayer }) {
 
 /**
  * A node's notes inside its file's card: its flag (whole-file nodes, whose file header is their
- * label), its explanation, answers about it and the Ask box.
+ * label), its explanation and earlier answers about it.
  */
 export function NodeNotes({
   overlay,
   nodeId,
-  name,
   labelled,
 }: {
   overlay: OrderingOverlay;
   nodeId: string;
-  /** How the node reads ("ShiftCalculator.compute"). */
-  name: string;
   labelled: boolean;
 }) {
   const note = overlay.nodes.get(nodeId);
   const answers = overlay.nodeAnswers.get(nodeId) ?? [];
-  const target: FollowUpTarget = { kind: "node", id: nodeId };
   return (
     <div className="px-4">
       <div className="space-y-1.5 border-x border-separator bg-surface px-3 py-1.5">
@@ -284,7 +221,6 @@ export function NodeNotes({
           />
         )}
         <Answers overlay={overlay} answers={answers} />
-        <Ask overlay={overlay} target={target} label={name} />
       </div>
     </div>
   );

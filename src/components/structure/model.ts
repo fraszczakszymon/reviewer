@@ -272,7 +272,7 @@ export type StructureRow =
 /**
  * Rows an ordering run adds (tickets 26–29): the summary card at the top, a layer's narrative
  * under its header and its transition note after its last section, and a node's notes
- * (explanation, answers, the Ask box) under its label, or under its file header for a whole-file
+ * (explanation, earlier answers) under its label, or under its file header for a whole-file
  * node.
  */
 export type OverlayRow =

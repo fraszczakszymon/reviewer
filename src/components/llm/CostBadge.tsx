@@ -17,21 +17,12 @@ export interface CostBadgeData {
 }
 
 /**
- * The full breakdown, one line each: input (with how much came from or went to the cache),
- * output, duration and cost. The badge's tooltip, and the Regenerate dropdown.
+ * The full breakdown, one line each: input (every token, cached or not: the cache split isn't
+ * shown), output, duration and cost. The badge's tooltip, and the Regenerate dropdown.
  */
 export function costDetailLines(data: CostBadgeData): string[] {
-  const cache = [
-    `${data.inputTokens.toLocaleString()} uncached`,
-    data.cacheWriteTokens !== undefined
-      ? `${data.cacheWriteTokens.toLocaleString()} written to cache`
-      : null,
-    `${data.cacheReadTokens.toLocaleString()} read from cache`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   return [
-    `Input: ${totalInputTokens(data).toLocaleString()} tokens (${cache})`,
+    `Input: ${totalInputTokens(data).toLocaleString()} tokens`,
     `Output: ${data.outputTokens.toLocaleString()} tokens`,
     data.durationMs !== undefined ? `Duration: ${formatDuration(data.durationMs)}` : null,
     `Cost: ${formatCost(data.cost)}${data.pricingDate ? ` (prices as of ${data.pricingDate})` : ""}`,

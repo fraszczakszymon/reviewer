@@ -1,7 +1,7 @@
 /**
  * How an ordering run reads in the Layers view (tickets 26–29): the summary card, layer
- * narratives and transition notes, explanations and look-closely flags, follow-up answers and
- * the Ask box.
+ * narratives and transition notes, explanations and look-closely flags, and follow-up answers
+ * asked before Ask was removed from the UI (2026-11-12).
  *
  * Everything the model wrote is a soft blue note marked ✦: never a thread (no author, no reply)
  * and never a draft (nothing is sent to GitHub). Explanations can be dismissed; answers carry
@@ -10,21 +10,11 @@
 import { XIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  errorMessage,
-  core,
-  type FollowUp,
-  type FollowUpCostEstimate,
-  type FollowUpTarget,
-  type LlmCall,
-  type RepositoryId,
-} from "../../lib/core";
+import type { FollowUp, LlmCall } from "../../lib/core";
 import "../conversation/conversation.css";
 import { Markdown } from "../conversation/Markdown";
 import { CostBadge, type CostBadgeData } from "../llm/CostBadge";
-import { MODEL_NAMES, formatCost, formatTokens } from "../llm/format";
-import { Button, Kbd, focusRing } from "../ui";
-import { questionDrafts } from "./store";
+import { focusRing } from "../ui";
 
 /** The mark of everything the model wrote. */
 export function Sparkle({ className }: { className?: string }) {
@@ -186,166 +176,6 @@ export function AnswerNote({
   );
 }
 
-function targetKey(repositoryId: RepositoryId, number: number, target: FollowUpTarget): string {
-  const what =
-    target.kind === "node" ? `n:${target.id}` : target.kind === "layer" ? `l:${target.title}` : "pr";
-  return `${repositoryId}#${number}:${what}`;
-}
-
-/** Forgets the unsent question of a target (it was asked). */
-export function clearQuestionDraft(
-  repositoryId: RepositoryId,
-  number: number,
-  target: FollowUpTarget,
-): void {
-  questionDrafts.delete(targetKey(repositoryId, number, target));
-}
-
-function estimateText(estimate: FollowUpCostEstimate): { text: string; warn: boolean } {
-  const model = MODEL_NAMES[estimate.model] ?? estimate.model;
-  const cost = formatCost(estimate.cost);
-  return estimate.cacheWarm
-    ? {
-        text: `≈ ${cost} on ${model}: continues the cached conversation (${formatTokens(estimate.prefixTokens)} tokens read from the cache).`,
-        warn: false,
-      }
-    : {
-        text: `≈ ${cost} on ${model}: the cached conversation has expired, so the PR context (${formatTokens(estimate.prefixTokens)} tokens) is sent again.`,
-        warn: true,
-      };
-}
-
-/**
- * The question box: ⌘↵ asks, Esc cancels. It shows what the question will cost first (higher
- * once the cached conversation has expired).
- */
-export function AskBox({
-  repositoryId,
-  number,
-  target,
-  label,
-  pending,
-  error,
-  onSend,
-  onCancel,
-}: {
-  repositoryId: RepositoryId;
-  number: number;
-  target: FollowUpTarget;
-  /** What it's about: "ShiftCalculator.compute", "the layer Pay", "this PR". */
-  label: string;
-  pending: boolean;
-  error: string | null;
-  onSend: (question: string) => void;
-  onCancel: () => void;
-}) {
-  const key = targetKey(repositoryId, number, target);
-  const [question, setQuestion] = useState(() => questionDrafts.get(key) ?? "");
-  const [estimate, setEstimate] = useState<
-    { state: "loading" } | { state: "ready"; estimate: FollowUpCostEstimate } | { state: "error"; message: string }
-  >({ state: "loading" });
-  const textRef = useRef<HTMLTextAreaElement>(null);
-  const targetJson = JSON.stringify(target);
-
-  useEffect(() => {
-    textRef.current?.focus();
-  }, []);
-
-  // The estimate: token counting, free. Once per box (the question barely moves it).
-  useEffect(() => {
-    let cancelled = false;
-    core
-      .estimateFollowup(repositoryId, number, JSON.parse(targetJson) as FollowUpTarget, "")
-      .then(
-        (estimate) => !cancelled && setEstimate({ state: "ready", estimate }),
-        (error) => !cancelled && setEstimate({ state: "error", message: errorMessage(error) }),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [repositoryId, number, targetJson]);
-
-  const update = (text: string) => {
-    setQuestion(text);
-    if (text) questionDrafts.set(key, text);
-    else questionDrafts.delete(key);
-  };
-  const send = () => {
-    if (pending || !question.trim()) return;
-    onSend(question.trim());
-  };
-  const hint = estimate.state === "ready" ? estimateText(estimate.estimate) : null;
-
-  return (
-    <NoteFrame className="bg-accent/[0.03]">
-      <div
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && event.metaKey) {
-            event.preventDefault();
-            event.stopPropagation();
-            send();
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            onCancel();
-          }
-        }}
-      >
-        <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted">
-          <Sparkle />
-          Ask about <span className="min-w-0 truncate font-mono text-fg">{label}</span>
-        </label>
-        <textarea
-          ref={textRef}
-          value={question}
-          rows={2}
-          disabled={pending}
-          placeholder="Your question. It continues the ordering run's conversation, with the whole PR in view."
-          className={clsx(
-            "selectable block w-full resize-y rounded-md border border-separator bg-raised px-2 py-1.5 text-sm text-fg placeholder:text-subtle",
-            focusRing,
-          )}
-          onChange={(event) => update(event.target.value)}
-        />
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <Button variant="primary" disabled={pending || !question.trim()} onClick={send}>
-            {pending ? (
-              <>
-                <Spinner /> Asking…
-              </>
-            ) : (
-              <>
-                Ask
-                {estimate.state === "ready" && ` · ≈ ${formatCost(estimate.estimate.cost)}`}
-              </>
-            )}
-          </Button>
-          <Button disabled={pending} onClick={onCancel}>
-            Cancel
-          </Button>
-          <span className="flex items-center gap-1 text-xs text-subtle">
-            <Kbd>⌘</Kbd>
-            <Kbd>↵</Kbd> ask
-          </span>
-          <span
-            className={clsx(
-              "min-w-0 flex-1 text-xs",
-              hint?.warn ? "font-medium text-warning" : "text-subtle",
-            )}
-          >
-            {estimate.state === "loading"
-              ? "Estimating the cost…"
-              : estimate.state === "error"
-                ? `Couldn't estimate the cost: ${estimate.message}`
-                : hint?.text}
-          </span>
-        </div>
-        {error && <p className="selectable mt-1.5 text-xs text-danger">{error}</p>}
-      </div>
-    </NoteFrame>
-  );
-}
-
 export function Spinner({ className }: { className?: string }) {
   return (
     <span
@@ -355,37 +185,5 @@ export function Spinner({ className }: { className?: string }) {
         className,
       )}
     />
-  );
-}
-
-/** The small "✦ Ask" action on labels, headers and the summary. */
-export function AskButton({
-  onClick,
-  disabledReason,
-  className,
-}: {
-  onClick: () => void;
-  /** Why it can't be used now (stale ordering, offline…); null when it can. */
-  disabledReason: string | null;
-  className?: string;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabledReason !== null}
-      title={disabledReason ?? "Ask a follow-up question (continues the ordering run's conversation)"}
-      className={clsx(
-        "inline-flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10 disabled:text-subtle disabled:hover:bg-transparent",
-        focusRing,
-        className,
-      )}
-      onClick={(event) => {
-        event.stopPropagation();
-        onClick();
-      }}
-    >
-      <span aria-hidden="true">✦</span>
-      Ask
-    </button>
   );
 }

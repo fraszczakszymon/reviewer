@@ -6,8 +6,8 @@
  *   lose it, a second click can't start another one, and its result (or error) shows wherever
  *   the PR's Layers view is open when it lands.
  * - **Versions.** Each PR's ordering version goes up when a run finishes, so open views reload
- *   it; the LLM cost version goes up after any LLM call, so the PR header's total follows.
- * - **Question drafts.** What's typed in an Ask box survives the box scrolling out of view.
+ *   it; the LLM cost version goes up after each run, so the PR's total in the Regenerate dropdown
+ *   follows.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { core, errorMessage, type PrOrdering, type RepositoryId } from "../../lib/core";
@@ -32,12 +32,6 @@ function prKey(repositoryId: RepositoryId, number: number): string {
 
 function bump(key: string) {
   versions.set(key, (versions.get(key) ?? 0) + 1);
-}
-
-/** After any LLM call (answered, failed or refused): the PR's cost may have changed. */
-export function bumpLlmCost(): void {
-  costVersion++;
-  emit();
 }
 
 export function useLlmCostVersion(): number {
@@ -79,9 +73,6 @@ export function useOrderingRun(repositoryId: RepositoryId, number: number) {
   const version = useSyncExternalStore(subscribe, () => versions.get(key) ?? 0);
   return { running: isRunning, error, version };
 }
-
-/** Unsent questions, per PR and target. */
-export const questionDrafts = new Map<string, string>();
 
 export type OrderingLoad =
   | { state: "loading" }

@@ -12,8 +12,7 @@ export type ShortcutSection =
   | "Diff"
   | "Comment box"
   | "Review dialog"
-  | "Draft triage"
-  | "Ask box";
+  | "Draft triage";
 
 export interface Shortcut {
   /** Keys as displayed, one entry per key cap (e.g. ["⌥", "⌘", "1–4"]). */
@@ -30,7 +29,6 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
   "Comment box",
   "Review dialog",
   "Draft triage",
-  "Ask box",
 ];
 
 export const SHORTCUTS: Shortcut[] = [
@@ -77,6 +75,4 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Draft triage", keys: ["←", "→"], description: "Previous / next draft" },
   { section: "Draft triage", keys: ["Esc"], description: "Cancel Move, else pause triage" },
 
-  { section: "Ask box", keys: ["⌘", "↵"], description: "Ask the question (shows its cost first)" },
-  { section: "Ask box", keys: ["Esc"], description: "Cancel" },
 ];

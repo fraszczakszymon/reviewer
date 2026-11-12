@@ -23,11 +23,11 @@
  * **Ordering runs** (tickets 26–29, `../ordering/`): nothing runs on its own. Generate in the
  * toolbar shows the estimate, then runs on Run. With an ordering, the summary card opens the
  * stream; "LLM order" (a global preference) reads the model's layers and node order, with
- * narratives under the layer headers (and behind their ✦ Narrative button) and transition notes
- * after each layer; "Graph order" is the engine's. In both, explanations sit under their node's
- * label (dismissible), look-closely flags show on labels and chips, and Ask (labels, layer
- * headers, the summary) opens a question box whose answers stay where they were asked. An
- * ordering made for another revision shows with a stale banner and Regenerate.
+ * narratives under the layer headers and transition notes after each layer; "Graph order" is the
+ * engine's. In both, explanations sit under their node's label (dismissible) and look-closely
+ * flags show on labels and chips. Follow-up questions (Ask) were removed from the UI on
+ * 2026-11-12; answers asked before still show where they were asked. An ordering made for
+ * another revision shows with a stale banner and Regenerate.
  */
 import { SortAscIcon, SortDescIcon, SparkleIcon, WorkflowIcon } from "@primer/octicons-react";
 import {
@@ -46,7 +46,6 @@ import {
   type DiffFile,
   type DiffView,
   type FollowUp,
-  type FollowUpTarget,
   type FollowedPr,
   type OrderingNode,
   type PrStructure,
@@ -78,9 +77,8 @@ import type { DraftsSource } from "../drafts/useComments";
 import { arrangeByOrdering, orderingShape } from "../ordering/arrange";
 import { revisionLabel } from "../ordering/format";
 import { GenerateButton, useGenerate } from "../ordering/Generate";
-import { AskButton, Spinner, clearQuestionDraft } from "../ordering/notes";
+import { Spinner } from "../ordering/notes";
 import {
-  bumpLlmCost,
   dismissRunError,
   useLlmKeySet,
   useOrdering,
@@ -304,25 +302,6 @@ export function LayersView({
     };
   }, [load, shape]);
 
-  // Questions: one Ask box at a time.
-  const [asking, setAsking] = useState<FollowUpTarget | null>(null);
-  const [askPending, setAskPending] = useState(false);
-  const [askError, setAskError] = useState<string | null>(null);
-  useEffect(() => {
-    setAsking(null);
-    setAskError(null);
-  }, [ordering?.id]);
-
-  const askDisabled = !ordering
-    ? "Generate an ordering first."
-    : ordering.stale
-      ? `This ordering was generated for revision ${revisionLabel(ordering, pinned.headOid)}. Regenerate it to ask about this revision.`
-      : keySet === false
-        ? "Add an Anthropic API key in Settings › LLM to ask questions."
-        : offline
-          ? "Offline: questions need the Anthropic API."
-          : null;
-
   const overlay = useMemo((): OrderingOverlay | null => {
     if (!ordering) return null;
     const nodes = new Map<string, OrderingNode>();
@@ -345,40 +324,6 @@ export function LayersView({
       nodes,
       nodeAnswers,
       layerAnswers,
-      asking,
-      askPending,
-      askError,
-      askDisabled,
-      onAsk: (target) => {
-        setAsking(target);
-        setAskError(null);
-      },
-      onCancelAsk: () => {
-        setAsking(null);
-        setAskError(null);
-      },
-      onSend: (target, question) => {
-        setAskPending(true);
-        setAskError(null);
-        core.askFollowup(repositoryId, number, target, question).then(
-          (followup) => {
-            updateOrdering((current) => ({
-              ...current,
-              followups: [...current.followups, followup],
-            }));
-            clearQuestionDraft(repositoryId, number, target);
-            setAsking(null);
-            setAskPending(false);
-            bumpLlmCost();
-          },
-          (error) => {
-            setAskError(errorMessage(error));
-            setAskPending(false);
-            // A failure the API billed is in the ledger too.
-            bumpLlmCost();
-          },
-        );
-      },
       onDismiss: (nodeId, dismissed) => {
         updateOrdering((current) => ({
           ...current,
@@ -405,10 +350,6 @@ export function LayersView({
     ordering,
     llmOrder,
     arranged,
-    asking,
-    askPending,
-    askError,
-    askDisabled,
     repositoryId,
     number,
     updateOrdering,
@@ -579,7 +520,6 @@ function LoadedStructure({
             return {
               flag: note?.lookClosely ?? null,
               hiddenExplanation: !!note?.explanation && note.explanationDismissed,
-              askDisabled: overlay.askDisabled,
             };
           })
         : null,
@@ -602,8 +542,7 @@ function LoadedStructure({
       const current = overlayRef.current;
       const id = nodes[index]?.node.id;
       if (!current || !id) return;
-      if (action === "ask") current.onAsk({ kind: "node", id });
-      else current.onDismiss(id, false);
+      if (action === "showExplanation") current.onDismiss(id, false);
     },
     [nodes],
   );
@@ -727,21 +666,8 @@ function LoadedStructure({
   const fileActions = useCallback(
     (_file: DiffFile, index: number): ReactNode => {
       const section = sections[index];
-      if (!section) return null;
-      // A whole-file node has no label: Ask sits in its file header.
-      const wholeFile =
-        overlay && section.nodes.length === 1 && section.nodes[0].kind === "file"
-          ? section.nodes[0]
-          : null;
-      const ask = wholeFile && overlay && (
-        <AskButton
-          key="ask"
-          disabledReason={overlay.askDisabled}
-          onClick={() => overlay.onAsk({ kind: "node", id: wholeFile.id })}
-        />
-      );
-      if (section.alsoIn.length === 0) return ask || null;
-      const links = section.alsoIn.map((ref) => {
+      if (!section || section.alsoIn.length === 0) return null;
+      return section.alsoIn.map((ref) => {
         const target = sections.findIndex(
           (other) => other.file === section.file && layers[other.layer]?.number === ref.number,
         );
@@ -761,14 +687,8 @@ function LoadedStructure({
           </button>
         );
       });
-      return (
-        <>
-          {ask}
-          {links}
-        </>
-      );
     },
-    [sections, layers, overlay],
+    [sections, layers],
   );
 
   const stream = useReviewStream({
@@ -1007,19 +927,6 @@ function LoadedStructure({
               onToggleCollapsed={() => toggleLayer(layer)}
               applied={layerStateOf(layer)}
               onToggleApplied={() => onToggleLayerApplied(layer)}
-              ask={
-                overlay && meta?.kind === "placed"
-                  ? {
-                      disabled: overlay.askDisabled,
-                      onClick: () => {
-                        overlay.onAsk({ kind: "layer", title: meta.title });
-                        // The box opens under the layer's header.
-                        expandLayer(layer);
-                        streamRef.current?.scrollToRow(model.layerRows[layer], "top");
-                      },
-                    }
-                  : null
-              }
             />
           );
         }
@@ -1058,7 +965,6 @@ function LoadedStructure({
             <NodeNotes
               overlay={overlay}
               nodeId={entry.node.id}
-              name={nodeName(entry.node)}
               labelled={entry.labelled}
             />
           ) : null;
