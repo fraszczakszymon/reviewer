@@ -7,6 +7,7 @@ use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
 use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
+use reviewer_core::{Assignable, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
 use reviewer_core::{Avatar, AvatarSource};
 use reviewer_core::{
@@ -24,7 +25,6 @@ use reviewer_core::{LlmSettings, PrLlmCost, UsageReport, UsageRun, llm::PricingV
 use reviewer_core::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
 };
-use reviewer_core::{NoiseFile, NoiseSettings, TestSettings};
 use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
 use reviewer_llm::PricingTable;
@@ -497,6 +497,34 @@ pub async fn noise_preview(
 ) -> Result<Vec<NoiseFile>, ErrorMessage> {
     with_core(app, move |core| {
         core.noise_preview(repository_id, number, settings)
+    })
+    .await
+}
+
+/// Everyone who can be assigned to the repository's PRs (R12), you first.
+#[tauri::command]
+pub async fn assignable_users(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    refresh: bool,
+) -> Result<Vec<Assignable>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.assignable_users(repository_id, refresh)
+    })
+    .await
+}
+
+/// Assigns or unassigns someone on a PR (W9); assigning yourself also follows it.
+#[tauri::command]
+pub async fn set_pull_request_assignee(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    login: String,
+    assigned: bool,
+) -> Result<AssigneeChange, ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_pull_request_assignee(repository_id, number, &login, assigned)
     })
     .await
 }

@@ -103,6 +103,10 @@ pub enum CoreError {
     #[error("{message}")]
     InvalidTestGlobs { message: String },
 
+    /// Someone who isn't assignable in the repository, phrased for the user.
+    #[error("{message}")]
+    InvalidAssignee { message: String },
+
     #[error("That draft doesn't exist any more (it was published or deleted).")]
     DraftNotFound { id: i64 },
 
@@ -187,6 +191,7 @@ impl CoreError {
             Self::RevisionNotFound { .. } => "revision_not_found",
             Self::Structure { .. } => "structure",
             Self::InvalidTestGlobs { .. } => "invalid_test_globs",
+            Self::InvalidAssignee { .. } => "invalid_assignee",
             Self::DraftNotFound { .. } => "draft_not_found",
             Self::InvalidDraft { .. } => "invalid_draft",
             Self::Editor { .. } => "editor",

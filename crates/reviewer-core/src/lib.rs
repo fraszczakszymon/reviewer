@@ -34,6 +34,7 @@
 
 pub mod access;
 pub mod adopt;
+pub mod assignees;
 pub mod audit;
 pub mod avatars;
 pub mod catalog;
@@ -68,6 +69,7 @@ use reviewer_github::{Client, GitHub};
 
 pub use access::{AccessMode, ConnectionCheck, ConnectionTest, GitHubAccess};
 pub use adopt::{AdoptedReview, PendingReviewCheck};
+pub use assignees::{Assignable, AssigneeChange};
 pub use audit::AuditEntry;
 pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};
 pub use catalog::CatalogOperation;
@@ -220,6 +222,8 @@ pub struct Core {
     llm: std::sync::RwLock<Option<SharedLlm>>,
     /// PRs with an ordering run in flight (see [`ordering`]).
     ordering_runs: ordering::RunGuard,
+    /// Who can be assigned, per repository, for this session (see [`assignees`]).
+    assignables: assignees::AssignableCache,
 }
 
 impl Core {
@@ -251,6 +255,7 @@ impl Core {
             publish_lock: Mutex::new(()),
             llm: std::sync::RwLock::new(config.llm),
             ordering_runs: ordering::RunGuard::default(),
+            assignables: assignees::AssignableCache::default(),
         })
     }
 

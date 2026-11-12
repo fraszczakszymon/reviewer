@@ -1089,6 +1089,22 @@ export interface NoiseFile {
   neverNoise: NoiseSource | null;
 }
 
+/** Someone who can be assigned to a repository's PRs. */
+export interface Assignable {
+  login: string;
+  name: string | null;
+  avatarUrl: string | null;
+  /** It's you (listed first). */
+  isViewer: boolean;
+}
+
+/** What assigning or unassigning did. */
+export interface AssigneeChange {
+  assignees: PrAssignee[];
+  /** The PR, when assigning yourself just followed it. */
+  followed: FollowedPr | null;
+}
+
 /** A repository's extra test-file globs, on top of the built-in ones. */
 export interface TestSettings {
   globs: string[];
@@ -1495,6 +1511,17 @@ export const core = {
   /** Which files of a followed PR are noise and why, optionally under unsaved settings. */
   noisePreview: (repositoryId: RepositoryId, number: number, settings?: NoiseSettings) =>
     call<NoiseFile[]>("noise_preview", { repositoryId, number, settings: settings ?? null }),
+  /** Everyone who can be assigned to the repository's PRs (R12, cached per session), you first. */
+  assignableUsers: (repositoryId: RepositoryId, refresh = false) =>
+    call<Assignable[]>("assignable_users", { repositoryId, refresh }),
+  /** Assigns or unassigns `login` on a PR (W9); assigning yourself also follows it. */
+  setPullRequestAssignee: (
+    repositoryId: RepositoryId,
+    number: number,
+    login: string,
+    assigned: boolean,
+  ) =>
+    call<AssigneeChange>("set_pull_request_assignee", { repositoryId, number, login, assigned }),
   /** The repository's extra test-file globs and the built-in ones. */
   testSettings: (repositoryId: RepositoryId) =>
     call<TestSettings>("test_settings", { repositoryId }),

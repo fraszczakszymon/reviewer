@@ -82,6 +82,8 @@ pub fn run() {
             commands::reset_noise_settings,
             commands::noise_preview,
             commands::test_settings,
+            commands::assignable_users,
+            commands::set_pull_request_assignee,
             commands::set_test_settings,
             commands::move_to_revision,
             commands::applied_match_scope,

@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { useState, type ReactNode } from "react";
-import { core, showRepositoryMenu, type Repository } from "../lib/core";
+import { core, showRepositoryMenu, type FollowedPr, type Repository } from "../lib/core";
 import { displayPath } from "../lib/format";
 import {
   BranchIcon,
@@ -35,6 +35,7 @@ export function RepositoryView({
   onFollowMany,
   onOpenPr,
   onListLoaded,
+  onFollowedByAssignment,
 }: {
   repository: Repository;
   banner?: ReactNode;
@@ -46,6 +47,8 @@ export function RepositoryView({
   onFollowMany: FollowMany;
   onOpenPr: (number: number) => void;
   onListLoaded?: () => void;
+  /** Assigning yourself followed a PR. */
+  onFollowedByAssignment: (pr: FollowedPr) => void;
 }) {
   // Kept while switching repositories, so you stay on the tab you use.
   const [tab, setTab] = useState<TabId>("pullRequests");
@@ -132,6 +135,8 @@ export function RepositoryView({
             onFollowMany={onFollowMany}
             onOpen={onOpenPr}
             onLoaded={onListLoaded}
+            onError={onError}
+            onFollowedByAssignment={onFollowedByAssignment}
           />
         </div>
         {tab === "info" && (

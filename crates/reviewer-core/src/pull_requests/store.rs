@@ -85,6 +85,59 @@ pub(super) fn load(
     Ok((loaded_at, entries))
 }
 
+/// The node id of PR `number` as a cached list has it (empty when none does).
+pub(crate) fn node_id(
+    conn: &Connection,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<String> {
+    let mut stmt = conn.prepare(
+        "SELECT entry FROM pull_request_list_entries WHERE repository_id = ?1 AND number = ?2",
+    )?;
+    let entries = stmt.query_map(params![repository_id.0, number as i64], |row| {
+        row.get::<_, String>(0)
+    })?;
+    for entry in entries {
+        if let Ok(row) = serde_json::from_str::<PullRequestRow>(&entry?)
+            && !row.node_id.is_empty()
+        {
+            return Ok(row.node_id);
+        }
+    }
+    Ok(String::new())
+}
+
+/// Writes PR `number`'s assignees into every cached list holding it.
+pub(crate) fn set_assignees(
+    conn: &Connection,
+    repository_id: RepositoryId,
+    number: u64,
+    assignees: &[super::PrAssignee],
+) -> Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT filter, entry FROM pull_request_list_entries WHERE repository_id = ?1 AND number = ?2",
+    )?;
+    let entries: Vec<(String, String)> = stmt
+        .query_map(params![repository_id.0, number as i64], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    for (filter, entry) in entries {
+        let Ok(mut row) = serde_json::from_str::<PullRequestRow>(&entry) else {
+            continue;
+        };
+        row.assignees = assignees.to_vec();
+        let entry = serde_json::to_string(&row)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        conn.execute(
+            "UPDATE pull_request_list_entries SET entry = ?1
+              WHERE repository_id = ?2 AND filter = ?3 AND number = ?4",
+            params![entry, repository_id.0, filter, number as i64],
+        )?;
+    }
+    Ok(())
+}
+
 /// Your GitHub login as R1 last reported it (`github_viewer`).
 pub(super) fn viewer_login(conn: &Connection) -> Result<Option<String>> {
     Ok(conn

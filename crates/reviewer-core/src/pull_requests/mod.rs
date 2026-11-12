@@ -8,7 +8,7 @@
 //! and yours ([`PullRequestList::mine`]), split off here by author against your GitHub login, so
 //! one R3 load serves both. The login is the one R1 last reported, stored so it works offline.
 
-mod store;
+pub(crate) mod store;
 
 use std::collections::{HashMap, HashSet};
 
@@ -93,6 +93,9 @@ pub struct PullRequestList {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PullRequestRow {
+    /// The PR's node id (what W9 assigns on). Empty in lists cached before it was kept.
+    #[serde(default)]
+    pub node_id: String,
     pub number: u64,
     pub title: String,
     pub url: String,
@@ -387,6 +390,7 @@ fn with_stack_context(
 impl PullRequestRow {
     fn new(pr: PullRequestSummary, ci: Option<CiSummary>, matches_filter: bool) -> Self {
         PullRequestRow {
+            node_id: pr.id,
             number: pr.number,
             title: pr.title,
             url: pr.url,

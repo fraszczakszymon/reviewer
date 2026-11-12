@@ -435,6 +435,13 @@ export default function App() {
               onFollowMany={(numbers, onProgress) => followPrs(selected.id, numbers, onProgress)}
               onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
               onListLoaded={reloadRepositoriesQuietly}
+              onFollowedByAssignment={(pr) => {
+                reloadFollowedQuietly();
+                showNotice(
+                  "info",
+                  `Assigned to you and following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
+                );
+              }}
             />
             </FollowedPrsContext.Provider>
           ) : repositories ? (

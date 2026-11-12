@@ -5,6 +5,7 @@ import {
   CoreError,
   core,
   errorMessage,
+  type AssigneeChange,
   type CiSummary,
   type FollowedPr,
   type PrStack,
@@ -13,7 +14,8 @@ import {
   type PullRequestRow,
   type Repository,
 } from "../../lib/core";
-import { Avatar, AvatarStack, prefetchAvatars } from "../avatar/Avatar";
+import { Avatar, prefetchAvatars } from "../avatar/Avatar";
+import { AssigneeButton } from "./AssigneeMenu";
 import { ChevronDownIcon, PullRequestIcon, WarningIcon } from "../icons";
 import { NewRepliesBadge } from "../threads/NewReplies";
 import { Badge, Button, Kbd, RichText, focusRing } from "../ui";
@@ -149,6 +151,8 @@ export function PullRequestList({
   onFollowMany,
   onOpen,
   onLoaded,
+  onError,
+  onFollowedByAssignment,
 }: {
   repository: Repository;
   /** On screen: ⌘R refreshes. */
@@ -163,6 +167,9 @@ export function PullRequestList({
   onOpen: (number: number) => void;
   /** Called after each successful refresh. */
   onLoaded?: () => void;
+  onError: (error: unknown) => void;
+  /** Assigning yourself followed a PR (the core already did): reload what's followed. */
+  onFollowedByAssignment: (pr: FollowedPr) => void;
 }) {
   const [list, setList] = useState<List | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -175,6 +182,24 @@ export function PullRequestList({
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
   const now = useNow();
+
+  // An assignment changed a PR's assignees: show them at once (the core updated its cache).
+  const onAssigned = useCallback(
+    (number: number, change: AssigneeChange) => {
+      setList((current) =>
+        current
+          ? {
+              ...current,
+              pullRequests: current.pullRequests.map((pr) =>
+                pr.number === number ? { ...pr, assignees: change.assignees } : pr,
+              ),
+            }
+          : current,
+      );
+      if (change.followed) onFollowedByAssignment(change.followed);
+    },
+    [onFollowedByAssignment],
+  );
 
   const refresh = useCallback(async () => {
     const request = ++latestRequest.current;
@@ -324,6 +349,9 @@ export function PullRequestList({
                     }
                     onFollowStack={() => void followStack(pending)}
                     onOpen={() => onOpen(number)}
+                    repositoryId={repository.id}
+                    onAssigned={(change) => onAssigned(number, change)}
+                    onError={onError}
                   />
                 </li>
               );
@@ -549,6 +577,9 @@ function PrRow({
   onFollow,
   onFollowStack,
   onOpen,
+  repositoryId,
+  onAssigned,
+  onError,
 }: {
   pr: PullRequestRow;
   depth: number;
@@ -568,9 +599,11 @@ function PrRow({
   onFollow: (wholeStack: boolean) => void;
   onFollowStack: () => void;
   onOpen: () => void;
+  repositoryId: Repository["id"];
+  onAssigned: (change: AssigneeChange) => void;
+  onError: (error: unknown) => void;
 }) {
   const { base, head } = branches(pr);
-  const assignees = pr.assignees.map((a) => a.login);
   return (
     <div
       role={followed ? "button" : undefined}
@@ -654,11 +687,12 @@ function PrRow({
         <FollowStackEye stackSize={stackSize} disabled={busy} onFollowStack={onFollowStack} />
       )}
       <CiIndicator ci={pr.ci} />
-      <AvatarStack
-        people={pr.assignees}
-        size={20}
-        label={assignees.length > 0 ? `Assigned to ${listOf(assignees)}` : undefined}
-        emptyLabel="No assignee"
+      <AssigneeButton
+        repositoryId={repositoryId}
+        number={pr.number}
+        assignees={pr.assignees}
+        onChanged={onAssigned}
+        onError={onError}
       />
       <FollowEye
         number={pr.number}
@@ -670,11 +704,6 @@ function PrRow({
       />
     </div>
   );
-}
-
-function listOf(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
 function CiIndicator({ ci }: { ci: CiSummary | null }) {
