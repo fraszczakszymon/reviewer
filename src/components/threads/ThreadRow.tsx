@@ -4,7 +4,7 @@
  */
 import clsx from "clsx";
 import { CommentDiscussionIcon } from "@primer/octicons-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Thread } from "../../lib/core";
 import type { RowContext } from "../diff/rows";
 import { threadLocation } from "./format";
@@ -22,12 +22,13 @@ function Card({ children }: { children: ReactNode }) {
 }
 
 export function ThreadRowView({ row, context }: { row: ThreadRow; context: RowContext }) {
+  const box = useRef<HTMLDivElement>(null);
   const threads = context.threads;
   if (!threads) return null;
   const { item } = row;
   return (
     <Card>
-      <div className="py-1.5 pl-[3.25rem] pr-3">
+      <div ref={box} className="py-1.5 pl-[3.25rem] pr-3">
         {item.kind === "hidden" ? (
           <HiddenThreads
             threads={item.threads}
@@ -38,7 +39,12 @@ export function ThreadRowView({ row, context }: { row: ThreadRow; context: RowCo
           <ThreadCard
             thread={item.thread}
             collapsed={threads.isCollapsed(item.thread)}
-            onToggle={() => threads.onToggle(item.thread)}
+            onToggle={() => {
+              // Expanding scrolls the thread up into view; folding leaves the scroll alone.
+              const expanding = threads.isCollapsed(item.thread);
+              threads.onToggle(item.thread);
+              if (expanding && box.current) threads.reveal?.(box.current);
+            }}
             onReply={threads.onReply}
           />
         )}

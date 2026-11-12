@@ -199,6 +199,7 @@ function streamModelHandle(
         scrollToRow: (row, align) => handle.scrollToRow(at(row), align),
         topRow: () => Math.max(0, lastAtOrBefore(map, handle.topRow())),
         isRangeVisible: (first, last) => handle.isRangeVisible(at(first), at(last)),
+        revealElement: handle.revealElement,
       };
     },
   };
@@ -229,6 +230,10 @@ export function useReviewStream<M extends ArrangedModel>({
   /** An item just expanded: once the stream shows its rows, its header goes to the top. */
   const [revealFile, setRevealFile] = useState<number | null>(null);
   const streamRef = useRef<StreamHandle>(null);
+  const revealElement = useCallback(
+    (element: HTMLElement) => streamRef.current?.revealElement(element),
+    [],
+  );
   const highlighter = useMemo(() => new Highlighter(), []);
 
   const reviewNumber = number ?? undefined;
@@ -327,6 +332,7 @@ export function useReviewStream<M extends ArrangedModel>({
     files,
     states: modelStates,
     baseModel,
+    reveal: revealElement,
   });
   const arrangedRef = useRef<M | null>(null);
   const commentStream = useMemo(() => streamModelHandle(streamRef, arrangedRef), []);

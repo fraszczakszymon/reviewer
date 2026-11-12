@@ -27,6 +27,8 @@ export interface RowThreads {
   /** Per file of the view: threads placed in it, and how many are unresolved. */
   fileThreads: { total: number; open: number }[];
   onReply?: (thread: Thread) => void;
+  /** Brings an expanded thread's card into view (the stream scrolls to it). */
+  reveal?: (element: HTMLElement) => void;
 }
 
 export function useThreads({
@@ -35,6 +37,7 @@ export function useThreads({
   files,
   states,
   baseModel,
+  reveal,
 }: {
   source: ThreadsSource | undefined;
   view: DiffView;
@@ -42,6 +45,8 @@ export function useThreads({
   files: DiffFile[];
   states: Record<number, FileState>;
   baseModel: StreamModel;
+  /** Scrolls an expanded thread into view. */
+  reveal?: (element: HTMLElement) => void;
 }): { model: StreamModel; threads: RowThreads | null; outdated: Thread[] } {
   // Threads placed on another revision than the one shown (mid-reload after a move) wait.
   const data = source?.data?.headOid === view.commits.head ? source.data : null;
@@ -90,9 +95,9 @@ export function useThreads({
   const threads = useMemo<RowThreads | null>(
     () =>
       placed
-        ? { isCollapsed, onToggle, onToggleHidden, fileThreads, onReply }
+        ? { isCollapsed, onToggle, onToggleHidden, fileThreads, onReply, reveal }
         : null,
-    [placed, isCollapsed, onToggle, onToggleHidden, fileThreads, onReply],
+    [placed, isCollapsed, onToggle, onToggleHidden, fileThreads, onReply, reveal],
   );
   return { model, threads, outdated: data?.outdated ?? NONE };
 }

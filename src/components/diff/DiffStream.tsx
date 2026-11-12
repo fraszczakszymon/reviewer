@@ -69,6 +69,11 @@ export interface StreamHandle {
   topRow(): number;
   /** Whether any of rows `first..=last` is in view below the pinned headers. */
   isRangeVisible(first: number, last: number): boolean;
+  /**
+   * Once a change that grows `element` (an expanded thread) has rendered, scroll so it starts
+   * below the pinned headers, unless it is already fully in view.
+   */
+  revealElement(element: HTMLElement): void;
 }
 
 /** The host's band: rows pinned above the file header, each until the next one arrives. */
@@ -79,6 +84,9 @@ export interface StreamBand {
 }
 
 const DIFF_ROW_TYPES: ReadonlySet<string> = new Set(Object.keys(ROW_HEIGHT));
+
+/** Space left above an element `revealElement` scrolls to. */
+const REVEAL_GAP = 8;
 
 export function isDiffRow(row: StreamRow | undefined): row is Row {
   return !!row && DIFF_ROW_TYPES.has(row.type);
@@ -358,6 +366,23 @@ export const DiffStream = forwardRef<
         if (start === undefined || end === undefined || !element) return false;
         const offset = element.scrollTop;
         return end > offset + pinnedHeight && start < offset + element.clientHeight;
+      },
+      revealElement: (element) => {
+        // Two frames: the first lays out the grown row, the second runs after the virtualizer
+        // measured it (it may move the scroll position for a row that starts above the top).
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const scroller = scrollRef.current;
+            if (!scroller || !element.isConnected) return;
+            // Below the file header and the hunk header that pins under it.
+            const clear = pinnedHeight + ROW_HEIGHT.hunk;
+            const view = scroller.getBoundingClientRect();
+            const box = element.getBoundingClientRect();
+            const top = box.top - view.top;
+            if (top >= clear && box.bottom - view.top <= scroller.clientHeight) return;
+            virtualizer.scrollToOffset(Math.max(0, scroller.scrollTop + top - clear - REVEAL_GAP));
+          }),
+        );
       },
     };
   }, [virtualizer, fileRows, bandHeight, pinnedHeight]);
