@@ -12,11 +12,13 @@ import { bumpNoiseVersion } from "../../lib/noiseVersion";
 import { useFollowedPrsOf } from "../prs/sync";
 import { Badge, Button, focusRing } from "../ui";
 
-/** A layer being edited: a stable key for React and drag, the name and one glob per line. */
+/** A layer being edited: a stable key for React and drag, the name, one glob per line, and
+ * whether it claims its files first. */
 interface DraftLayer {
   key: number;
   name: string;
   globs: string;
+  priority: boolean;
 }
 
 function toDraft(layers: LayerEntry[], nextKey: () => number): DraftLayer[] {
@@ -24,6 +26,7 @@ function toDraft(layers: LayerEntry[], nextKey: () => number): DraftLayer[] {
     key: nextKey(),
     name: layer.name,
     globs: layer.globs.join("\n"),
+    priority: layer.priority,
   }));
 }
 
@@ -34,12 +37,15 @@ function toEntries(draft: DraftLayer[]): LayerEntry[] {
       .split("\n")
       .map((glob) => glob.trim())
       .filter((glob) => glob !== ""),
+    // Same key order as the core's JSON, so "dirty" compares like for like.
+    priority: layer.priority,
   }));
 }
 
 /**
- * The repository's layer rules: an ordered list of layers (name + globs). Reading order follows
- * the list, and so does the wrong-direction check of the Layers view.
+ * The repository's layer rules: an ordered list of layers (name, globs, priority). Reading order
+ * follows the list, and so does the wrong-direction check of the Layers view. A priority layer
+ * claims its files before the layers above it; a `**` layer takes whatever is left.
  */
 export function LayersSection({
   repository,
@@ -129,9 +135,13 @@ export function LayersSection({
       </div>
       <p className="max-w-2xl text-sm text-muted">
         The Layers view groups files into these layers. Reading order follows this list: the
-        top layer is read first when reading dependencies first. A file goes to the first layer
-        with a matching glob, and files matching none are placed by dependency depth. Dependencies
-        that point up the list are flagged as pointing the wrong way.
+        top layer is read first when reading dependencies first. A file goes to the first
+        priority layer with a matching glob, else to the first other layer with one (so tests
+        can be read last yet claim test files inside a domain folder). A layer with the glob{" "}
+        <code className="font-mono">**</code> takes only what no other layer matches; without
+        one, such files go to a final “other” layer. Dependencies that point up the list are
+        flagged as pointing the wrong way, except to or from the <code className="font-mono">**</code>{" "}
+        layer.
       </p>
       {view === null ? (
         <p className="text-sm text-subtle">Loading…</p>
@@ -178,6 +188,18 @@ export function LayersSection({
                       focusRing,
                     )}
                   />
+                  <label
+                    className="flex shrink-0 items-center gap-1.5 text-xs text-muted"
+                    title="Claims its files before the layers above it, e.g. tests inside a domain folder"
+                  >
+                    <input
+                      type="checkbox"
+                      className="accent-[rgb(var(--accent))]"
+                      checked={layer.priority}
+                      onChange={(event) => update(layer.key, { priority: event.target.checked })}
+                    />
+                    Priority
+                  </label>
                   <button
                     type="button"
                     aria-label={`Move ${layer.name || "layer"} up`}
@@ -225,14 +247,17 @@ export function LayersSection({
           </ol>
           {draft.length === 0 && (
             <p className="text-sm text-subtle">
-              No layers: every file is placed by dependency depth.
+              No layers: every file goes to one “other” layer, in dependency order.
             </p>
           )}
           <div className="flex items-center gap-2">
             <Button
               disabled={busy}
               onClick={() =>
-                setDraft((layers) => [...layers, { key: nextKey(), name: "", globs: "" }])
+                setDraft((layers) => [
+                  ...layers,
+                  { key: nextKey(), name: "", globs: "", priority: false },
+                ])
               }
             >
               Add layer
@@ -353,7 +378,7 @@ function LayerPreview({
                   <Badge>{file.layer}</Badge>
                 ) : (
                   <span className="text-xs text-subtle">
-                    No rule (placed by dependency depth)
+                    No rule (goes to “other”)
                   </span>
                 )}
               </span>

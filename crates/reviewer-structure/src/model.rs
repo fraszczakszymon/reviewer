@@ -140,9 +140,9 @@ pub struct ModuleGroup {
 pub enum LayerPlacement {
     /// Files matching the layer rule at this index of [`Structure::rules`].
     Rule { index: usize },
-    /// Nodes of files matching no rule, at this depth (0 = no changed dependencies) in the
-    /// dependency graph among such nodes.
-    GraphDepth { depth: u32 },
+    /// Nodes of files matching no rule: one final "other" layer, in dependency order like any
+    /// layer. (Repositories with a catch-all rule, as every preset has, never get it.)
+    Unmatched,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

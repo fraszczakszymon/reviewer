@@ -1,8 +1,8 @@
 //! Placing nodes in layers and ordering them.
 //!
-//! - A node's layer is the first rule matching its path. Nodes of files matching no rule are
-//!   placed by depth in the dependency graph among such nodes, in "depth N" layers after the
-//!   rule layers.
+//! - A node's layer is the rule its path goes to (priority rules first, catch-alls last; see
+//!   [`LayerRules`]). Nodes of files matching no rule go to one "other" layer after the rule
+//!   layers.
 //! - Within a layer, modules, then files within a module, then nodes within a file are each
 //!   put in topological order (dependencies first), with strongly connected components kept
 //!   together and ties broken by path, then position, then id.
@@ -25,7 +25,7 @@ type LayerPlan = Vec<(String, Vec<(String, Vec<usize>)>)>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum LayerKey {
     Rule { rank: i32, index: usize },
-    Depth(u32),
+    Unmatched,
 }
 
 pub(crate) fn arrange(
@@ -40,15 +40,13 @@ pub(crate) fn arrange(
     let deps: Vec<(usize, usize)> = edges.iter().map(|e| (e.from, e.to)).collect();
 
     let rule_of: Vec<Option<usize>> = drafts.iter().map(|d| matcher.rule_for(&d.path)).collect();
-    let unmatched: Vec<usize> = (0..n).filter(|&i| rule_of[i].is_none()).collect();
-    let depth_of = graph_depths(&unmatched, &deps);
     let key_of: Vec<LayerKey> = (0..n)
         .map(|i| match rule_of[i] {
             Some(index) => LayerKey::Rule {
                 rank: rules.layers[index].rank,
                 index,
             },
-            None => LayerKey::Depth(depth_of.get(&i).copied().unwrap_or(0)),
+            None => LayerKey::Unmatched,
         })
         .collect();
 
@@ -69,7 +67,7 @@ pub(crate) fn arrange(
     let max_rank = rules.layers.iter().map(|r| r.rank).max();
     let layer_name = |key: LayerKey| match key {
         LayerKey::Rule { index, .. } => rules.layers[index].name.clone(),
-        LayerKey::Depth(d) => format!("depth {}", d + 1),
+        LayerKey::Unmatched => "other".to_string(),
     };
 
     // "Also in": other layers holding nodes of the same file.
@@ -94,9 +92,13 @@ pub(crate) fn arrange(
             .collect()
     };
 
-    // Links, with wrong-direction flags (a dependency on a layer of higher rank).
+    // Links, with wrong-direction flags (a dependency on a layer of higher rank). Catch-alls
+    // and unmatched files hold whatever the rules don't place, so they're never checked.
+    let catch_all: Vec<bool> = rules.layers.iter().map(|r| r.is_catch_all()).collect();
     let wrong = |a: usize, b: usize| match (rule_of[a], rule_of[b]) {
-        (Some(ra), Some(rb)) => rules.layers[rb].rank > rules.layers[ra].rank,
+        (Some(ra), Some(rb)) if !catch_all[ra] && !catch_all[rb] => {
+            rules.layers[rb].rank > rules.layers[ra].rank
+        }
         _ => false,
     };
     let node_key = |i: usize| {
@@ -245,11 +247,11 @@ pub(crate) fn arrange(
             name: layer_name(key),
             rank: match key {
                 LayerKey::Rule { rank, .. } => rank,
-                LayerKey::Depth(d) => max_rank.map_or(0, |m| m + 1) + d as i32,
+                LayerKey::Unmatched => max_rank.map_or(0, |m| m + 1),
             },
             placement: match key {
                 LayerKey::Rule { index, .. } => LayerPlacement::Rule { index },
-                LayerKey::Depth(depth) => LayerPlacement::GraphDepth { depth },
+                LayerKey::Unmatched => LayerPlacement::Unmatched,
             },
             modules: modules
                 .into_iter()
@@ -325,36 +327,6 @@ fn project(deps: &[(usize, usize)], group_of: &HashMap<usize, usize>) -> Vec<Vec
         list.dedup();
     }
     adj
-}
-
-/// Depth of each node in the dependency graph restricted to `members`: 0 without
-/// dependencies, else one more than its deepest dependency (cycles share a depth).
-fn graph_depths(members: &[usize], deps: &[(usize, usize)]) -> HashMap<usize, u32> {
-    let local: HashMap<usize, usize> = members.iter().enumerate().map(|(p, &i)| (i, p)).collect();
-    let adj = project(deps, &local);
-    let adj: Vec<Vec<usize>> = (0..members.len())
-        .map(|p| adj.get(p).cloned().unwrap_or_default())
-        .collect();
-    let keys: Vec<usize> = (0..members.len()).collect();
-    let mut depth = vec![0u32; members.len()];
-    for group in order_groups(&adj, &keys, true) {
-        let in_group: HashSet<usize> = group.iter().copied().collect();
-        let d = group
-            .iter()
-            .flat_map(|&v| &adj[v])
-            .filter(|w| !in_group.contains(w))
-            .map(|&w| depth[w] + 1)
-            .max()
-            .unwrap_or(0);
-        for &v in &group {
-            depth[v] = d;
-        }
-    }
-    members
-        .iter()
-        .enumerate()
-        .map(|(p, &i)| (i, depth[p]))
-        .collect()
 }
 
 /// Topological order of items `0..adj.len()`, where `adj[a]` lists what `a` depends on.
@@ -489,16 +461,6 @@ mod tests {
         assert_eq!(
             order_groups(&adj, &keys, false),
             vec![vec![3], vec![0], vec![2, 1]]
-        );
-    }
-
-    #[test]
-    fn graph_depth_counts_longest_dependency_chain() {
-        // 10 → 11 → 12, 13 → 12
-        let depths = graph_depths(&[10, 11, 12, 13], &[(10, 11), (11, 12), (13, 12)]);
-        assert_eq!(
-            (depths[&12], depths[&11], depths[&13], depths[&10]),
-            (0, 1, 1, 2)
         );
     }
 }

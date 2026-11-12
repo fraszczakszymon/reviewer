@@ -1093,6 +1093,8 @@ export interface NoiseFile {
 export interface LayerEntry {
   name: string;
   globs: string[];
+  /** Claims its files before the layers above it (tests, docs). */
+  priority: boolean;
 }
 
 /** The layer rules in use: top = read first when reading dependencies first. */
@@ -1220,8 +1222,8 @@ export interface StructureModule {
 
 export type LayerPlacement =
   | { type: "rule"; index: number }
-  /** Files matching no layer rule, by depth in the dependency graph (0 = no dependencies). */
-  | { type: "graph_depth"; depth: number };
+  /** Files matching no layer rule: one final "other" layer. */
+  | { type: "unmatched" };
 
 export interface StructureLayer {
   /** 1-based position in reading order (`Layer 2/4`). */
@@ -1239,7 +1241,10 @@ export type LayerRulesOrigin = { type: "detected"; presets: LayerPreset[] } | { 
 export interface LayerRule {
   name: string;
   rank: number;
+  /** A layer with the glob `**` is a catch-all: it takes only what no other layer matches. */
   globs: string[];
+  /** Claims its files before the layers listed above it; absent when false. */
+  priority?: boolean;
 }
 
 export interface LayerRules {

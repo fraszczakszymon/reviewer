@@ -75,11 +75,13 @@ pub(super) fn build(
         .map(|layer| LayerInput {
             name: layer.name.clone(),
             description: match layer.placement {
-                LayerPlacement::GraphDepth { depth } => Some(format!(
-                    "Files that match no layer rule, at depth {} of the dependency graph.",
-                    depth + 1
-                )),
-                LayerPlacement::Rule { .. } => None,
+                LayerPlacement::Unmatched => Some("Files that match no layer rule.".into()),
+                LayerPlacement::Rule { index } => structure
+                    .rules
+                    .layers
+                    .get(index)
+                    .filter(|rule| rule.is_catch_all())
+                    .map(|_| "Files that no other layer rule matches.".into()),
             },
         })
         .collect();

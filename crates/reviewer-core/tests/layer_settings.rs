@@ -67,6 +67,14 @@ fn entry(name: &str, globs: &[&str]) -> LayerEntry {
     LayerEntry {
         name: name.into(),
         globs: globs.iter().map(|g| (*g).into()).collect(),
+        priority: false,
+    }
+}
+
+fn priority(name: &str, globs: &[&str]) -> LayerEntry {
+    LayerEntry {
+        priority: true,
+        ..entry(name, globs)
     }
 }
 
@@ -100,10 +108,26 @@ fn the_default_is_the_detected_preset() {
     let view = pr.core.layer_rules_view(pr.id).unwrap();
     assert!(!view.customised);
     assert_eq!(view.preset.as_deref(), Some("Python clean architecture"));
+    // The preset's code layers between docs (read first) and other and tests (read last).
     assert_eq!(
         names(&view.layers),
-        ["domain", "application", "infrastructure", "presentation"]
+        [
+            "docs",
+            "domain",
+            "application",
+            "infrastructure",
+            "presentation",
+            "other",
+            "tests"
+        ]
     );
+    let flagged: Vec<&str> = view
+        .layers
+        .iter()
+        .filter(|l| l.priority)
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(flagged, ["docs", "tests"]);
 }
 
 #[test]
@@ -120,7 +144,7 @@ fn rules_round_trip_and_reset_restores_the_preset() {
 
     let reset = pr.core.reset_layer_rules(pr.id).unwrap();
     assert!(!reset.customised);
-    assert_eq!(names(&reset.layers)[0], "domain");
+    assert_eq!(names(&reset.layers)[1], "domain");
     assert_eq!(pr.core.layer_rules_view(pr.id).unwrap(), reset);
 }
 
@@ -158,7 +182,8 @@ fn the_preview_places_each_changed_file_and_accepts_unsaved_rules() {
         layer_of(&files, "modules/payroll/domain/shift.py").as_deref(),
         Some("domain")
     );
-    assert_eq!(layer_of(&files, "scripts/tool.py"), None);
+    // Nothing else matches the script: the preset's catch-all takes it.
+    assert_eq!(layer_of(&files, "scripts/tool.py").as_deref(), Some("other"));
 
     let edited = vec![
         entry("scripts", &["scripts/**"]),
@@ -207,4 +232,25 @@ fn custom_order_changes_the_structure_and_the_cache_follows_every_change() {
 
     pr.core.reset_layer_rules(pr.id).unwrap();
     assert_eq!(structure_layers(&pr), before);
+}
+
+#[test]
+fn a_priority_layer_claims_files_an_earlier_layer_matches_and_round_trips() {
+    let pr = pr();
+    let edited = vec![
+        entry("domain", &["**/domain/**"]),
+        priority("python", &["**/*.py"]),
+    ];
+    let files = pr
+        .core
+        .layer_preview(pr.id, pr.number, Some(edited.clone()))
+        .unwrap();
+    assert_eq!(
+        layer_of(&files, "modules/payroll/domain/shift.py").as_deref(),
+        Some("python")
+    );
+
+    let saved = pr.core.set_layer_rules(pr.id, edited.clone()).unwrap();
+    assert_eq!(saved.layers, edited);
+    assert_eq!(pr.core.layer_rules_view(pr.id).unwrap().layers, edited);
 }

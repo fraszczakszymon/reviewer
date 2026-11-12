@@ -1,9 +1,11 @@
 //! Ordering: dependencies first within layers, cycles, hops through unchanged code,
-//! wrong-direction flags, depth fallback, the direction toggle, split files, determinism.
+//! wrong-direction flags, the "other" fallback, the direction toggle, split files, determinism.
 
 mod support;
 
-use reviewer_structure::{Direction, Hop, LayerRef, StructureOptions};
+use reviewer_structure::{
+    Direction, Hop, LayerPlacement, LayerRule, LayerRules, StructureOptions,
+};
 use support::fixtures::{no_preset, python_clean_architecture, ts_frontend};
 use support::{
     Fixture, depends_on, layer_names, layer_node_ids, node, node_ids, position, used_by,
@@ -283,32 +285,51 @@ fn a_dependency_against_the_layer_order_is_flagged() {
 }
 
 #[test]
-fn files_matching_no_rule_are_placed_by_graph_depth() {
-    let s = no_preset().build();
+fn files_matching_no_rule_read_in_dependency_order_in_one_other_layer() {
+    // Custom rules without a catch-all: nothing of the tool matches.
+    let s = no_preset().with_rules(LayerRules::custom(vec![LayerRule::new(
+        "scripts",
+        0,
+        &["scripts/**"],
+    )]));
+    assert_eq!(layer_names(&s), ["other"]);
+    assert_eq!(s.layers[0].placement, LayerPlacement::Unmatched);
     assert_eq!(
-        layer_node_ids(&s, "depth 1"),
+        layer_node_ids(&s, "other"),
         [
             "README.md#file",
+            "tool/storage.py#function:load_rows",
             "tool/report.py#function:title",
-            "tool/storage.py#function:load_rows"
+            "tool/report.py#function:run_report",
+            "tool/cli.py#function:main"
         ]
     );
-    assert_eq!(
-        layer_node_ids(&s, "depth 2"),
-        ["tool/report.py#function:run_report"]
-    );
-    assert_eq!(layer_node_ids(&s, "depth 3"), ["tool/cli.py#function:main"]);
-    // Grouped by module within a layer: the root, then `tool`.
-    let modules: Vec<&str> = s.layers[0]
-        .modules
-        .iter()
-        .map(|m| m.name.as_str())
-        .collect();
-    assert_eq!(modules, ["(root)", "tool"]);
 }
 
 #[test]
-fn unmatched_files_follow_the_rule_layers() {
+fn a_catch_all_layer_is_never_flagged_for_direction() {
+    let fixture = python_clean_architecture();
+    let flagged = |rules: LayerRules| {
+        let s = fixture.with_rules(rules);
+        node_ids(&s)
+            .iter()
+            .filter(|id| node(&s, id).wrong_direction)
+            .count()
+    };
+    // Presentation read first, everything else after it: presentation's dependencies point
+    // down the list, which is the wrong way, unless the rest is a catch-all.
+    let rest = |glob: &str| {
+        LayerRules::custom(vec![
+            LayerRule::new("presentation", 0, &["**/modules/*/presentation/**"]),
+            LayerRule::new("rest", 1, &[glob]),
+        ])
+    };
+    assert!(flagged(rest("**/modules/**")) > 0);
+    assert_eq!(flagged(rest("**")), 0);
+}
+
+#[test]
+fn files_no_layer_claims_go_to_other_after_the_code_layers() {
     let fixture = python_clean_architecture().modified(
         "app/main.py",
         r#"
@@ -331,16 +352,13 @@ app.include_router(router)
     let s = fixture.build();
     assert_eq!(
         layer_names(&s),
-        [
-            "domain",
-            "application",
-            "infrastructure",
-            "presentation",
-            "depth 1"
-        ]
+        ["domain", "application", "infrastructure", "presentation", "other"]
     );
-    assert_eq!(layer_node_ids(&s, "depth 1"), ["app/main.py#module"]);
-    assert_eq!(s.layers[4].rank, 4);
+    assert_eq!(layer_node_ids(&s, "other"), ["app/main.py#module"]);
+    // The preset's catch-all, ranked after the code layers (docs 0, domain 1 … presentation 4)
+    // and before tests.
+    assert_eq!(s.layers[4].rank, 5);
+    assert!(matches!(s.layers[4].placement, LayerPlacement::Rule { .. }));
 }
 
 #[test]
@@ -364,10 +382,10 @@ fn entry_points_first_reverses_layers_and_dependencies() {
         ]
     );
     // Ranks and flags don't depend on the reading direction.
-    assert_eq!(s.layers[0].rank, 3);
+    assert_eq!(s.layers[0].rank, 4);
 
     let s = no_preset().entry_points_first();
-    assert_eq!(layer_names(&s), ["depth 3", "depth 2", "depth 1"]);
+    assert_eq!(layer_names(&s), ["other", "docs"]);
     assert!(
         position(&s, "tool/cli.py#function:main")
             < position(&s, "tool/storage.py#function:load_rows")
@@ -375,67 +393,19 @@ fn entry_points_first_reverses_layers_and_dependencies() {
 }
 
 #[test]
-fn a_file_split_across_layers_shows_its_own_nodes_with_also_in_links() {
-    let s = no_preset().build();
-    let file_in = |layer: usize| {
-        s.layers[layer]
-            .modules
-            .iter()
-            .flat_map(|m| &m.files)
-            .find(|f| f.path == "tool/report.py")
-            .expect("report.py")
-    };
-    let first = file_in(0);
-    assert_eq!(
-        first
-            .nodes
-            .iter()
-            .map(|n| n.id.as_str())
-            .collect::<Vec<_>>(),
-        ["tool/report.py#function:title"]
-    );
-    assert_eq!(
-        first.also_in,
-        [LayerRef {
-            number: 2,
-            name: "depth 2".into()
-        }]
-    );
-    assert_eq!(first.nodes[0].also_in, first.also_in);
-    let second = file_in(1);
-    assert_eq!(
-        second
-            .nodes
-            .iter()
-            .map(|n| n.id.as_str())
-            .collect::<Vec<_>>(),
-        ["tool/report.py#function:run_report"]
-    );
-    assert_eq!(
-        second.also_in,
-        [LayerRef {
-            number: 1,
-            name: "depth 1".into()
-        }]
-    );
-    // Files in one layer only have no links.
-    assert!(node(&s, "tool/cli.py#function:main").also_in.is_empty());
-
-    // Layer numbers follow reading order.
-    let s = no_preset().entry_points_first();
-    let report_title = node(&s, "tool/report.py#function:title");
-    assert_eq!(
-        report_title.also_in,
-        [LayerRef {
-            number: 2,
-            name: "depth 2".into()
-        }]
-    );
-    assert_eq!(
-        s.layer_of("tool/report.py#function:title")
-            .map(|l| l.number),
-        Some(3)
-    );
+fn in_graph_order_a_file_stays_in_one_layer() {
+    // Layers come from path rules, so every node of a file shares its layer and no "also in"
+    // links appear (the LLM order can split a file; it links the parts itself).
+    for s in [
+        python_clean_architecture().build(),
+        ts_frontend().build(),
+        no_preset().build(),
+        no_preset().entry_points_first(),
+    ] {
+        for id in node_ids(&s) {
+            assert!(node(&s, &id).also_in.is_empty(), "{id}");
+        }
+    }
 }
 
 #[test]

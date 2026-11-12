@@ -180,7 +180,7 @@ export class HoursStore {
         )
         .modified("src/WeeklySummary.tsx", old, &new);
     let s = fixture.build();
-    // No preset matches, so leaves come first (depth 1), then what uses them (depth 2).
+    // No preset matches: one layer, dependencies before what uses them, then file position.
     let kinds: Vec<(String, NodeKind)> = s
         .nodes()
         .map(|n| (n.symbol.clone().unwrap_or_default(), n.kind))
@@ -190,8 +190,8 @@ export class HoursStore {
         [
             ("useWeeklyHours".to_string(), NodeKind::Hook),
             ("HoursBadge".to_string(), NodeKind::Component),
-            ("totalHours".to_string(), NodeKind::Function),
             ("WeeklySummary".to_string(), NodeKind::Component),
+            ("totalHours".to_string(), NodeKind::Function),
             ("HoursStore.load".to_string(), NodeKind::Method),
         ]
     );

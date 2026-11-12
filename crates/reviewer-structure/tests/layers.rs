@@ -103,21 +103,77 @@ fn ts_frontend_is_detected_across_monorepo_packages() {
 }
 
 #[test]
-fn a_repository_matching_no_preset_is_placed_by_graph_depth() {
+fn a_repository_matching_no_preset_reads_docs_then_everything_else() {
     let s = no_preset().build();
 
+    assert_eq!(s.rules, LayerRules::from_presets(&[]));
     assert_eq!(
-        s.rules,
-        LayerRules {
-            origin: RulesOrigin::Detected { presets: vec![] },
-            layers: vec![]
-        }
+        s.rules.layers.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(),
+        ["docs", "other", "tests"]
     );
-    assert_eq!(layer_names(&s), ["depth 1", "depth 2", "depth 3"]);
-    assert!(matches!(
-        s.layers[0].placement,
-        LayerPlacement::GraphDepth { depth: 0 }
-    ));
+    // The README is docs; the tool's code lands in the catch-all, read in dependency order.
+    assert_eq!(layer_names(&s), ["docs", "other"]);
+    assert_eq!(layer_node_ids(&s, "docs"), ["README.md#file"]);
+    assert!(matches!(s.layers[1].placement, LayerPlacement::Rule { .. }));
+}
+
+#[test]
+fn priority_layers_claim_files_first_and_the_catch_all_takes_the_rest() {
+    let rules = LayerRules::from_presets(&[Preset::PythonCleanArchitecture, Preset::TsFrontend]);
+    let paths = [
+        "docs/adr/0001-overtime.md",
+        "modules/payroll/CONTEXT.md",
+        "modules/payroll/domain/shift.py",
+        "modules/payroll/domain/tests/test_shift.py",
+        "modules/payroll/tests/unit/domain/test_shift.py",
+        "modules/payroll/application/compute_payroll.py",
+        "modules/i18n/locales/en/payroll.json",
+        "modules/payroll/providers.py",
+        "seed/factories/shift.py",
+        "web/src/components/ShiftCard.tsx",
+        "web/src/components/ShiftCard.test.tsx",
+        "pyproject.toml",
+    ];
+    let layers: Vec<Option<&str>> = rules
+        .assign(paths)
+        .expect("valid globs")
+        .into_iter()
+        .map(|index| index.map(|i| rules.layers[i].name.as_str()))
+        .collect();
+    assert_eq!(
+        layers,
+        [
+            Some("docs"),
+            Some("docs"),
+            Some("domain"),
+            // Tests claim their files before the layer whose folder they sit in.
+            Some("tests"),
+            Some("tests"),
+            Some("application"),
+            Some("presentation"),
+            // Nothing else matches module wiring or project files: the catch-all takes them.
+            Some("other"),
+            Some("tests"),
+            Some("components"),
+            Some("tests"),
+            Some("other"),
+        ]
+    );
+}
+
+#[test]
+fn a_custom_priority_layer_wins_over_an_earlier_match() {
+    let paths = ["modules/payroll/domain/shift.py"];
+    let without = LayerRules::custom(vec![
+        LayerRule::new("domain", 0, &["**/domain/**"]),
+        LayerRule::new("python", 1, &["**/*.py"]),
+    ]);
+    let with = LayerRules::custom(vec![
+        LayerRule::new("domain", 0, &["**/domain/**"]),
+        LayerRule::new("python", 1, &["**/*.py"]).with_priority(),
+    ]);
+    assert_eq!(without.assign(paths).unwrap(), [Some(0)]);
+    assert_eq!(with.assign(paths).unwrap(), [Some(1)]);
 }
 
 #[test]
@@ -159,15 +215,18 @@ fn both_presets_combine_with_backend_ranks_first() {
     assert_eq!(
         ranked,
         [
-            ("domain", 0),
-            ("application", 1),
-            ("infrastructure", 2),
-            ("presentation", 3),
-            ("types/schemas", 4),
-            ("api/services", 5),
-            ("hooks/providers", 6),
-            ("components", 7),
-            ("routes", 8),
+            ("docs", 0),
+            ("domain", 1),
+            ("application", 2),
+            ("infrastructure", 3),
+            ("presentation", 4),
+            ("types/schemas", 5),
+            ("api/services", 6),
+            ("hooks/providers", 7),
+            ("components", 8),
+            ("routes", 9),
+            ("other", 10),
+            ("tests", 11),
         ]
     );
 }
@@ -186,20 +245,16 @@ fn overriding_rules_reorders_renames_and_redefines_layers_and_reset_restores_the
     ]);
     let s = fixture.with_rules(custom.clone());
     assert_eq!(s.rules, custom);
-    // The migration no longer matches a rule, so it is placed by depth after the rule layers.
+    // The migration no longer matches a rule (and there's no catch-all), so it goes to the
+    // final "other" layer.
     assert_eq!(
         layer_names(&s),
-        [
-            "presentation",
-            "domain",
-            "use cases",
-            "infrastructure",
-            "depth 1"
-        ]
+        ["presentation", "domain", "use cases", "infrastructure", "other"]
     );
     assert_eq!(s.layers[4].rank, 4);
+    assert_eq!(s.layers[4].placement, LayerPlacement::Unmatched);
     assert_eq!(
-        layer_node_ids(&s, "depth 1"),
+        layer_node_ids(&s, "other"),
         ["modules/payroll/infrastructure/migrations/0002_overtime.sql#file"]
     );
 

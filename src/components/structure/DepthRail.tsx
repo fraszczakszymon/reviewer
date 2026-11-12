@@ -74,8 +74,8 @@ interface Line {
 const noLines: Line[] = [];
 
 export function layerTitle(layer: StructureLayer): string | undefined {
-  return layer.placement.type === "graph_depth"
-    ? "Files that match no layer rule, placed by their depth in the dependency graph"
+  return layer.placement.type === "unmatched"
+    ? "Files that match no layer rule, in dependency order"
     : undefined;
 }
 

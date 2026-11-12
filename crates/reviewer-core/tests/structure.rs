@@ -269,13 +269,15 @@ fn ts_pr() -> Pr {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[test]
-fn a_python_pr_reads_from_the_domain_up_with_unmatched_files_by_depth() {
+fn a_python_pr_reads_docs_then_the_domain_up_then_everything_else() {
     let pr = python_pr();
     let structure = pr.structure(ReadingDirection::DependenciesFirst).structure;
 
     assert_eq!(
         layer_files(&structure),
         [
+            // Docs first: they introduce the change.
+            ("docs", vec!["docs/new.md"]),
             ("domain", vec!["modules/payroll/domain/shift.py"]),
             (
                 "application",
@@ -289,12 +291,11 @@ fn a_python_pr_reads_from_the_domain_up_with_unmatched_files_by_depth() {
                 ]
             ),
             ("presentation", vec!["modules/payroll/presentation/api.py"]),
-            // Files no rule matches, by depth among themselves: the helper before its user.
+            // What no code layer matches, in dependency order: the helper before its user.
             (
-                "depth 1",
-                vec!["docs/new.md", "poetry.lock", "scripts/helpers.py"]
+                "other",
+                vec!["poetry.lock", "scripts/helpers.py", "scripts/report.py"]
             ),
-            ("depth 2", vec!["scripts/report.py"]),
         ]
     );
     assert_eq!(
@@ -305,8 +306,8 @@ fn a_python_pr_reads_from_the_domain_up_with_unmatched_files_by_depth() {
             .collect::<Vec<_>>(),
         [1, 2, 3, 4, 5, 6]
     );
-    // Every layer groups the payroll module's files; files outside modules group by folder.
-    assert_eq!(structure.layers[0].modules[0].name, "payroll");
+    // Every code layer groups the payroll module's files; files outside modules group by folder.
+    assert_eq!(structure.layers[1].modules[0].name, "payroll");
 
     // The SQL migration is a whole-file node placed by its path.
     let migration = structure
@@ -322,12 +323,12 @@ fn entry_points_first_reverses_the_layers() {
     assert_eq!(
         layer_names(&structure),
         [
-            "depth 2",
-            "depth 1",
+            "other",
             "presentation",
             "infrastructure",
             "application",
-            "domain"
+            "domain",
+            "docs"
         ]
     );
     assert_eq!(structure.direction, ReadingDirection::EntryPointsFirst);
@@ -345,7 +346,7 @@ fn a_ts_frontend_pr_reads_from_types_to_routes() {
             ("hooks/providers", vec!["web/src/hooks/useUser.ts"]),
             ("components", vec!["web/src/components/UserCard.tsx"]),
             ("routes", vec!["web/src/routes/profile.tsx"]),
-            ("depth 1", vec!["web/package-lock.json"]),
+            ("other", vec!["web/package-lock.json"]),
         ]
     );
     // Changed symbols are nodes, labelled with their kind.

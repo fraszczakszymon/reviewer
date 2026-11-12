@@ -9,14 +9,25 @@ use crate::error::StructureError;
 /// One layer: the globs that place files in it, its name and its rank.
 ///
 /// Lower ranks are read first in "dependencies first" order, and a dependency from a layer to
-/// a layer of higher rank is flagged as pointing the wrong way.
+/// a layer of higher rank is flagged as pointing the wrong way, unless either layer is a
+/// catch-all.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LayerRule {
     pub name: String,
     pub rank: i32,
     /// Repository-relative globs (`*` stays within a path segment, `**` crosses segments,
-    /// `{a,b}` alternates).
+    /// `{a,b}` alternates). A layer with the glob `**` is a **catch-all**: it takes only the
+    /// files no other layer matches, wherever it sits in the list.
     pub globs: Vec<String>,
+    /// Claims its files before the layers listed above it: a file goes to the first priority
+    /// layer with a matching glob, else to the first other layer with one. Tests and docs use
+    /// it, so `modules/x/domain/tests/test_a.py` lands in tests while tests are still read last.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub priority: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl LayerRule {
@@ -25,8 +36,54 @@ impl LayerRule {
             name: name.into(),
             rank,
             globs: globs.iter().map(|g| g.to_string()).collect(),
+            priority: false,
         }
     }
+
+    /// The same rule, claiming its files first (see [`LayerRule::priority`]).
+    pub fn with_priority(self) -> Self {
+        Self {
+            priority: true,
+            ..self
+        }
+    }
+
+    /// Takes only what no other layer matches, and is exempt from the wrong-direction check
+    /// (like files matching no layer at all).
+    pub fn is_catch_all(&self) -> bool {
+        self.globs.iter().any(|glob| glob == "**")
+    }
+}
+
+/// Docs, read first: an ADR or a context document is the best introduction to a change.
+fn docs_rule(rank: i32) -> LayerRule {
+    LayerRule::new("docs", rank, &["**/*.{md,mdx,rst,adoc}", "**/docs/**"]).with_priority()
+}
+
+/// Tests, fixtures and seed data, read last, wherever they sit (also inside a layer's folder).
+fn tests_rule(rank: i32) -> LayerRule {
+    LayerRule::new(
+        "tests",
+        rank,
+        &[
+            "**/tests/**",
+            "**/test/**",
+            "**/__tests__/**",
+            "**/__mocks__/**",
+            "**/fixtures/**",
+            "**/{seed,seeds}/**",
+            "**/test_*.py",
+            "**/*_test.py",
+            "**/conftest.py",
+            "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
+        ],
+    )
+    .with_priority()
+}
+
+/// Everything no other layer matches, read after the code layers and before tests.
+fn other_rule(rank: i32) -> LayerRule {
+    LayerRule::new("other", rank, &["**"])
 }
 
 /// A built-in rule set, detected from the repository's paths.
@@ -49,7 +106,8 @@ impl Preset {
         }
     }
 
-    /// The preset's rules, ranked from 0.
+    /// The preset's own layers, ranked from 0: the code's architecture, also what detection
+    /// looks for. [`LayerRules::from_presets`] adds the shared docs, other and tests layers.
     pub fn rules(self) -> Vec<LayerRule> {
         match self {
             Preset::PythonCleanArchitecture => {
@@ -57,14 +115,14 @@ impl Preset {
                     .iter()
                     .zip(0..)
                     .map(|(layer, rank)| {
-                        LayerRule::new(
-                            *layer,
-                            rank,
-                            &[
-                                &format!("**/modules/*/{layer}/**"),
-                                &format!("**/modules/*/{layer}.py"),
-                            ],
-                        )
+                        let folder = format!("**/modules/*/{layer}/**");
+                        let file = format!("**/modules/*/{layer}.py");
+                        let mut globs = vec![folder.as_str(), file.as_str()];
+                        if *layer == "presentation" {
+                            // Translation catalogs are UI text.
+                            globs.push("**/i18n/**");
+                        }
+                        LayerRule::new(*layer, rank, &globs)
                     })
                     .collect()
             }
@@ -108,8 +166,9 @@ pub enum RulesOrigin {
 
 /// A repository's layer rules.
 ///
-/// A file goes to the first rule (in list order) with a matching glob; files matching no rule
-/// are placed by graph depth. Rule order is match precedence, `rank` is reading order.
+/// A file goes to the first priority rule (in list order) with a matching glob, else the first
+/// other non-catch-all rule, else a catch-all (`**`); files matching no rule at all go to a
+/// final "other" layer. `rank` is reading order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LayerRules {
     pub origin: RulesOrigin,
@@ -125,11 +184,12 @@ impl LayerRules {
         }
     }
 
-    /// The rules of the given presets, in order, with ranks offset so each preset's layers
-    /// follow the previous preset's.
+    /// Docs first, then the given presets' layers in order (ranks offset so each preset's
+    /// layers follow the previous preset's), then other (catch-all) and tests. With no preset,
+    /// just docs, other and tests.
     pub fn from_presets(presets: &[Preset]) -> Self {
-        let mut layers = Vec::new();
-        let mut offset = 0;
+        let mut layers = vec![docs_rule(0)];
+        let mut offset = 1;
         for preset in presets {
             let rules = preset.rules();
             let next = offset + rules.iter().map(|r| r.rank + 1).max().unwrap_or(0);
@@ -139,6 +199,8 @@ impl LayerRules {
             }));
             offset = next;
         }
+        layers.push(other_rule(offset));
+        layers.push(tests_rule(offset + 1));
         Self {
             origin: RulesOrigin::Detected {
                 presets: presets.to_vec(),
@@ -156,8 +218,8 @@ impl LayerRules {
         Self::from_presets(&detect_presets(paths))
     }
 
-    /// For each path, the index (in list order) of the first layer with a matching glob, or
-    /// `None` when no rule matches (such files are placed by dependency depth). Fails on an
+    /// For each path, the index (in list order) of the layer it goes to (see [`LayerRules`]),
+    /// or `None` when no rule matches (such files go to the final "other" layer). Fails on an
     /// invalid glob.
     pub fn assign<I, P>(&self, paths: I) -> Result<Vec<Option<usize>>, StructureError>
     where
@@ -177,7 +239,15 @@ impl LayerRules {
             .iter()
             .map(|rule| compile_globs(&rule.name, &rule.globs))
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(LayerMatcher { sets })
+        // Matching passes: priority layers, then the rest, then catch-alls; list order within.
+        let pass = |rule: &LayerRule| match (rule.is_catch_all(), rule.priority) {
+            (true, _) => 2,
+            (false, true) => 0,
+            (false, false) => 1,
+        };
+        let mut order: Vec<usize> = (0..self.layers.len()).collect();
+        order.sort_by_key(|&i| pass(&self.layers[i])); // stable: list order within a pass
+        Ok(LayerMatcher { sets, order })
     }
 }
 
@@ -245,12 +315,14 @@ fn compile_globs(layer: &str, globs: &[String]) -> Result<GlobSet, StructureErro
 
 pub(crate) struct LayerMatcher {
     sets: Vec<GlobSet>,
+    /// Rule indices in matching order (see [`LayerRules`]).
+    order: Vec<usize>,
 }
 
 impl LayerMatcher {
-    /// Index of the first rule matching `path`.
+    /// Index (in list order) of the rule `path` goes to.
     pub(crate) fn rule_for(&self, path: &str) -> Option<usize> {
-        self.sets.iter().position(|s| s.is_match(path))
+        self.order.iter().copied().find(|&i| self.sets[i].is_match(path))
     }
 }
 

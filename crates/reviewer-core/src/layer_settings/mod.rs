@@ -2,8 +2,10 @@
 //!
 //! A repository never configured has no stored rules and uses the **detected preset**: the
 //! structure engine detects it from the revision's paths. Editing stores an ordered list of
-//! layers (name + globs). List order is both match precedence (the first layer with a matching
-//! glob wins) and reading order, so a layer's rank is its index.
+//! layers (name, globs, priority). List order is reading order, so a layer's rank is its index,
+//! and match precedence: a file goes to the first *priority* layer with a matching glob, else to
+//! the first other layer with one; a layer with the glob `**` takes only what nothing else
+//! matched (see `reviewer_structure::LayerRules`).
 //!
 //! The rules are part of the structure cache key ([`Core::structure_at`] fingerprints them), so
 //! saving or resetting them makes the next `pr_structure` rebuild; nothing is invalidated by hand.
@@ -18,12 +20,16 @@ use crate::error::{CoreError, Result};
 use crate::follow::git_store_failure;
 use crate::registry::RepositoryId;
 
-/// One layer as edited in settings: a name and its globs.
+/// One layer as edited in settings: a name, its globs, and whether it claims its files before
+/// the layers above it (tests, docs).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayerEntry {
     pub name: String,
     pub globs: Vec<String>,
+    /// Rules saved before priority existed read as `false`.
+    #[serde(default)]
+    pub priority: bool,
 }
 
 /// The rules in use for a repository.
@@ -45,7 +51,7 @@ pub struct LayerRulesView {
 #[serde(rename_all = "camelCase")]
 pub struct LayerFile {
     pub path: String,
-    /// `None`: no rule matches, so the file is placed by dependency depth.
+    /// `None`: no rule matches, so the file goes to the final "other" layer.
     pub layer: Option<String>,
 }
 
@@ -70,7 +76,11 @@ fn clean(layers: Vec<LayerEntry>) -> Result<Vec<LayerEntry>> {
                 message: format!("Two layers are called \"{name}\"; layer names must be unique."),
             });
         }
-        out.push(LayerEntry { name, globs });
+        out.push(LayerEntry {
+            name,
+            globs,
+            priority: layer.priority,
+        });
     }
     Ok(out)
 }
@@ -84,6 +94,7 @@ fn to_rules(layers: &[LayerEntry]) -> engine::LayerRules {
                 name: layer.name.clone(),
                 rank,
                 globs: layer.globs.clone(),
+                priority: layer.priority,
             })
             .collect(),
     )
@@ -115,6 +126,7 @@ fn entries(rules: &engine::LayerRules) -> Vec<LayerEntry> {
         .map(|l| LayerEntry {
             name: l.name.clone(),
             globs: l.globs.clone(),
+            priority: l.priority,
         })
         .collect()
 }
