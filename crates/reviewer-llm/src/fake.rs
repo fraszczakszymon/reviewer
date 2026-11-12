@@ -181,6 +181,7 @@ impl LlmProvider for FakeProvider {
         };
         let resp = MessageResponse {
             text,
+            thinking: String::new(),
             stop_reason: Some("end_turn".into()),
             usage,
             request_id: Some("req_fake_ordering".into()),
@@ -217,6 +218,7 @@ impl LlmProvider for FakeProvider {
         };
         let resp = MessageResponse {
             text,
+            thinking: String::new(),
             stop_reason: Some("end_turn".into()),
             usage,
             request_id: Some("req_fake_followup".into()),

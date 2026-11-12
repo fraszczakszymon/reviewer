@@ -204,6 +204,19 @@ pub(crate) fn followup_estimate_from_tokens(
 
 /// Turn the API response of an ordering request into a validated run. Shared by the real and fake
 /// providers so both exercise the same validation, session and cost code.
+/// How much of the model's reasoning an empty-answer error quotes.
+const REASONING_EXCERPT: usize = 600;
+
+/// The first `max` characters of `text`, whitespace collapsed, with an ellipsis when cut.
+fn excerpt(text: &str, max: usize) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        return flat;
+    }
+    let cut: String = flat.chars().take(max).collect();
+    format!("{}…", cut.trim_end())
+}
+
 pub(crate) fn finish_ordering(
     pricing: &PricingTable,
     input: &OrderingInput,
@@ -214,6 +227,13 @@ pub(crate) fn finish_ordering(
     now: i64,
 ) -> Result<OrderingRun, LlmError> {
     let (ordering, report) = validate_ordering(input, &resp.text, Some(resp.usage))?;
+    if ordering.is_empty() {
+        return Err(LlmError::EmptyAnswer {
+            stop_reason: resp.stop_reason,
+            reasoning: Some(excerpt(&resp.thinking, REASONING_EXCERPT)).filter(|r| !r.is_empty()),
+            usage: resp.usage,
+        });
+    }
     let cost = pricing.cost(opts.model.id(), &resp.usage)?;
     Ok(OrderingRun {
         ordering,

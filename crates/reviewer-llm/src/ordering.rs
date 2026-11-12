@@ -46,6 +46,20 @@ pub struct Ordering {
     pub layers: Vec<OrderedLayer>,
 }
 
+impl Ordering {
+    /// Nothing from the model: no summary, every node in Unplaced, no explanation or flag. A
+    /// schema-valid answer can still be this (all strings and arrays empty).
+    pub fn is_empty(&self) -> bool {
+        self.summary.trim().is_empty()
+            && self.layers.iter().all(|layer| {
+                (layer.unplaced || layer.nodes.is_empty())
+                    && layer.nodes.iter().all(|node| {
+                        node.explanation.is_none() && node.attention == Attention::Normal
+                    })
+            })
+    }
+}
+
 /// What validation had to repair, for diagnostics and tests.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValidationReport {

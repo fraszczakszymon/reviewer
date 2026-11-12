@@ -16,6 +16,14 @@ pub enum LlmError {
     MaxTokens { usage: Usage },
     #[error("the prompt exceeded the model's context window")]
     ContextWindowExceeded { usage: Usage },
+    /// Schema-valid but empty: no summary, nothing placed, no notes. `reasoning` is the model's
+    /// thinking summary, the only clue to why.
+    #[error("the model returned an empty answer{}", empty_detail(stop_reason.as_deref(), reasoning.as_deref()))]
+    EmptyAnswer {
+        stop_reason: Option<String>,
+        reasoning: Option<String>,
+        usage: Usage,
+    },
     #[error("the model returned output that does not match the schema: {reason}")]
     InvalidOutput {
         reason: String,
@@ -38,6 +46,17 @@ pub enum LlmError {
     InvalidInput(String),
 }
 
+fn empty_detail(stop_reason: Option<&str>, reasoning: Option<&str>) -> String {
+    let mut detail = String::new();
+    if let Some(stop) = stop_reason {
+        detail.push_str(&format!(" (stop reason \"{stop}\")"));
+    }
+    if let Some(reasoning) = reasoning {
+        detail.push_str(&format!("; its reasoning: {reasoning}"));
+    }
+    detail
+}
+
 fn retry_hint(secs: Option<u64>) -> String {
     match secs {
         Some(s) => format!(" (retry after {s}s)"),
@@ -51,7 +70,8 @@ impl LlmError {
         match self {
             LlmError::Refusal { usage }
             | LlmError::MaxTokens { usage }
-            | LlmError::ContextWindowExceeded { usage } => Some(usage),
+            | LlmError::ContextWindowExceeded { usage }
+            | LlmError::EmptyAnswer { usage, .. } => Some(usage),
             LlmError::InvalidOutput { usage, .. } => usage.as_ref(),
             _ => None,
         }

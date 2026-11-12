@@ -59,8 +59,13 @@ fn request_uses_structured_output_schema_and_cached_prefix() {
         req["messages"][0]["content"][0]["cache_control"]["type"],
         "ephemeral"
     );
-    // No sampling params or thinking override (they 400 on these models).
-    assert!(req.get("thinking").is_none() && req.get("temperature").is_none());
+    // Adaptive thinking (the only kind these models take) with its summary returned; no
+    // sampling params (they 400 on these models).
+    assert_eq!(
+        req["thinking"],
+        serde_json::json!({"type": "adaptive", "display": "summarized"})
+    );
+    assert!(req.get("temperature").is_none());
 }
 
 #[test]

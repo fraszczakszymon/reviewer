@@ -739,6 +739,13 @@ fn llm_failure(error: LlmError) -> CoreError {
         LlmError::ContextWindowExceeded { .. } => {
             format!("This PR is too large for the model's context window. {BILLED}")
         }
+        LlmError::EmptyAnswer { reasoning, .. } => format!(
+            "The model sent back an empty answer: no summary and no notes on any change. {} {BILLED} Try again.",
+            reasoning.map_or_else(
+                || "It gave no reasoning.".to_string(),
+                |reasoning| format!("Its reasoning: “{reasoning}”"),
+            )
+        ),
         LlmError::InvalidOutput { reason, .. } => format!(
             "The model returned an ordering that doesn't match the expected shape ({reason}). {BILLED} Try again."
         ),

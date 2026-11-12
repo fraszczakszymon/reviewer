@@ -20,6 +20,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 pub struct MessageResponse {
     /// Concatenated `text` content blocks (thinking blocks are skipped).
     pub text: String,
+    /// Concatenated thinking summaries (requested with `display: "summarized"`); empty when the
+    /// model didn't think. Only used to explain an answer that came back empty.
+    pub thinking: String,
     pub stop_reason: Option<String>,
     pub usage: Usage,
     pub request_id: Option<String>,
@@ -192,15 +195,20 @@ pub fn parse_messages_response(
         }
         _ => {}
     }
-    let text = raw
-        .content
-        .iter()
-        .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
-        .filter_map(|b| b.get("text").and_then(Value::as_str))
-        .collect::<Vec<_>>()
-        .join("");
+    let blocks = |kind: &str, field: &str, separator: &str| {
+        raw.content
+            .iter()
+            .filter(|b| b.get("type").and_then(Value::as_str) == Some(kind))
+            .filter_map(|b| b.get(field).and_then(Value::as_str))
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join(separator)
+    };
+    let text = blocks("text", "text", "");
+    let thinking = blocks("thinking", "thinking", "\n\n");
     Ok(MessageResponse {
         text,
+        thinking,
         stop_reason: raw.stop_reason,
         usage,
         request_id: raw.id,

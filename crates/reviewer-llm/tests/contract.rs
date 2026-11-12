@@ -251,6 +251,40 @@ fn max_tokens_truncation_is_a_typed_error_through_the_provider() {
 }
 
 #[test]
+fn an_empty_answer_is_an_error_quoting_the_reasoning_summary() {
+    // Schema-valid but empty, as the model can answer (keys in the API's order).
+    let skeleton = r#"{"layers":[{"narrative":"","node_ids":[],"title":"","transition":""}],"nodes":[],"summary":""}"#;
+    let mut body = message(
+        skeleton,
+        "end_turn",
+        json!({"input_tokens": 25, "cache_creation_input_tokens": 7765, "output_tokens": 922}),
+    );
+    body["content"][0]["thinking"] = json!("The diffs   look\nincomplete, so I return nothing.");
+    let (url, captured) = stub(vec![ok(body)]);
+    let err = provider(&url)
+        .run_ordering(&sample_input(), &RunOptions::default())
+        .unwrap_err();
+    let LlmError::EmptyAnswer {
+        stop_reason,
+        reasoning,
+        usage,
+    } = &err
+    else {
+        panic!("{err:?}");
+    };
+    assert_eq!(stop_reason.as_deref(), Some("end_turn"));
+    assert_eq!(
+        reasoning.as_deref(),
+        Some("The diffs look incomplete, so I return nothing.")
+    );
+    assert_eq!(usage.output_tokens, 922);
+    assert_eq!(err.billed_usage().unwrap().cache_write_5m_tokens, 7765);
+    // The summary is asked for on the wire.
+    let cap = captured.lock().unwrap()[0].clone();
+    assert_eq!(cap.body["thinking"]["display"], "summarized");
+}
+
+#[test]
 fn invalid_structured_output_keeps_usage() {
     let body = message(
         "Sure! Here is the ordering",

@@ -212,18 +212,25 @@ fn apply_effort(body: &mut Value, effort: Option<Effort>) {
     }
 }
 
-/// Messages API body for an ordering run. Thinking is left at the model default (always-on
-/// adaptive on these models; `thinking` is omitted). Structured output via
-/// `output_config.format` with a `json_schema`.
+/// Messages API body for an ordering run. Thinking is adaptive (always on for these models) with
+/// its summary returned (see [`thinking`]). Structured output via `output_config.format` with a
+/// `json_schema`.
 pub fn build_ordering_request(input: &OrderingInput, opts: &RunOptions) -> Value {
     let context = render_context(input);
     ordering_request_from_context(&context, opts)
+}
+
+/// Thinking stays adaptive (the default, always on for these models); `summarized` returns a
+/// summary of it instead of an empty block. It is kept only to explain an empty answer.
+fn thinking() -> Value {
+    json!({"type": "adaptive", "display": "summarized"})
 }
 
 pub(crate) fn ordering_request_from_context(context: &str, opts: &RunOptions) -> Value {
     let mut body = json!({
         "model": opts.model.id(),
         "max_tokens": opts.max_tokens.unwrap_or(DEFAULT_ORDERING_MAX_TOKENS),
+        "thinking": thinking(),
         "system": system_blocks(SYSTEM_PROMPT, opts.cache_ttl),
         "messages": [first_user_turn(context, opts.cache_ttl)],
         "output_config": {"format": {"type": "json_schema", "schema": ordering_schema()}},
@@ -254,6 +261,7 @@ pub fn build_followup_request(
     let mut body = json!({
         "model": session.model.id(),
         "max_tokens": max_tokens.unwrap_or(DEFAULT_FOLLOWUP_MAX_TOKENS),
+        "thinking": thinking(),
         "system": system_blocks(&session.system, ttl),
         "messages": [
             first_user_turn(&session.context, ttl),

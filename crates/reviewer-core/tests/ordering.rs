@@ -582,6 +582,25 @@ fn a_billed_failure_is_still_recorded() {
 }
 
 #[test]
+fn an_empty_answer_is_a_billed_failure_that_keeps_the_previous_ordering() {
+    let pr = Pr::new();
+    let first = pr.run();
+    let empty = r#"{"layers":[{"narrative":"","node_ids":[],"title":"","transition":""}],"nodes":[],"summary":""}"#;
+    pr.llm
+        .fake
+        .push_ordering_reply(FakeReply::text(empty, usage(25, 7_765, 0, 922)));
+
+    let error = pr.core.run_ordering(pr.id, pr.number).unwrap_err();
+    assert_eq!(error.code(), "llm");
+    assert!(error.to_string().contains("empty answer"), "{error}");
+    assert!(error.to_string().contains("still billed"), "{error}");
+    // Billed, so recorded; the earlier ordering stays.
+    let runs = pr.core.usage_runs(10, None).unwrap();
+    assert!(runs.iter().any(|r| r.output_tokens == 922));
+    assert_eq!(pr.ordering(), Some(first));
+}
+
+#[test]
 fn without_a_key_nothing_can_run() {
     let pr = Pr::new();
     pr.core.set_llm_provider(None);
