@@ -116,6 +116,8 @@ export const Outline = memo(function Outline({
       >
         {sections.map((section, s) => {
           const list = steps[s] ?? [];
+          // Its steps were all read earlier (a hunk shows once): nothing to list.
+          if (list.length === 0) return null;
           const open = isOpen(s);
           const progress = sectionProgress?.[s];
           const done = !!progress && progress.total > 0 && progress.applied === progress.total;

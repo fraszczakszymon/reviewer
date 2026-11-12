@@ -247,6 +247,19 @@ export const NodeLabel = memo(function NodeLabel({
             </span>
           )}
           {cycleNames.length > 0 && <CycleBadge names={cycleNames} />}
+          {entry.also.length > 0 && (
+            <span
+              className="min-w-0 shrink truncate text-xs text-subtle"
+              title={`Their changes are in the hunks below, so they're read here and not again:\n${entry.also
+                .map((other) => nodeName(other))
+                .join("\n")}`}
+            >
+              also{" "}
+              <span className="font-mono">
+                {entry.also.map((other) => nodeName(other)).join(", ")}
+              </span>
+            </span>
+          )}
           {llm?.flag && <LookClosely reason={llm.flag} className="max-w-[45%] shrink" />}
           {entry.stacked ? (
             <span

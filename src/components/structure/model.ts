@@ -17,11 +17,17 @@
  * order ("shares the hunk below"), else right after the hunk ("shown with … above"). Whole-file
  * nodes (SQL, YAML, noise, binary, parse failures) have no label: their file header is it.
  *
- * Layouts: a card that holds every block of its file and whose node order happens to be file
- * order (the usual case for single-node files, and every whole-file node) is the file as the tree
- * view shows it, so its context can be expanded and it can be shown in full. A card whose nodes
- * read in another order than their lines (or a partial one) lists its hunks without the gaps
- * between them: context between hunks that no longer sit next to each other has no place.
+ * **A hunk shows once** (2026-11-12): in reading order, each display hunk belongs to the first card
+ * whose nodes touch it, which shows it whole (every change in it, its eye applies them all). A
+ * later node whose changes are all in hunks shown before folds into the node they showed under:
+ * it's named on that label ("also …"), links to it land there, and it doesn't come back; a later
+ * node with other changes too shows only those. A section left with nothing new is left out.
+ *
+ * Layouts: a card that shows every hunk of its file, in file order (the usual case for single-node
+ * files, and every whole-file node), is the file as the tree view shows it, so its context can be
+ * expanded and it can be shown in full. A card whose nodes read in another order than their lines
+ * (or a partial one) lists its hunks without the gaps between them: context between hunks that no
+ * longer sit next to each other has no place.
  */
 import type {
   BlockId,
@@ -48,13 +54,13 @@ export interface Card {
   nodes: StructureNode[];
   /** Index (into the stream's nodes) of `nodes[0]`; the card's nodes follow it. */
   firstNode: number;
-  /** Indexes into the file's blocks that this card holds, ascending. */
+  /** Indexes into the file's blocks its eye applies (every block of its hunks), ascending. */
   blocks: number[];
   /** The file as this card shows it: its hunks grouped by node. */
   shown: DiffFile;
   /** Per hunk of `shown`: the stream node whose label it shows under; -1 for none. */
   hunkOwner: number[];
-  /** The card holds every block of its file. */
+  /** The card shows every hunk of its file. */
   complete: boolean;
   /** Its hunks read in node order rather than file order (so without the gaps between them). */
   reordered: boolean;
@@ -83,6 +89,8 @@ export interface StreamNode {
   stacked: boolean;
   /** It has a label row (every node but whole-file ones, whose file header is their label). */
   labelled: boolean;
+  /** Later nodes whose changes are all in hunks this one shows: read here, never again. */
+  also: StructureNode[];
 }
 
 /** The structure laid out for the stream, in reading order. */
@@ -122,19 +130,47 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
   const fileByPath = new Map(view.files.map((file, index) => [file.path, index]));
   /** Files whose block-less hunks (whitespace hidden) were already given to a card. */
   const blocklessPlaced = new Set<number>();
+  /** Per file, per display hunk: the card that shows it (the first in reading order). */
+  const claimed = new Map<number, Map<number, number>>();
+  /** Per card, per hunk it shows: that hunk's index in the file. */
+  const shownHunks = new Map<number, number[]>();
+  /** Nodes with nothing left to show: their changes are in hunks an earlier card shows. */
+  const folded: { node: StructureNode; file: number; hunk: number }[] = [];
 
   const cards: Card[] = [];
   const nodes: StreamNode[] = [];
   built.structure.sections.forEach((section, sectionIndex) =>
     section.modules.forEach((module, moduleIndex) =>
       module.files.forEach((group) => {
-        const located = group.nodes.map((node) =>
+        const allLocated = group.nodes.map((node) =>
           node.blocks.map(locate).filter((at): at is BlockAt => at !== null),
         );
-        const fileIndex = located.flat()[0]?.file ?? fileByPath.get(group.path);
+        const fileIndex = allLocated.flat()[0]?.file ?? fileByPath.get(group.path);
         if (fileIndex === undefined) return;
         const file = view.files[fileIndex];
-        /** Block → position in `group.nodes` of the node holding it. */
+        const hunkOf = hunkOfBlock(file);
+        let claims = claimed.get(fileIndex);
+        if (!claims) claimed.set(fileIndex, (claims = new Map()));
+
+        // A hunk shows once: a node whose changes all sit in hunks an earlier card shows folds
+        // into the node shown with them there ("also …" on its label) instead of coming back.
+        const keep: number[] = [];
+        group.nodes.forEach((node, position) => {
+          const hunks = allLocated[position]
+            .filter((at) => at.file === fileIndex)
+            .map((at) => hunkOf.get(at.block))
+            .filter((hunk): hunk is number => hunk !== undefined);
+          if (hunks.length > 0 && hunks.every((hunk) => claims.has(hunk))) {
+            folded.push({ node, file: fileIndex, hunk: hunks[0] });
+          } else {
+            keep.push(position);
+          }
+        });
+        if (keep.length === 0) return;
+        const groupNodes = keep.map((position) => group.nodes[position]);
+        const located = keep.map((position) => allLocated[position]);
+
+        /** Block → position in `groupNodes` of the node holding it. */
         const holder = new Map<number, number>();
         located.forEach((blocks, position) =>
           blocks.forEach(
@@ -142,13 +178,25 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
               at.file === fileIndex && !holder.has(at.block) && holder.set(at.block, position),
           ),
         );
-        const complete = holder.size >= file.blocks.length;
-        const takeBlockless = !blocklessPlaced.has(fileIndex);
+        // The card shows, whole, the hunks holding its nodes' changes that no earlier card shows
+        // (and the file's block-less hunks, whitespace hidden, if it's the file's first card).
+        const own = new Set<number>();
+        for (const block of holder.keys()) {
+          const hunk = hunkOf.get(block);
+          if (hunk !== undefined && !claims.has(hunk)) own.add(hunk);
+        }
+        if (!blocklessPlaced.has(fileIndex)) {
+          file.hunks.forEach((hunk, index) => hunk.blocks.length === 0 && own.add(index));
+        }
         blocklessPlaced.add(fileIndex);
-        const base = complete ? file : partialFile(file, holder, takeBlockless);
+        const cardIndex = cards.length;
+        for (const hunk of own) claims.set(hunk, cardIndex);
+        const complete = own.size === file.hunks.length;
+        const base = complete ? file : partialFile(file, own);
 
         // Each hunk goes under the first node (in reading order) holding one of its blocks; a
-        // hunk without blocks stays with the hunk before it (or after it, at the top).
+        // hunk without blocks of its nodes stays with the hunk before it (or after it, at the
+        // top).
         const owners = base.hunks.map((hunk) => {
           let first = -1;
           for (const block of hunk.blocks) {
@@ -175,11 +223,11 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
               newLineCount: null,
             }
           : base;
+        shownHunks.set(cardIndex, order.map((hunk) => fileHunkIndex(file, base.hunks[hunk])));
 
-        const cardIndex = cards.length;
         const firstNode = nodes.length;
         const hunkOwner = order.map((hunk) => (owners[hunk] < 0 ? -1 : firstNode + owners[hunk]));
-        group.nodes.forEach((node, position) => {
+        groupNodes.forEach((node, position) => {
           const index = firstNode + position;
           const hunks: number[] = [];
           hunkOwner.forEach((owner, hunk) => owner === index && hunks.push(hunk));
@@ -210,50 +258,85 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
             firstHunk,
             stacked,
             labelled: node.kind !== "file",
+            also: [],
           });
         });
+        // Its eye applies what it shows: every block of its hunks (other nodes' too), and its
+        // nodes' blocks no hunk shows (whitespace hidden).
+        const blocks = new Set<number>();
+        for (const hunk of shown.hunks) for (const block of hunk.blocks) blocks.add(block);
+        for (const block of holder.keys()) if (!hunkOf.has(block)) blocks.add(block);
         cards.push({
           file: fileIndex,
           section: sectionIndex,
           module: moduleIndex,
           path: group.path,
-          nodes: group.nodes,
+          nodes: groupNodes,
           firstNode,
-          blocks: [...holder.keys()].sort((a, b) => a - b),
+          blocks: [...blocks].sort((a, b) => a - b),
           shown,
           hunkOwner,
           complete,
           reordered,
-          alsoIn: group.also_in,
+          alsoIn: [],
         });
       }),
     ),
   );
+
+  // Folded nodes: listed on the label of the node their hunk shows under, and found there.
+  const foldedTo = new Map<string, number>();
+  for (const { node, file, hunk } of folded) {
+    const card = claimed.get(file)?.get(hunk);
+    if (card === undefined) continue;
+    const at = shownHunks.get(card)?.indexOf(hunk) ?? -1;
+    const owner = at >= 0 ? cards[card].hunkOwner[at] : -1;
+    const target = owner >= 0 ? owner : cards[card].firstNode;
+    nodes[target]?.also.push(node);
+    foldedTo.set(node.id, target);
+  }
+  // "Also in": the file's other cards, as they came out.
+  for (const card of cards) {
+    card.alsoIn = cards
+      .filter((other) => other !== card && other.file === card.file && other.section !== card.section)
+      .map((other) => built.structure.sections[other.section])
+      .filter((section, index, list) => !!section && list.indexOf(section) === index)
+      .map((section) => ({ number: section.number, name: section.name }));
+  }
+
   const nodeIndex = new Map(nodes.map((entry, index) => [entry.node.id, index]));
+  for (const [id, target] of foldedTo) nodeIndex.set(id, target);
   return { cards, nodes, nodeIndex };
 }
 
-/** A file with only the hunks holding `blocks`, each listing only those blocks. */
-function partialFile(
-  file: DiffFile,
-  blocks: { has(block: number): boolean },
-  takeBlockless: boolean,
-): DiffFile {
+/** Per block of a file, the display hunk holding it. */
+function hunkOfBlock(file: DiffFile): Map<number, number> {
+  const out = new Map<number, number>();
+  file.hunks.forEach((hunk, index) => {
+    for (const block of hunk.blocks) if (!out.has(block)) out.set(block, index);
+  });
+  return out;
+}
+
+/** The index of one of a file's own hunks (by identity, else by where it starts). */
+function fileHunkIndex(file: DiffFile, hunk: DiffHunk): number {
+  const at = file.hunks.indexOf(hunk);
+  return at >= 0 ? at : findHunk(file, hunk);
+}
+
+/** A file with only the hunks `own` (indexes), whole: every block in them. */
+function partialFile(file: DiffFile, own: ReadonlySet<number>): DiffFile {
   const hunks: DiffHunk[] = [];
   let additions = 0;
   let deletions = 0;
-  for (const hunk of file.hunks) {
-    const mine = hunk.blocks.filter((block) => blocks.has(block));
-    const blockless = hunk.blocks.length === 0 && takeBlockless;
-    if (mine.length === 0 && !blockless) continue;
-    hunks.push(mine.length === hunk.blocks.length ? hunk : { ...hunk, blocks: mine });
+  file.hunks.forEach((hunk, index) => {
+    if (!own.has(index)) return;
+    hunks.push(hunk);
     for (const line of hunk.lines) {
-      if (line.kind === "context") continue;
-      if (line.block !== null && !blocks.has(line.block)) continue;
       if (line.kind === "added") additions++;
-      else deletions++;
+      else if (line.kind === "removed") deletions++;
     }
-  }
+  });
   return { ...file, hunks, gaps: [], newLineCount: null, additions, deletions };
 }
 
