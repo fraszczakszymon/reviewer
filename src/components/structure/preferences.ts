@@ -5,26 +5,19 @@
 import type { ReadingDirection } from "../../lib/core";
 import { usePreference } from "../diff/preferences";
 
-/** Tree (the diff stream in file order) or Layers (by architectural layer). */
-export type ChangesMode = "tree" | "layers";
+/** Tree (the diff stream in file order) or Guided (the dependency graph's flow). */
+export type ChangesMode = "tree" | "guided";
 
 const CHANGES_MODE = "viewer.changesMode";
 const READING_DIRECTION = "viewer.readingDirection";
 
 export function useChangesMode(): [ChangesMode, (mode: ChangesMode) => void] {
   const [value, setValue] = usePreference(CHANGES_MODE, "tree");
-  // "topToBottom" is what the Layers view was stored as before it was renamed (2026-11-12).
-  return [value === "layers" || value === "topToBottom" ? "layers" : "tree", setValue];
-}
-
-/** With an ordering run: the model's layers and order, or the structure engine's. */
-export type OrderingMode = "llm" | "graph";
-
-const ORDERING_MODE = "viewer.orderingMode";
-
-export function useOrderingMode(): [OrderingMode, (mode: OrderingMode) => void] {
-  const [value, setValue] = usePreference(ORDERING_MODE, "llm");
-  return [value === "graph" ? "graph" : "llm", setValue];
+  // "layers" and "topToBottom" are what the Guided view replaced (2026-11-12).
+  return [
+    value === "guided" || value === "layers" || value === "topToBottom" ? "guided" : "tree",
+    setValue,
+  ];
 }
 
 export function useReadingDirection(): [ReadingDirection, (direction: ReadingDirection) => void] {

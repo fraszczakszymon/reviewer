@@ -355,7 +355,7 @@ const APPLY_LABEL: Record<AppliedState, (scope: string) => string> = {
   applied: (scope) => `Un-apply ${scope}`,
 };
 
-/** The eye: open while a hunk, file or layer shows as a diff, crossed once applied. */
+/** The eye: open while a hunk, file or section shows as a diff, crossed once applied. */
 export function ApplyToggle({
   state,
   scope,
@@ -363,7 +363,7 @@ export function ApplyToggle({
   title,
 }: {
   state: AppliedState;
-  scope: "hunk" | "file" | "layer";
+  scope: "hunk" | "file" | "section";
   onToggle: () => void;
   /** Overrides the tooltip (the label stays the accessible name). */
   title?: string;

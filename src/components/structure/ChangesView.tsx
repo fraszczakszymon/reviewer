@@ -1,10 +1,10 @@
 /**
- * A followed PR's Changes tab: the Tree view (files in path order) or the Layers view (by
- * architectural layer), switched by the icons in the toolbar. The choice is a global preference remembered on this
- * Mac. Both are the same viewer (`../diff/ReviewStream.tsx`) with the same drafts, threads and
+ * A followed PR's Changes tab: the Tree view (files in path order) or the Guided view (the
+ * dependency graph's flow), switched by the icons in the toolbar. The choice is a global
+ * preference remembered on this Mac. Both are the same viewer (`../diff/ReviewStream.tsx`) with the same drafts, threads and
  * toolbar controls, so they read and change the same review state.
  */
-import { StackIcon } from "@primer/octicons-react";
+import { WorkflowIcon } from "@primer/octicons-react";
 import type { DiffView, FollowedPr } from "../../lib/core";
 import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
 import { FileTreeIcon } from "../diff/icons";
@@ -12,7 +12,7 @@ import type { DraftsSource } from "../drafts/useComments";
 import type { ThreadsSource } from "../threads/useThreads";
 import { useChangesMode, type ChangesMode } from "./preferences";
 import { Segmented, type SegmentedOption } from "./Segmented";
-import { LayersView } from "./LayersView";
+import { GuidedView } from "./GuidedView";
 
 const MODES: readonly SegmentedOption<ChangesMode>[] = [
   {
@@ -22,10 +22,10 @@ const MODES: readonly SegmentedOption<ChangesMode>[] = [
     icon: <FileTreeIcon />,
   },
   {
-    value: "layers",
-    label: "Layers",
-    title: "Changes grouped by layer, module and file, in dependency order",
-    icon: <StackIcon size={14} />,
+    value: "guided",
+    label: "Guided",
+    title: "The PR as a reading flow: new concepts, threads from entry points, adoptions, removals",
+    icon: <WorkflowIcon size={14} />,
   },
 ];
 
@@ -51,7 +51,7 @@ export function ChangesView({
   const extras = <Segmented label="Changes view" value={mode} options={MODES} onChange={setMode} />;
   if (mode !== "tree") {
     return (
-      <LayersView
+      <GuidedView
         pr={pr}
         repositoryName={repositoryName}
         active={active}

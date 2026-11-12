@@ -74,7 +74,7 @@ export interface StreamHandle {
 /** The host's band: rows pinned above the file header, each until the next one arrives. */
 export interface StreamBand {
   height: number;
-  /** Row index of each band row (e.g. per layer); -1 for none. */
+  /** Row index of each band row (e.g. per section of the Guided flow); -1 for none. */
   rows: readonly number[];
 }
 

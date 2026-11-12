@@ -1089,27 +1089,11 @@ export interface NoiseFile {
   neverNoise: NoiseSource | null;
 }
 
-/** One layer of a repository's layer rules. */
-export interface LayerEntry {
-  name: string;
+/** A repository's extra test-file globs, on top of the built-in ones. */
+export interface TestSettings {
   globs: string[];
-  /** Claims its files before the layers above it (tests, docs). */
-  priority: boolean;
-}
-
-/** The layer rules in use: top = read first when reading dependencies first. */
-export interface LayerRulesView {
-  layers: LayerEntry[];
-  /** False while the detected preset is in use. */
-  customised: boolean;
-  /** The detected preset's name, when one was detected. */
-  preset: string | null;
-}
-
-export interface LayerFile {
-  path: string;
-  /** Null when no rule matches: the file is placed by dependency depth. */
-  layer: string | null;
+  /** The built-in globs, for display. */
+  defaultGlobs: string[];
 }
 
 /** How a line of a diff of diffs relates what was applied to what the block says now. */
@@ -1157,23 +1141,24 @@ export interface MoveReport {
   pullRequest: FollowedPr;
 }
 
-// ─── Layers view (structure) ─────────────────────────────────────────
+// ─── Guided view (structure) ─────────────────────────────────────────
 // `Structure` and everything in it are `reviewer-structure`'s serde shapes, passed through the
 // core as is: their fields and values are snake_case.
 
-/** Which way the Layers view reads: foundations first, or what the PR does first. */
+/** Which way the Guided view reads each thread: foundations first, or its entry point first. */
 export type ReadingDirection = "dependencies_first" | "entry_points_first";
 
 export type NodeKind = "function" | "method" | "class" | "component" | "hook" | "module" | "file";
 
 export interface LineSpan {
+  /** `old` for deleted symbols. */
   side: "old" | "new";
   start: number;
   end: number;
 }
 
-/** A layer in reading order ("also in Layer 3"). */
-export interface LayerRef {
+/** A section of the flow in reading order ("also in Thread 3"). */
+export interface SectionRef {
   /** 1-based position in reading order. */
   number: number;
   name: string;
@@ -1184,14 +1169,19 @@ export interface Hop {
   symbol: string;
 }
 
+/** What a dependency is: a reference, a member and its class, or an override/implementation. */
+export type LinkKind = "reference" | "member" | "inherits";
+
 export interface NodeLink {
   node: string;
   /** Unchanged symbols the dependency passes through (at most 2). */
   via: Hop[];
-  wrong_direction: boolean;
+  kind: LinkKind;
+  /** It existed on the base revision and points at deleted code. */
+  removed: boolean;
 }
 
-/** A changed symbol, a file's module-level code, or a whole file, with its change blocks. */
+/** A changed or deleted symbol, a file's module-level code, or a whole file. */
 export interface StructureNode {
   /** `<path>#<kind>:<symbol>`, `<path>#module` or `<path>#file`. */
   id: string;
@@ -1203,16 +1193,17 @@ export interface StructureNode {
   blocks: string[];
   depends_on: NodeLink[];
   used_by: NodeLink[];
-  wrong_direction: boolean;
   cycle: number | null;
-  also_in: LayerRef[];
+  /** In a test file. */
+  test: boolean;
+  also_in: SectionRef[];
 }
 
 export interface StructureFile {
   path: string;
   nodes: StructureNode[];
-  /** Other layers holding nodes of this file. */
-  also_in: LayerRef[];
+  /** Other sections holding nodes of this file. */
+  also_in: SectionRef[];
 }
 
 export interface StructureModule {
@@ -1220,43 +1211,34 @@ export interface StructureModule {
   files: StructureFile[];
 }
 
-export type LayerPlacement =
-  | { type: "rule"; index: number }
-  /** Files matching no layer rule: one final "other" layer. */
-  | { type: "unmatched" };
+/** What a section of the Guided flow holds; sections come in this order. */
+export type SectionKind =
+  | "intro"
+  | "concepts"
+  | "thread"
+  | "adoption"
+  | "removal"
+  | "composition"
+  | "resources"
+  | "file_level"
+  | "tests"
+  | "noise";
 
-export interface StructureLayer {
-  /** 1-based position in reading order (`Layer 2/4`). */
+export interface StructureSection {
+  /** 1-based position in reading order. */
   number: number;
+  /** Stable for the input: `thread:<entry node id>`, `adoption:<path>#<symbol>`, … */
+  id: string;
+  kind: SectionKind;
+  /** The thread's entry point, the adopted target, the removed symbol, or the kind's name. */
   name: string;
-  rank: number;
-  placement: LayerPlacement;
   modules: StructureModule[];
 }
 
-export type LayerPreset = "python_clean_architecture" | "ts_frontend";
-
-export type LayerRulesOrigin = { type: "detected"; presets: LayerPreset[] } | { type: "custom" };
-
-export interface LayerRule {
-  name: string;
-  rank: number;
-  /** A layer with the glob `**` is a catch-all: it takes only what no other layer matches. */
-  globs: string[];
-  /** Claims its files before the layers listed above it; absent when false. */
-  priority?: boolean;
-}
-
-export interface LayerRules {
-  origin: LayerRulesOrigin;
-  layers: LayerRule[];
-}
-
-/** Layers → modules → files → nodes, in reading order (only layers holding nodes). */
+/** Sections → modules → files → nodes, in reading order (only sections holding nodes). */
 export interface Structure {
   direction: ReadingDirection;
-  rules: LayerRules;
-  layers: StructureLayer[];
+  sections: StructureSection[];
 }
 
 /** Where a node's change block is in the revision's diff. */
@@ -1513,17 +1495,12 @@ export const core = {
   /** Which files of a followed PR are noise and why, optionally under unsaved settings. */
   noisePreview: (repositoryId: RepositoryId, number: number, settings?: NoiseSettings) =>
     call<NoiseFile[]>("noise_preview", { repositoryId, number, settings: settings ?? null }),
-  /** The layer rules in use (stored, or the detected preset). */
-  layerRules: (repositoryId: RepositoryId) => call<LayerRulesView>("layer_rules", { repositoryId }),
-  /** Saves layer rules; an invalid glob is refused with a message naming it. */
-  setLayerRules: (repositoryId: RepositoryId, layers: LayerEntry[]) =>
-    call<LayerRulesView>("set_layer_rules", { repositoryId, layers }),
-  /** Back to the detected preset. */
-  resetLayerRules: (repositoryId: RepositoryId) =>
-    call<LayerRulesView>("reset_layer_rules", { repositoryId }),
-  /** The layer of each changed file of a followed PR, optionally under unsaved rules. */
-  layerPreview: (repositoryId: RepositoryId, number: number, layers?: LayerEntry[]) =>
-    call<LayerFile[]>("layer_preview", { repositoryId, number, layers: layers ?? null }),
+  /** The repository's extra test-file globs and the built-in ones. */
+  testSettings: (repositoryId: RepositoryId) =>
+    call<TestSettings>("test_settings", { repositoryId }),
+  /** Saves extra test-file globs; an invalid glob is refused with a message naming it. */
+  setTestSettings: (repositoryId: RepositoryId, globs: string[]) =>
+    call<TestSettings>("set_test_settings", { repositoryId, globs }),
   /** Moves the review to revision `revision` and re-checks applied state. Works offline. */
   moveToRevision: (repositoryId: RepositoryId, number: number, revision: number) =>
     call<MoveReport>("move_to_revision", { repositoryId, number, revision }),
@@ -1533,7 +1510,7 @@ export const core = {
   setAppliedMatchScope: (repositoryId: RepositoryId, scope: MatchScope) =>
     call<MatchScope>("set_applied_match_scope", { repositoryId, scope }),
 
-  /** Layers, modules, files and nodes of a followed PR's pinned revision. Works offline. */
+  /** The Guided flow of a followed PR's pinned revision: sections, modules, files, nodes. Offline. */
   prStructure: (repositoryId: RepositoryId, number: number, direction: ReadingDirection) =>
     call<PrStructure>("pr_structure", { repositoryId, number, direction }),
 

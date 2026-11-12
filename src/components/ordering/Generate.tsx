@@ -130,7 +130,7 @@ export function GenerateButton({
           flow.disabledReason ??
           (hasOrdering
             ? "Generate a new ordering for this revision. Shows the cost first."
-            : "Order the PR with Claude: a summary, layer narratives, explanations and flags. Shows the cost first.")
+            : "Annotate the flow with Claude: a summary, explanations and look-closely flags. Shows the cost first.")
         }
         className={clsx(
           "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors",

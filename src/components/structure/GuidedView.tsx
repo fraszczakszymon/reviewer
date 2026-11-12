@@ -1,35 +1,32 @@
 /**
- * The Layers view of a followed PR (spec: user stories 92–108; tickets 21, 23–25): its
- * changes grouped by layer, then module, then file, then node (changed symbol), read from
- * foundations to entry points (or the other way round) in the structure engine's order, with
- * sticky layer headers and a breadcrumb of the node in view. Built offline by the core's
- * structure engine; no LLM.
+ * The Guided view of a followed PR (spec: user stories 147–160): the PR as the structure
+ * engine's flow, in sections (intro, new concepts, threads, adoption groups, removals,
+ * compositions, resources, file-level changes, tests, noise), each grouped into modules, files
+ * and nodes (changed symbols), with sticky section headers and a breadcrumb of the node in view.
+ * Built offline by the core's structure engine from the dependency graph alone; no LLM.
  *
  * It is the tree view's viewer with another order: the same stream (`DiffStream`), rows and
  * review hook (`../diff/ReviewStream.tsx`), so everything the tree view does works here too
  * (applying, peeking, reopened blocks, threads, drafts and the comment box, open in editor, the
- * sticky hunk header, lines left). Its items are **sections**: each file shows only the display
- * hunks holding the blocks of its nodes in that layer, grouped under node labels (see
- * `model.ts`); layer and module headers and node labels are rows of its own between them.
+ * sticky hunk header, lines left). Its items are **cards**: each shows only the display hunks
+ * holding the blocks of its nodes, grouped under node labels (see `model.ts`); section and module
+ * headers and node labels are rows of its own between them.
  *
- * Layers collapse like files: a chevron on the header, and a fully applied layer starts (and ends
- * up) collapsed. The eye on a layer header applies or un-applies every change in it at once.
+ * Sections collapse like files: a chevron on the header, and a fully applied section starts (and
+ * ends up) collapsed. The eye on a section header applies or un-applies every change in it.
  *
  * Keyboard, in reading order: `j`/`k` hunks, `n`/`p` nodes, `v` applies the current hunk and moves
  * to the next unapplied one, `⌥` (held) peeks, `c` comments, `o` opens in the editor.
  *
- * The depth rail (`DepthRail.tsx`) takes the file tree's place on the left.
+ * The outline (`Outline.tsx`) takes the file tree's place on the left.
  *
  * **Ordering runs** (tickets 26–29, `../ordering/`): nothing runs on its own. Generate in the
  * toolbar shows the estimate, then runs on Run. With an ordering, the summary card opens the
- * stream; "LLM order" (a global preference) reads the model's layers and node order, with
- * narratives under the layer headers and transition notes after each layer; "Graph order" is the
- * engine's. In both, explanations sit under their node's label (dismissible) and look-closely
- * flags show on labels and chips. Follow-up questions (Ask) were removed from the UI on
- * 2026-11-12; answers asked before still show where they were asked. An ordering made for
- * another revision shows with a stale banner and Regenerate.
+ * stream, explanations sit under their node's label (dismissible) and look-closely flags show on
+ * labels and outline rows. The run annotates the flow; it never reorders it. An ordering made
+ * for another revision shows with a stale banner and Regenerate.
  */
-import { SortAscIcon, SortDescIcon, SparkleIcon, WorkflowIcon } from "@primer/octicons-react";
+import { SortAscIcon, SortDescIcon } from "@primer/octicons-react";
 import {
   useCallback,
   useEffect,
@@ -75,7 +72,6 @@ import {
   type ReviewProgressSummary,
 } from "../diff/review";
 import type { DraftsSource } from "../drafts/useComments";
-import { arrangeByOrdering, orderingShape } from "../ordering/arrange";
 import { revisionLabel } from "../ordering/format";
 import { GenerateButton, useGenerate } from "../ordering/Generate";
 import { Spinner } from "../ordering/notes";
@@ -86,30 +82,27 @@ import {
   useOrderingRun,
 } from "../ordering/store";
 import {
-  LayerIntro,
   NodeNotes,
   SummaryCard,
-  TransitionNote,
-  layerHasIntro,
   nodeHasNotes,
   type OrderingOverlay,
 } from "../ordering/StreamNotes";
 import { useOffline } from "../publish/online";
 import type { ThreadsSource } from "../threads/useThreads";
 import { Button } from "../ui";
-import { DepthRail, type RailNote } from "./DepthRail";
+import { Outline, type RailNote } from "./Outline";
 import {
-  LayerHeader,
   ModuleHeader,
+  SectionHeader,
   NodeLabel,
   type NodeFacts,
   type NodeLlm,
   type NodeLlmAction,
 } from "./headers";
 import {
-  LAYER_ROW_HEIGHT,
   MODULE_ROW_HEIGHT,
   NODE_ROW_HEIGHT,
+  SECTION_ROW_HEIGHT,
   OVERLAY_ROW_ESTIMATE,
   buildStream,
   layoutStream,
@@ -117,28 +110,12 @@ import {
   type StreamOverlayRows,
   type StructureRow,
 } from "./model";
-import { cycleMates, nodeName, wrongDirectionLayers } from "./nodes";
-import { useOrderingMode, useReadingDirection, type OrderingMode } from "./preferences";
-import { Segmented, type SegmentedOption } from "./Segmented";
-
-const ORDERING_MODES: readonly SegmentedOption<OrderingMode>[] = [
-  {
-    value: "llm",
-    label: "LLM order",
-    title: "The ordering run's layers and reading order, with its narratives",
-    icon: <SparkleIcon size={14} />,
-  },
-  {
-    value: "graph",
-    label: "Graph order",
-    title: "The structure engine's layers and dependency order",
-    icon: <WorkflowIcon size={14} />,
-  },
-];
+import { cycleMates, nodeName } from "./nodes";
+import { useReadingDirection } from "./preferences";
 
 /**
- * Reading direction, one button that flips it. The icons follow the layer stack: dependencies
- * first reads it upwards from the foundations, entry points first downwards from the top.
+ * Reading direction, one button that flips it: dependencies first reads each thread upwards
+ * from its foundations, entry points first downwards from where it starts.
  */
 const DIRECTIONS: Record<
   ReadingDirection,
@@ -186,7 +163,7 @@ function sameRevision(a: DiffCommits, b: DiffCommits): boolean {
   return a.head === b.head && a.base === b.base && a.mergeBase === b.mergeBase;
 }
 
-export function LayersView({
+export function GuidedView({
   pr,
   repositoryName,
   active,
@@ -276,8 +253,6 @@ export function LayersView({
     noiseVersion,
   );
   const ordering = orderingLoad.state === "ready" ? orderingLoad.ordering : null;
-  const [orderingMode, setOrderingMode] = useOrderingMode();
-  const llmOrder = !!ordering && orderingMode === "llm";
   const runState = useOrderingRun(repositoryId, number);
   const generate = useGenerate({
     repositoryId,
@@ -289,42 +264,23 @@ export function LayersView({
     offline,
   });
 
-  // LLM order: the structure rearranged into the ordering's layers (only when those change).
-  const shape = orderingShape(llmOrder ? ordering : null);
-  const orderingRef = useRef(ordering);
-  orderingRef.current = ordering;
-  const arranged = useMemo(() => {
-    const current = orderingRef.current;
-    if (load.state !== "ready" || !shape || !current) return null;
-    const result = arrangeByOrdering(load.built.structure, current);
-    return {
-      built: { ...load.built, structure: result.structure } satisfies PrStructure,
-      layers: result.layers,
-    };
-  }, [load, shape]);
-
   const overlay = useMemo((): OrderingOverlay | null => {
     if (!ordering) return null;
     const nodes = new Map<string, OrderingNode>();
     for (const layer of ordering.layers) for (const node of layer.nodes) nodes.set(node.nodeId, node);
     const nodeAnswers = new Map<string, FollowUp[]>();
-    const layerAnswers = new Map<string, FollowUp[]>();
     for (const followup of ordering.followups) {
       const { target } = followup;
       if (target.kind === "node") {
         nodeAnswers.set(target.id, [...(nodeAnswers.get(target.id) ?? []), followup]);
-      } else if (target.kind === "layer" && llmOrder) {
-        layerAnswers.set(target.title, [...(layerAnswers.get(target.title) ?? []), followup]);
       }
     }
     return {
       repositoryId,
       number,
       ordering,
-      layers: llmOrder ? (arranged?.layers ?? null) : null,
       nodes,
       nodeAnswers,
-      layerAnswers,
       onDismiss: (nodeId, dismissed) => {
         updateOrdering((current) => ({
           ...current,
@@ -349,8 +305,6 @@ export function LayersView({
     };
   }, [
     ordering,
-    llmOrder,
-    arranged,
     repositoryId,
     number,
     updateOrdering,
@@ -364,23 +318,13 @@ export function LayersView({
         progress={progress}
         sidebar={{
           open: sidebarOpen,
-          label: sidebarOpen ? "Hide depth rail" : "Show depth rail",
+          label: sidebarOpen ? "Hide outline" : "Show outline",
           onToggle: () => setSidebarOpen(!sidebarOpen),
         }}
         end={<GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />}
       >
         {toolbarExtras}
-        {ordering && (
-          <Segmented
-            label="Order"
-            value={orderingMode}
-            options={ORDERING_MODES}
-            onChange={setOrderingMode}
-          />
-        )}
-        {!llmOrder && (
-          <DirectionToggle direction={direction} onChange={setDirection} />
-        )}
+        <DirectionToggle direction={direction} onChange={setDirection} />
       </ViewerToolbar>
       {generate.popover}
       {runState.running && (
@@ -409,8 +353,8 @@ export function LayersView({
             Generated for{" "}
             <span className="font-mono text-fg">{revisionLabel(ordering, pinned.headOid)}</span>.
             {ordering.changedNodes > 0
-              ? ` Unchanged nodes keep their place and notes; ${ordering.changedNodes} changed or new ${ordering.changedNodes === 1 ? "node is" : "nodes are"} in Unplaced.`
-              : " Every node is unchanged, so each keeps its place and notes."}
+              ? ` Unchanged steps keep their notes; ${ordering.changedNodes} changed or new ${ordering.changedNodes === 1 ? "step has" : "steps have"} none yet.`
+              : " Every step is unchanged, so each keeps its notes."}
           </span>
           <button
             type="button"
@@ -425,7 +369,7 @@ export function LayersView({
       )}
 
       {load.state === "loading" ? (
-        <Centered>Laying out the changes by layer…</Centered>
+        <Centered>Laying out the flow…</Centered>
       ) : load.state === "error" ? (
         <Centered>
           <p className="selectable max-w-lg text-danger">{load.message}</p>
@@ -437,13 +381,11 @@ export function LayersView({
         <Centered>No changes: the branches point at the same content.</Centered>
       ) : (
         <LoadedStructure
-          key={`${commitsKey}:${load.view.options.ignoreWhitespace}:${
-            arranged ? `llm${ordering?.id}` : direction
-          }`}
+          key={`${commitsKey}:${load.view.options.ignoreWhitespace}:${direction}`}
           repositoryId={repositoryId}
           number={number}
           view={load.view}
-          built={arranged?.built ?? load.built}
+          built={load.built}
           initialReview={load.review}
           active={active}
           sidebarOpen={sidebarOpen}
@@ -497,18 +439,15 @@ function LoadedStructure({
   drafts?: DraftsSource;
   threads?: ThreadsSource;
 }) {
-  const layers = built.structure.layers;
+  const sections = built.structure.sections;
   const layout = useMemo(() => buildStream(view, built), [view, built]);
-  const { sections, nodes } = layout;
+  const { cards, nodes } = layout;
 
   // What the ordering run adds to the stream: which rows, and what labels and chips show.
   const overlayRows = useMemo((): StreamOverlayRows | null => {
     if (!overlay) return null;
-    const metas = overlay.layers;
     return {
       summary: true,
-      layerIntro: (layer) => !!metas?.[layer] && layerHasIntro(overlay, metas[layer]),
-      transition: (layer) => !!metas?.[layer]?.transition,
       nodeNotes: (node) =>
         !!nodes[node] && nodeHasNotes(overlay, nodes[node].node.id, nodes[node].labelled),
     };
@@ -554,81 +493,81 @@ function LoadedStructure({
   const flags = review?.flags ?? null;
 
   // ── Layers: their blocks, applied state and collapsing ──────────────────────────────────────
-  /** Per layer, the change blocks its sections show (what its eye applies). */
-  const layerBlocks = useMemo(() => {
-    const blocks = layers.map((): BlockAt[] => []);
-    const seen = layers.map(() => new Set<string>());
-    for (const section of sections) {
-      for (const block of section.blocks) {
-        const key = `${section.file}:${block}`;
-        if (seen[section.layer]?.has(key)) continue;
-        seen[section.layer]?.add(key);
-        blocks[section.layer]?.push({ file: section.file, block });
+  /** Per section, the change blocks its cards show (what its eye applies). */
+  const sectionBlocks = useMemo(() => {
+    const blocks = sections.map((): BlockAt[] => []);
+    const seen = sections.map(() => new Set<string>());
+    for (const card of cards) {
+      for (const block of card.blocks) {
+        const key = `${card.file}:${block}`;
+        if (seen[card.section]?.has(key)) continue;
+        seen[card.section]?.add(key);
+        blocks[card.section]?.push({ file: card.file, block });
       }
     }
     return blocks;
-  }, [layers, sections]);
-  /** Per layer, per block: applied (the layer collapses like a file once all are). */
-  const layerFlags = useMemo(
+  }, [sections, cards]);
+  /** Per section, per block: applied (the section collapses like a file once all are). */
+  const sectionFlags = useMemo(
     () =>
       flags
-        ? layerBlocks.map((blocks) => blocks.map((at) => !!flags[at.file]?.[at.block]))
+        ? sectionBlocks.map((blocks) => blocks.map((at) => !!flags[at.file]?.[at.block]))
         : null,
-    [flags, layerBlocks],
+    [flags, sectionBlocks],
   );
-  const [layerStates, setLayerStates] = useState<Record<number, FileState>>({});
-  const updateLayer = useCallback(
-    (layer: number, change: (state: FileState) => FileState) =>
-      setLayerStates((current) => ({ ...current, [layer]: change(current[layer] ?? {}) })),
+  const [sectionStates, setSectionStates] = useState<Record<number, FileState>>({});
+  const updateSection = useCallback(
+    (section: number, change: (state: FileState) => FileState) =>
+      setSectionStates((current) => ({ ...current, [section]: change(current[section] ?? {}) })),
     [],
   );
-  const layerCollapse = useAppliedCollapse(layerFlags, layerStates, updateLayer);
-  const collapsedLayers = layerCollapse.states;
-  const isCollapsedLayer = useCallback(
-    (layer: number) => !!collapsedLayers[layer]?.collapsed,
-    [collapsedLayers],
+  const sectionCollapse = useAppliedCollapse(sectionFlags, sectionStates, updateSection);
+  const collapsedSections = sectionCollapse.states;
+  const isCollapsedSection = useCallback(
+    (section: number) => !!collapsedSections[section]?.collapsed,
+    [collapsedSections],
   );
-  /** Sections hidden in a collapsed layer. */
+  /** Sections hidden in a collapsed section. */
   const folded = useMemo(() => {
     const out = new Set<number>();
-    sections.forEach((section, index) => isCollapsedLayer(section.layer) && out.add(index));
+    cards.forEach((card, index) => isCollapsedSection(card.section) && out.add(index));
     return out;
-  }, [sections, isCollapsedLayer]);
-  const collapsedRef = useRef(collapsedLayers);
-  collapsedRef.current = collapsedLayers;
-  const { toggleCollapsed: toggleLayer } = layerCollapse;
-  /** Shows a layer if it's collapsed; says whether it was. */
-  const expandLayer = useCallback(
-    (layer: number) => {
-      if (!collapsedRef.current[layer]?.collapsed) return false;
-      toggleLayer(layer);
+  }, [cards, isCollapsedSection]);
+  const collapsedRef = useRef(collapsedSections);
+  collapsedRef.current = collapsedSections;
+  const { toggleCollapsed: toggleSection } = sectionCollapse;
+  /** Shows a section if it's collapsed; says whether it was. */
+  const expandSection = useCallback(
+    (section: number) => {
+      if (!collapsedRef.current[section]?.collapsed) return false;
+      toggleSection(section);
       return true;
     },
-    [toggleLayer],
+    [toggleSection],
   );
   const unfold = useCallback(
-    (section: number) => {
-      const layer = sections[section]?.layer;
-      if (layer !== undefined) expandLayer(layer);
+    (card: number) => {
+      const section = cards[card]?.section;
+      if (section !== undefined) expandSection(section);
     },
-    [sections, expandLayer],
+    [cards, expandSection],
   );
-  const layerStateOf = useCallback(
-    (layer: number): AppliedState | null => {
-      const flagsOf = layerFlags?.[layer];
+  const sectionStateOf = useCallback(
+    (section: number): AppliedState | null => {
+      const flagsOf = sectionFlags?.[section];
       if (!flagsOf || flagsOf.length === 0) return null;
       const applied = flagsOf.filter(Boolean).length;
       return applied === 0 ? "unapplied" : applied === flagsOf.length ? "applied" : "partiallyApplied";
     },
-    [layerFlags],
+    [sectionFlags],
   );
-  const onToggleLayerApplied = useCallback(
-    (layer: number) => {
-      const state = layerStateOf(layer);
+  const onToggleSectionApplied = useCallback(
+    (section: number) => {
+      const state = sectionStateOf(section);
       if (!review || state === null) return;
-      review.setBlocksApplied(layerBlocks[layer] ?? [], state !== "applied");
+      review.setBlocksApplied(sectionBlocks[section] ?? [], state !== "applied");
     },
-    [review, layerStateOf, layerBlocks],
+    [review, sectionStateOf, sectionBlocks],
   );
 
   // ── The stream ──────────────────────────────────────────────────────────────────────────────
@@ -636,60 +575,60 @@ function LoadedStructure({
   const [activeNode, setActiveNode] = useState(0);
   /** The node `n`/`p` or the rail went to last; its label is highlighted. */
   const [focusNode, setFocusNode] = useState<number | null>(null);
-  /** A node to scroll to once its (just expanded) layer or section shows its rows. */
+  /** A node to scroll to once its (just expanded) section or card shows its rows. */
   const [nodeTarget, setNodeTarget] = useState<number | null>(null);
-  /** A section to scroll to once its (just expanded) layer shows it. */
-  const [sectionTarget, setSectionTarget] = useState<number | null>(null);
+  /** A card to scroll to once its (just expanded) section shows it. */
+  const [cardTarget, setCardTarget] = useState<number | null>(null);
 
   const items = useMemo(
     (): StreamItems => ({
-      files: sections.map((section) => section.shown),
-      source: sections.map((section) => section.file),
-      blocks: sections.map((section) => section.blocks),
+      files: cards.map((card) => card.shown),
+      source: cards.map((card) => card.file),
+      blocks: cards.map((card) => card.blocks),
     }),
-    [sections],
+    [cards],
   );
   const arrange = useCallback(
-    (model: StreamModel) => layoutStream(layout, layers, model, overlayRows, isCollapsedLayer),
-    [layout, layers, overlayRows, isCollapsedLayer],
+    (model: StreamModel) => layoutStream(layout, sections, model, overlayRows, isCollapsedSection),
+    [layout, sections, overlayRows, isCollapsedSection],
   );
   /** A focused hunk's node becomes the one `n`/`p` move on from. */
   const onFocusStop = useCallback(
-    (section: number, hunk: number | null) => {
-      const owner = hunk === null ? -1 : (sections[section]?.hunkOwner[hunk] ?? -1);
+    (card: number, hunk: number | null) => {
+      const owner = hunk === null ? -1 : (cards[card]?.hunkOwner[hunk] ?? -1);
       setFocusNode(owner >= 0 ? owner : null);
     },
-    [sections],
+    [cards],
   );
 
-  // "Also in Layer N": the same file's section in that layer.
-  const jumpToFileRef = useRef<(section: number) => void>(() => {});
+  // "Also in": the same file's card in that section.
+  const jumpToFileRef = useRef<(card: number) => void>(() => {});
   const fileActions = useCallback(
     (_file: DiffFile, index: number): ReactNode => {
-      const section = sections[index];
-      if (!section || section.alsoIn.length === 0) return null;
-      return section.alsoIn.map((ref) => {
-        const target = sections.findIndex(
-          (other) => other.file === section.file && layers[other.layer]?.number === ref.number,
+      const card = cards[index];
+      if (!card || card.alsoIn.length === 0) return null;
+      return card.alsoIn.map((ref) => {
+        const target = cards.findIndex(
+          (other) => other.file === card.file && sections[other.section]?.number === ref.number,
         );
         return (
           <button
             key={ref.number}
             type="button"
             disabled={target < 0}
-            title={`This file also has changes in Layer ${ref.number} · ${ref.name}`}
+            title={`This file also has changes in section ${ref.number}: ${ref.name}`}
             className="h-6 rounded px-2 text-xs font-medium text-accent hover:bg-accent/10 disabled:text-subtle"
             onClick={(event) => {
               event.stopPropagation();
               if (target >= 0) jumpToFileRef.current(target);
             }}
           >
-            Also in Layer {ref.number}
+            Also in {ref.name}
           </button>
         );
       });
     },
-    [sections, layers],
+    [cards, sections],
   );
 
   const stream = useReviewStream({
@@ -710,19 +649,19 @@ function LoadedStructure({
   });
   const { model, streamRef, context, progress, states, setFocus, toggleCollapsed } = stream;
 
-  // Per layer: hunks applied of total, and its files.
-  const layerProgress = useMemo(() => {
-    const totals = layers.map(() => ({ hunks: { applied: 0, total: 0 }, files: 0 }));
-    sections.forEach((section, index) => {
-      const entry = totals[section.layer];
+  // Per section: hunks applied of total, and its files.
+  const sectionProgress = useMemo(() => {
+    const totals = sections.map(() => ({ hunks: { applied: 0, total: 0 }, files: 0 }));
+    cards.forEach((card, index) => {
+      const entry = totals[card.section];
       if (!entry) return;
       entry.files++;
       if (progress) addProgress(entry.hunks, progress[index]);
     });
     return totals;
-  }, [layers, sections, progress]);
+  }, [sections, cards, progress]);
 
-  // Per node: applied, partially or not (the rail's chips and the labels' checks). Per layer:
+  // Per node: applied, partially or not (the rail's chips and the labels' checks). Per section:
   // change blocks applied of total (the rail's progress bars).
   const nodeStates = useMemo(
     () =>
@@ -738,29 +677,26 @@ function LoadedStructure({
   );
   const railProgress = useMemo(
     () =>
-      layerFlags
-        ? layerFlags.map((blocks): Progress => ({
+      sectionFlags
+        ? sectionFlags.map((blocks): Progress => ({
             applied: blocks.filter(Boolean).length,
             total: blocks.length,
           }))
         : null,
-    [layerFlags],
+    [sectionFlags],
   );
 
   // What each node's label says beyond the node: worked out once per structure.
   const nodeFacts = useMemo(
     (): NodeFacts[] =>
       nodes.map((entry, index) => ({
-        wrongLayers: entry.node.wrong_direction
-          ? wrongDirectionLayers(entry.node, layout, layers)
-          : [],
         cycleNames:
           entry.node.cycle === null
             ? []
             : cycleMates(index, layout).map((mate) => nodeName(nodes[mate].node)),
         sharedWith: entry.sharedWith === null ? null : nodeName(nodes[entry.sharedWith].node),
       })),
-    [layout, nodes, layers],
+    [layout, nodes, sections],
   );
 
   const scrollToNode = useCallback(
@@ -768,24 +704,24 @@ function LoadedStructure({
       const row = model.nodeRows[node];
       if (row === undefined) return;
       const type = model.rows[row]?.type;
-      // A node shown by its file header (or folded into its layer's) goes just below the band.
+      // A node shown by its file header (or folded into its section's) goes just below the band.
       streamRef.current?.scrollToRow(
         row,
-        type === "file" ? "file" : type === "layer" ? "top" : "content",
+        type === "file" ? "file" : type === "section" ? "top" : "content",
       );
     },
     [model, streamRef],
   );
 
   const jumpToFile = useCallback(
-    (section: number) => {
-      setFocus({ file: section, hunk: null });
+    (card: number) => {
+      setFocus({ file: card, hunk: null });
       setFocusNode(null);
-      const layer = sections[section]?.layer;
-      if (layer !== undefined && expandLayer(layer)) setSectionTarget(section);
-      else streamRef.current?.scrollToFile(section);
+      const section = cards[card]?.section;
+      if (section !== undefined && expandSection(section)) setCardTarget(card);
+      else streamRef.current?.scrollToFile(card);
     },
-    [sections, expandLayer, setFocus, streamRef],
+    [cards, expandSection, setFocus, streamRef],
   );
   jumpToFileRef.current = jumpToFile;
 
@@ -795,16 +731,16 @@ function LoadedStructure({
       const entry = nodes[index];
       if (!entry) return;
       setFocusNode(index);
-      const { firstHunk, section } = entry;
-      const shown = model.stops.some((stop) => stop.file === section && stop.hunk === firstHunk);
-      setFocus({ file: section, hunk: shown ? firstHunk : null });
+      const { firstHunk, card } = entry;
+      const shown = model.stops.some((stop) => stop.file === card && stop.hunk === firstHunk);
+      setFocus({ file: card, hunk: shown ? firstHunk : null });
     },
     [nodes, model, setFocus],
   );
 
   /**
    * Go to a node: scroll its label (or its file's header) to the top and focus it. With
-   * `expand`, a collapsed layer or file opens first, since the reviewer asked to see that node
+   * `expand`, a collapsed section or file opens first, since the reviewer asked to see that node
    * (a chip or a link); `n`/`p` don't open anything.
    */
   const jumpToNode = useCallback(
@@ -812,12 +748,12 @@ function LoadedStructure({
       const entry = nodes[index];
       if (!entry) return;
       if (expand) {
-        const openedLayer = expandLayer(entry.layer);
-        const openedFile = !!states[entry.section]?.collapsed;
-        if (openedFile) toggleCollapsed(entry.section);
-        if (openedLayer || openedFile) {
+        const openedSection = expandSection(entry.section);
+        const openedFile = !!states[entry.card]?.collapsed;
+        if (openedFile) toggleCollapsed(entry.card);
+        if (openedSection || openedFile) {
           setFocusNode(index);
-          setFocus({ file: entry.section, hunk: entry.firstHunk });
+          setFocus({ file: entry.card, hunk: entry.firstHunk });
           setNodeTarget(index);
           return;
         }
@@ -825,33 +761,33 @@ function LoadedStructure({
       focusOnNode(index);
       scrollToNode(index);
     },
-    [nodes, states, expandLayer, toggleCollapsed, focusOnNode, scrollToNode, setFocus],
+    [nodes, states, expandSection, toggleCollapsed, focusOnNode, scrollToNode, setFocus],
   );
   const selectNode = useCallback((index: number) => jumpToNode(index, true), [jumpToNode]);
 
-  // A chip or a link opened a layer or file: scroll once the stream shows its rows.
+  // A chip or a link opened a section or file: scroll once the stream shows its rows.
   useEffect(() => {
     if (nodeTarget === null) return;
     scrollToNode(nodeTarget);
     setNodeTarget(null);
   }, [model, nodeTarget, scrollToNode]);
   useEffect(() => {
-    if (sectionTarget === null) return;
-    streamRef.current?.scrollToFile(sectionTarget);
-    setSectionTarget(null);
-  }, [model, sectionTarget, streamRef]);
+    if (cardTarget === null) return;
+    streamRef.current?.scrollToFile(cardTarget);
+    setCardTarget(null);
+  }, [model, cardTarget, streamRef]);
 
-  const jumpToLayer = useCallback(
-    (layer: number) => {
-      const first = sections.findIndex((section) => section.layer === layer);
+  const jumpToSection = useCallback(
+    (section: number) => {
+      const first = cards.findIndex((card) => card.section === section);
       if (first >= 0) setFocus({ file: first, hunk: null });
-      streamRef.current?.scrollToRow(model.layerRows[layer], "top");
+      streamRef.current?.scrollToRow(model.sectionRows[section], "top");
     },
-    [sections, model, setFocus, streamRef],
+    [cards, model, setFocus, streamRef],
   );
 
   // n/p: nodes, in reading order (j/k and v are the shared stream's). Nodes shown by one row (a
-  // collapsed file's header, a collapsed layer's) count as one stop.
+  // collapsed file's header, a collapsed section's) count as one stop.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -903,36 +839,33 @@ function LoadedStructure({
     (row: HostRow, pinned: boolean): ReactNode => {
       const own = row as Exclude<StructureRow, Row>;
       switch (own.type) {
-        case "layer": {
-          const { layer } = own;
+        case "section": {
+          const { section } = own;
           const entry = pinned && activeNode >= 0 ? nodes[activeNode] : undefined;
           const crumb =
-            entry && entry.layer === layer && !isCollapsedLayer(layer)
+            entry && entry.section === section && !isCollapsedSection(section)
               ? {
-                  module: layers[layer]?.modules[entry.module]?.name ?? "",
+                  module: sections[section]?.modules[entry.module]?.name ?? "",
                   node: nodeName(entry.node),
                 }
               : null;
-          const meta = overlay?.layers?.[layer] ?? null;
           return (
-            <LayerHeader
-              layer={layers[layer]}
-              total={layers.length}
-              files={layerProgress[layer]?.files ?? 0}
-              hunks={progress ? layerProgress[layer]?.hunks : undefined}
+            <SectionHeader
+              section={sections[section]}
+              files={sectionProgress[section]?.files ?? 0}
+              hunks={progress ? sectionProgress[section]?.hunks : undefined}
               pinned={pinned}
               crumb={crumb}
-              notes={meta}
-              collapsed={isCollapsedLayer(layer)}
-              // Folding the layer the reader is in lands on its header (the stream's anchor).
-              onToggleCollapsed={() => toggleLayer(layer)}
-              applied={layerStateOf(layer)}
-              onToggleApplied={() => onToggleLayerApplied(layer)}
+              collapsed={isCollapsedSection(section)}
+              // Folding the section the reader is in lands on its header (the stream's anchor).
+              onToggleCollapsed={() => toggleSection(section)}
+              applied={sectionStateOf(section)}
+              onToggleApplied={() => onToggleSectionApplied(section)}
             />
           );
         }
         case "module":
-          return <ModuleHeader name={layers[own.layer]?.modules[own.module]?.name ?? ""} />;
+          return <ModuleHeader name={sections[own.section]?.modules[own.module]?.name ?? ""} />;
         case "node": {
           const entry = nodes[own.node];
           if (!entry) return null;
@@ -952,14 +885,6 @@ function LoadedStructure({
         }
         case "summary":
           return overlay ? <SummaryCard overlay={overlay} /> : null;
-        case "layerIntro": {
-          const meta = overlay?.layers?.[own.layer];
-          return overlay && meta ? <LayerIntro overlay={overlay} layer={meta} /> : null;
-        }
-        case "transition": {
-          const meta = overlay?.layers?.[own.layer];
-          return meta ? <TransitionNote layer={meta} /> : null;
-        }
         case "nodeNotes": {
           const entry = nodes[own.node];
           return overlay && entry ? (
@@ -975,15 +900,15 @@ function LoadedStructure({
     [
       activeNode,
       nodes,
-      layers,
-      layerProgress,
+      sections,
+      sectionProgress,
       progress,
       overlay,
-      isCollapsedLayer,
-      toggleLayer,
-      expandLayer,
-      layerStateOf,
-      onToggleLayerApplied,
+      isCollapsedSection,
+      toggleSection,
+      expandSection,
+      sectionStateOf,
+      onToggleSectionApplied,
       model,
       streamRef,
       nodeStates,
@@ -995,27 +920,26 @@ function LoadedStructure({
       onNodeLlm,
     ],
   );
-  const activeAt = useCallback((row: number) => nodeAt(model, sections, row), [model, sections]);
+  const activeAt = useCallback((row: number) => nodeAt(model, cards, row), [model, cards]);
   const band = useMemo(
-    () => ({ height: LAYER_ROW_HEIGHT, rows: model.layerRows }),
-    [model.layerRows],
+    () => ({ height: SECTION_ROW_HEIGHT, rows: model.sectionRows }),
+    [model.sectionRows],
   );
 
   return (
     <div className="flex min-h-0 flex-1">
       {sidebarOpen && (
-        // The depth rail takes the file tree's place.
+        // The outline takes the file tree's place.
         <aside className="flex w-72 shrink-0 flex-col border-r border-separator bg-sidebar/60">
-          <DepthRail
+          <Outline
             layout={layout}
-            layers={layers}
+            sections={sections}
             nodeStates={nodeStates}
-            layerProgress={railProgress}
+            sectionProgress={railProgress}
             activeNode={activeNode}
             onSelectNode={selectNode}
-            onSelectLayer={jumpToLayer}
+            onSelectSection={jumpToSection}
             notes={railNotes}
-            layerNotes={overlay?.layers ?? null}
           />
           <KeyHints second="nodes" stream={stream} />
         </aside>
@@ -1045,8 +969,8 @@ function LoadedStructure({
 function estimateHost(row: HostRow): number {
   const own = row as Exclude<StructureRow, Row>;
   switch (own.type) {
-    case "layer":
-      return LAYER_ROW_HEIGHT;
+    case "section":
+      return SECTION_ROW_HEIGHT;
     case "module":
       return MODULE_ROW_HEIGHT;
     case "node":

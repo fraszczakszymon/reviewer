@@ -1,15 +1,34 @@
 /**
- * How a node reads in the Layers view and the depth rail: its name, its kind (with a small
- * icon) and the facts shown beside it (wrong-direction dependencies, cycles).
+ * How a node reads in the Guided view and its outline: its name, its kind (with a small icon)
+ * and the facts shown beside it (cycles); and how a section of the flow is labelled.
  */
 import clsx from "clsx";
-import type { NodeKind, NodeLink, StructureLayer, StructureNode } from "../../lib/core";
+import type { NodeKind, NodeLink, SectionKind, StructureNode } from "../../lib/core";
 import { FileIcon } from "../diff/icons";
 import type { StreamLayout } from "./model";
 
 /** The last segment of a path. */
 export function baseName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
+}
+
+/** What a section of the flow is, in words (its header and the outline). */
+export const SECTION_KIND_LABEL: Record<SectionKind, string> = {
+  intro: "Intro",
+  concepts: "New concepts",
+  thread: "Thread",
+  adoption: "Adoption",
+  removal: "Removal",
+  composition: "Composition",
+  resources: "Resources",
+  file_level: "File-level",
+  tests: "Tests",
+  noise: "Noise",
+};
+
+/** A deleted symbol (it only exists on the old side). */
+export function isDeleted(node: StructureNode): boolean {
+  return node.span?.side === "old" && node.kind !== "module";
 }
 
 /** A node's name: its qualified symbol, or its file's name for module-level and whole-file nodes. */
@@ -59,58 +78,9 @@ export function KindIcon({ kind, className }: { kind: NodeKind; className?: stri
   );
 }
 
-/** The name of the layer holding a node, by node id. */
-function layerNameOf(
-  layout: StreamLayout,
-  layers: StructureLayer[],
-  id: string,
-): string | null {
-  const index = layout.nodeIndex.get(id);
-  if (index === undefined) return null;
-  return layers[layout.nodes[index].layer]?.name ?? null;
-}
-
-/** The layers a node's wrong-direction dependencies sit in ("infrastructure"), in order. */
-export function wrongDirectionLayers(
-  node: StructureNode,
-  layout: StreamLayout,
-  layers: StructureLayer[],
-): string[] {
-  const names: string[] = [];
-  for (const link of node.depends_on) {
-    if (!link.wrong_direction) continue;
-    const name = layerNameOf(layout, layers, link.node);
-    if (name && !names.includes(name)) names.push(name);
-  }
-  return names;
-}
-
 /** "via Payroll.total › Shift.hours" for a dependency through unchanged code. */
 export function viaText(link: NodeLink): string | null {
   return link.via.length > 0 ? `via ${link.via.map((hop) => hop.symbol).join(" › ")}` : null;
-}
-
-/** The flag shown when a node depends against the layer order. */
-export function WrongDirectionFlag({
-  layers,
-  className,
-}: {
-  layers: string[];
-  className?: string;
-}) {
-  const text = layers.length > 0 ? `depends on ${layers.join(", ")}` : "depends the wrong way";
-  return (
-    <span
-      title={`Wrong direction: this ${text}, a layer that should depend on it, not the other way round`}
-      className={clsx(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-warning",
-        className,
-      )}
-    >
-      <span aria-hidden="true">⚠</span>
-      {text}
-    </span>
-  );
 }
 
 export function CycleBadge({ names }: { names: string[] }) {
@@ -136,7 +106,7 @@ export function cycleMates(index: number, layout: StreamLayout): number[] {
   if (cycle === null || cycle === undefined) return [];
   const mates: number[] = [];
   layout.nodes.forEach((other, otherIndex) => {
-    if (otherIndex !== index && other.layer === entry.layer && other.node.cycle === cycle) {
+    if (otherIndex !== index && other.section === entry.section && other.node.cycle === cycle) {
       mates.push(otherIndex);
     }
   });

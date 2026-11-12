@@ -11,7 +11,7 @@ export interface SegmentedOption<T extends string> {
   icon?: ReactNode;
 }
 
-/** A small segmented control for toolbar choices (Tree · Layers), as text or as icons. */
+/** A small segmented control for toolbar choices (Tree · Guided), as text or as icons. */
 export function Segmented<T extends string>({
   label,
   value,

@@ -114,7 +114,7 @@ export interface ReviewStreamOptions<M extends ArrangedModel> {
   threads?: ThreadsSource;
   /** A stop (a hunk, or an item shown as one) was focused: a click, `j`/`k`, `v`. */
   onFocusStop?: (file: number, hunk: number | null) => void;
-  /** Items the host hides with everything around them (a collapsed layer's sections): they're
+  /** Items the host hides with everything around them (a collapsed section's cards): they're
    * built as collapsed, so nothing is placed in them, and `arrange` leaves them out. */
   folded?: ReadonlySet<number>;
   /** Shows a folded item again (a draft in it was asked for). */

@@ -8,13 +8,15 @@ import {
   type NoiseSettings,
   type NoiseSource,
   type Repository,
+  type TestSettings,
 } from "../../lib/core";
 import { bumpNoiseVersion } from "../../lib/noiseVersion";
 import { useFollowedPrsOf } from "../prs/sync";
 import { Badge, Button, focusRing } from "../ui";
-import { LayersSection } from "./LayersSection";
-
-/** The repository's Settings tab: noise files and how applied state matches across PRs. */
+/**
+ * The repository's Settings tab: noise files, test files (the Guided view's only per-repository
+ * input) and how applied state matches across PRs.
+ */
 export function RepositorySettings({
   repository,
   onError,
@@ -25,7 +27,7 @@ export function RepositorySettings({
   return (
     <div className="space-y-8">
       <NoiseSection repository={repository} onError={onError} />
-      <LayersSection repository={repository} onError={onError} />
+      <TestFilesSection repository={repository} onError={onError} />
       <AppliedStateSection repository={repository} onError={onError} />
     </div>
   );
@@ -129,6 +131,83 @@ function NoiseSection({
             </ul>
           </details>
           <NoisePreview repository={repository} settings={settings} />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Extra test-file globs: tests, fakes, fixtures and factories the built-in globs miss. */
+function TestFilesSection({
+  repository,
+  onError,
+}: {
+  repository: Repository;
+  onError: (error: unknown) => void;
+}) {
+  const [settings, setSettings] = useState<TestSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSettings(null);
+    core.testSettings(repository.id).then(
+      (loaded) => !cancelled && setSettings(loaded),
+      (error) => !cancelled && onError(error),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [repository.id, onError]);
+
+  // Saves, then tells open Guided views of this repository to rebuild.
+  const save = async (globs: string[]) => {
+    setBusy(true);
+    try {
+      setSettings(await core.setTestSettings(repository.id, globs));
+      bumpNoiseVersion(repository.id);
+    } catch (error) {
+      onError(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="test-files" className="space-y-3">
+      <h2 id="test-files" className="text-sm font-semibold text-muted">
+        Test files
+      </h2>
+      <p className="text-sm text-muted">
+        The Guided view puts each test right after the code it tests. Test files are recognised
+        by the built-in globs for the common ecosystems; add your own conventions here, such as a
+        folder of factories (<code>seed/**</code>).
+      </p>
+      {settings === null ? (
+        <p className="text-sm text-subtle">Loading…</p>
+      ) : (
+        <>
+          <PatternList
+            title="Your test globs"
+            hint="Extra globs that mark test files, fakes, fixtures or factories."
+            patterns={settings.globs}
+            disabled={busy}
+            onChange={(globs) => void save(globs)}
+          />
+          <details className="rounded-lg border border-separator px-3 py-2 text-sm">
+            <summary className="cursor-pointer text-muted">
+              Built-in globs ({settings.defaultGlobs.length})
+            </summary>
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {settings.defaultGlobs.map((glob) => (
+                <li key={glob}>
+                  <Badge>
+                    <span className="font-mono">{glob}</span>
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </details>
         </>
       )}
     </section>

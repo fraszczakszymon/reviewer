@@ -145,7 +145,7 @@ export interface Review {
   reopened: PerBlock<ReopenedBlock>;
   /** Applies (or un-applies) blocks of a file: indexes into the file's blocks. */
   setApplied: (file: number, blocks: readonly number[], applied: boolean) => void;
-  /** Applies (or un-applies) blocks of any files at once, in one call to the core (a layer). */
+  /** Applies (or un-applies) blocks of any files at once, in one call to the core (a section). */
   setBlocksApplied: (blocks: readonly BlockAt[], applied: boolean) => void;
   /** The last failure, until dismissed. */
   error: string | null;

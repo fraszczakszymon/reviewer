@@ -15,7 +15,7 @@ import { RepositorySettings } from "./repo/RepositorySettings";
 import { PullRequestList } from "./prs/PullRequestList";
 import { Badge, Button, Kbd, focusRing } from "./ui";
 
-/** The repository's tabs. Layer rules join Settings later. */
+/** The repository's tabs. */
 const TABS = [
   { id: "pullRequests", label: "Pull requests" },
   { id: "info", label: "Info" },
