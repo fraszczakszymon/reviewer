@@ -8,6 +8,7 @@
  * no streaming) the button spins; the run belongs to the PR (see `store.ts`), so leaving the
  * view doesn't lose it and a second click can't pay twice.
  */
+import { SparklesFillIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -140,7 +141,7 @@ export function GenerateButton({
         )}
         onClick={(event) => flow.request(event.currentTarget)}
       >
-        {flow.running ? <Spinner /> : <span aria-hidden="true">✦</span>}
+        {flow.running ? <Spinner /> : <SparklesFillIcon size={14} />}
         {flow.running ? "Generating…" : hasOrdering ? "Regenerate" : "Generate"}
       </button>
       {keySet === false && (

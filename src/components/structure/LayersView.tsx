@@ -59,6 +59,7 @@ import "../diff/diff.css";
 import { DiffStream, type HostRow } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
 import { usePreference } from "../diff/preferences";
+import { ToolbarIconButton } from "../diff/toolbarControls";
 import {
   HIDE_WHITESPACE,
   KeyHints,
@@ -95,7 +96,7 @@ import {
 } from "../ordering/StreamNotes";
 import { useOffline } from "../publish/online";
 import type { ThreadsSource } from "../threads/useThreads";
-import { Button, IconButton } from "../ui";
+import { Button } from "../ui";
 import { DepthRail, type RailNote } from "./DepthRail";
 import {
   LayerHeader,
@@ -166,13 +167,13 @@ function DirectionToggle({
 }) {
   const current = DIRECTIONS[direction];
   return (
-    <IconButton
+    <ToolbarIconButton
       label={`Reading direction: ${current.label}`}
       title={`${current.label}\n${current.title}\nClick for ${DIRECTIONS[current.other].label.toLowerCase()}.`}
       onClick={() => onChange(current.other)}
     >
       {current.icon}
-    </IconButton>
+    </ToolbarIconButton>
   );
 }
 

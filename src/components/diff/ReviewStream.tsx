@@ -19,7 +19,6 @@
  * put rows of its own between the items' rows (and maps the stream model's rows to its own with
  * `fromStream`).
  */
-import clsx from "clsx";
 import {
   useCallback,
   useEffect,
@@ -42,7 +41,7 @@ import {
 import { useComments, type DraftsSource, type RowComments } from "../drafts/useComments";
 import { OutdatedThreads } from "../threads/OutdatedThreads";
 import { useThreads, type ThreadsSource } from "../threads/useThreads";
-import { Button, IconButton, Kbd } from "../ui";
+import { Button, Kbd } from "../ui";
 import { useAppliedCollapse } from "./appliedCollapse";
 import type { StreamHandle, StreamLayout } from "./DiffStream";
 import { Highlighter, languageOf } from "./highlight";
@@ -73,7 +72,7 @@ import {
   type ReviewProgressSummary,
 } from "./review";
 import { Counts, type ExpandDirection, type RowContext, type RowReview } from "./rows";
-import { HIDE_WHITESPACE, ReviewMeter, ViewOptions } from "./toolbarControls";
+import { HIDE_WHITESPACE, ReviewMeter, ToolbarIconButton, ViewOptions } from "./toolbarControls";
 
 export { HIDE_WHITESPACE };
 
@@ -837,13 +836,9 @@ export function ViewerToolbar({
         {end}
         {children}
         <ViewOptions />
-        <IconButton
-          label={sidebar.label}
-          onClick={sidebar.onToggle}
-          className={clsx(sidebar.open && "!text-accent")}
-        >
+        <ToolbarIconButton label={sidebar.label} active={sidebar.open} onClick={sidebar.onToggle}>
           <SidebarIcon />
-        </IconButton>
+        </ToolbarIconButton>
       </div>
     </div>
   );

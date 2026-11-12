@@ -4,7 +4,7 @@
  */
 import clsx from "clsx";
 import { SlidersIcon } from "@primer/octicons-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { SHOW_DRAFTS } from "../drafts/useComments";
 import { AnchoredPopover } from "../popover";
 import { IconButton, focusRing } from "../ui";
@@ -107,6 +107,29 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
 }
 
 /**
+ * A standalone toolbar icon button, styled like the segmented switches next to it: always on a
+ * soft background (darker while `pressed`, e.g. its popover is open), its icon blue while
+ * `active`.
+ */
+export function ToolbarIconButton({
+  active = false,
+  pressed = false,
+  className,
+  ...props
+}: ComponentProps<typeof IconButton> & { active?: boolean; pressed?: boolean }) {
+  return (
+    <IconButton
+      className={clsx(
+        pressed ? "bg-fg/[0.12]" : "bg-fg/[0.06]",
+        active && "!text-accent",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/**
  * The viewer's display options, global preferences that apply to every PR: draft comments
  * inline, and hide whitespace. The icon turns blue (active) while a choice hides something.
  */
@@ -117,15 +140,16 @@ export function ViewOptions() {
   const hiding = hideWhitespace || !showDrafts;
   return (
     <>
-      <IconButton
+      <ToolbarIconButton
         label="View options"
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
-        className={clsx(anchor && "bg-fg/10", hiding && "!text-accent")}
+        active={hiding}
+        pressed={!!anchor}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         <SlidersIcon size={14} />
-      </IconButton>
+      </ToolbarIconButton>
       {anchor && (
         <AnchoredPopover
           anchor={anchor}
