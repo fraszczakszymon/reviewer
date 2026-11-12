@@ -12,7 +12,8 @@ fn duplicate_files_and_blocks_are_rejected() {
     let fixture = Fixture::new().modified("a.py", "x = 1\n", "x = 2\n");
     let mut files = fixture.files.clone();
     files.push(files[0].clone());
-    let err = build_structure(&files, &fixture.source, &StructureOptions::default()).unwrap_err();
+    let err =
+        build_structure(&files, &fixture.source, None, &StructureOptions::default()).unwrap_err();
     assert!(
         matches!(err, StructureError::DuplicateFile(ref p) if p == "a.py"),
         "{err}"
@@ -22,7 +23,8 @@ fn duplicate_files_and_blocks_are_rejected() {
     let mut other = files[0].clone();
     other.path = "b.py".into();
     files.push(other);
-    let err = build_structure(&files, &fixture.source, &StructureOptions::default()).unwrap_err();
+    let err =
+        build_structure(&files, &fixture.source, None, &StructureOptions::default()).unwrap_err();
     assert!(matches!(err, StructureError::DuplicateBlock(_)), "{err}");
 }
 
@@ -52,12 +54,27 @@ fn source_provider_errors_are_reported() {
         "from lib.util import helper\n\n\ndef run():\n    return helper() + 1\n",
     );
     let options = StructureOptions::default();
-    let err = build_structure(&fixture.files, &Failing { list: true }, &options).unwrap_err();
+    let err = build_structure(&fixture.files, &Failing { list: true }, None, &options).unwrap_err();
     assert!(matches!(err, StructureError::ListPaths(_)), "{err}");
     // Resolving `helper` needs the unchanged `lib/util.py`.
-    let err = build_structure(&fixture.files, &Failing { list: false }, &options).unwrap_err();
+    let err =
+        build_structure(&fixture.files, &Failing { list: false }, None, &options).unwrap_err();
     assert!(
         matches!(err, StructureError::ReadFile { ref path, .. } if path == "lib/util.py"),
+        "{err}"
+    );
+}
+
+#[test]
+fn an_invalid_test_glob_is_an_error() {
+    let fixture = Fixture::new().modified("a.py", "x = 1\n", "x = 2\n");
+    let options = StructureOptions {
+        test_globs: vec!["tests/[a".into()],
+        ..Default::default()
+    };
+    let err = build_structure(&fixture.files, &fixture.source, None, &options).unwrap_err();
+    assert!(
+        matches!(err, StructureError::InvalidGlob { ref glob, .. } if glob == "tests/[a"),
         "{err}"
     );
 }

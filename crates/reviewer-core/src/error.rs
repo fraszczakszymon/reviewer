@@ -99,9 +99,9 @@ pub enum CoreError {
     #[error("Couldn't group this PR into layers: {message}")]
     Structure { message: String },
 
-    /// Layer rules that can't be saved (an invalid glob, an unnamed layer…), phrased for the user.
+    /// Test-file globs that can't be saved (an invalid glob), phrased for the user.
     #[error("{message}")]
-    InvalidLayerRules { message: String },
+    InvalidTestGlobs { message: String },
 
     #[error("That draft doesn't exist any more (it was published or deleted).")]
     DraftNotFound { id: i64 },
@@ -186,7 +186,7 @@ impl CoreError {
             Self::GitStore { .. } => "git_store",
             Self::RevisionNotFound { .. } => "revision_not_found",
             Self::Structure { .. } => "structure",
-            Self::InvalidLayerRules { .. } => "invalid_layer_rules",
+            Self::InvalidTestGlobs { .. } => "invalid_test_globs",
             Self::DraftNotFound { .. } => "draft_not_found",
             Self::InvalidDraft { .. } => "invalid_draft",
             Self::Editor { .. } => "editor",

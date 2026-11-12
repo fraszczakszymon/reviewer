@@ -15,12 +15,8 @@ pub enum StructureError {
         source: SourceError,
     },
 
-    #[error("layer `{layer}` has an invalid glob `{glob}`: {message}")]
-    InvalidGlob {
-        layer: String,
-        glob: String,
-        message: String,
-    },
+    #[error("invalid test-file glob `{glob}`: {message}")]
+    InvalidGlob { glob: String, message: String },
 
     #[error("changed file `{0}` is listed more than once")]
     DuplicateFile(String),

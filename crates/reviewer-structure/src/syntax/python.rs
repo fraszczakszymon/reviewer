@@ -134,6 +134,23 @@ impl<'t> Extractor<'t, '_> {
         } else {
             parent_name
         };
+        // `class X(Base, mod.Other, Generic[T], metaclass=M)`: the plain names and chains,
+        // and the subscripted class of a generic base.
+        let bases = def
+            .child_by_field_name("superclasses")
+            .map(|args| {
+                let mut cursor = args.walk();
+                args.named_children(&mut cursor)
+                    .filter_map(|arg| match arg.kind() {
+                        "identifier" | "attribute" => super::base_ref(arg, self.src),
+                        "subscript" => arg
+                            .child_by_field_name("value")
+                            .and_then(|v| super::base_ref(v, self.src)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         let idx = self.syn.symbols.len();
         self.syn.symbols.push(SymbolDef {
             qualified,
@@ -145,6 +162,7 @@ impl<'t> Extractor<'t, '_> {
             parent,
             self_class,
             refs: Vec::new(),
+            bases,
         });
         self.outer.push(outer);
         if is_class && let Some(body) = def.child_by_field_name("body") {

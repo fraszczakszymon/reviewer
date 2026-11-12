@@ -1,7 +1,7 @@
-//! The Layers view's structure (spec: user stories 92–108; Implementation Decisions ›
-//! Structure engine; ticket 21): a followed PR's revision grouped into layers, modules, files and
-//! nodes by `reviewer-structure`, built offline from the revision's diff and git blobs, without
-//! any LLM.
+//! The Guided view's structure (spec: user stories 147–160; Implementation Decisions ›
+//! Structure engine): a followed PR's revision arranged into the Guided flow's sections, each
+//! grouped into modules, files and nodes, by `reviewer-structure`, built offline from the
+//! revision's diff and git blobs, without any LLM.
 //!
 //! - **Input.** Every changed file of the revision's diff (the normal one, shared with the diff
 //!   viewer and review state through the diff cache) becomes an engine `ChangedFile`:
@@ -11,18 +11,18 @@
 //!   - the noise flag from the repository's noise rules, so a noise file is one whole-file node.
 //!     Binary changes, pure renames and other content-less changes carry no line ranges and
 //!     become whole-file nodes too.
-//! - **The rest of the repository** is a `SourceProvider` over the head commit: its file list for
-//!   preset detection and import resolution, and unchanged files for dependencies that pass
-//!   through unchanged code. Nothing is checked out.
+//! - **The rest of the repository** is a `SourceProvider` over the head commit (its file list
+//!   for import resolution, and unchanged files for dependencies that pass through unchanged
+//!   code), and another over the merge base, for what deleted code was used by before. Nothing
+//!   is checked out.
 //! - **Output.** [`PrStructure`]: the engine's [`Structure`] as is (its serde shape, snake_case),
 //!   plus where each node block id sits in the revision's diff ([`StructureBlock`]: file, block,
 //!   display hunk), so the UI renders the actual lines and applies blocks by identity. Applied
 //!   state is the same as in the tree view because it is keyed on the same identities.
-//! - **Layer rules** are detected from the repository's paths (the built-in presets) until
-//!   ticket 22 stores per-repository rules; [`Core::layer_rules`] is that seam, and the rules are
-//!   already part of the cache key.
-//! - **Cache.** Structures are cached per (repository, revision, noise fingerprint, layer rules,
-//!   direction): a revision names fixed commits, so only the rules can change its structure.
+//! - **Test globs:** the repository's extra test-file globs ([`Core::test_globs`]) on top of the
+//!   engine's built-in ones; they are part of the cache key.
+//! - **Cache.** Structures are cached per (repository, revision, noise fingerprint, test globs,
+//!   direction): a revision names fixed commits, so only the settings can change its structure.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -39,13 +39,13 @@ use crate::error::{CoreError, Result};
 use crate::registry::RepositoryId;
 use crate::review_state::BlockId;
 
-/// The structure of a revision, as the Layers view renders it.
+/// The structure of a revision, as the Guided view renders it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrStructure {
     /// The revision it was built for (the diff to render it with).
     pub commits: DiffCommits,
-    /// Layers → modules → files → nodes, in reading order. Node block ids are [`block_key`]s.
+    /// Sections → modules → files → nodes, in reading order. Node block ids are [`block_key`]s.
     pub structure: Structure,
     /// Every node block id, and where that change block is in the revision's diff.
     pub blocks: BTreeMap<String, StructureBlock>,
@@ -92,12 +92,12 @@ impl Core {
         direction: ReadingDirection,
     ) -> Result<PrStructure> {
         let noise = self.noise_rules(repository_id)?;
-        let layer_rules = self.layer_rules(repository_id)?;
+        let test_globs = self.test_globs(repository_id)?;
         let key = StructureKey {
             repository: repository_id,
             revision: revision.clone(),
             noise: noise.fingerprint(),
-            layer_rules: rules_fingerprint(layer_rules.as_ref()),
+            test_globs: test_globs.clone(),
             direction,
         };
         if let Some(cached) = self.structures.get(&key) {
@@ -107,19 +107,24 @@ impl Core {
         let diff = self.revision_diff(repository_id, revision)?;
         let repo = self.open_git_repo(repository_id)?;
         let (files, blocks) = changed_files(&repo, revision, &diff)?;
-        let source = HeadSource {
+        let source = CommitSource {
             repo: &repo,
             commit: &revision.head,
         };
+        let base = CommitSource {
+            repo: &repo,
+            commit: &revision.merge_base,
+        };
         let options = engine::StructureOptions {
-            layer_rules,
+            test_globs,
             direction,
         };
-        let structure = engine::build_structure(&files, &source, &options).map_err(|error| {
-            CoreError::Structure {
-                message: error.to_string(),
-            }
-        })?;
+        let structure =
+            engine::build_structure(&files, &source, Some(&base), &options).map_err(|error| {
+                CoreError::Structure {
+                    message: error.to_string(),
+                }
+            })?;
         let built = Arc::new(PrStructure {
             commits: revision.into(),
             structure,
@@ -201,13 +206,13 @@ fn read_text(repo: &git::Repo, commit: &git::Oid, path: &str) -> Result<Option<S
     }
 }
 
-/// The repository at the revision's head, for the engine.
-struct HeadSource<'a> {
+/// The repository at one commit (the head, or the merge base), for the engine.
+struct CommitSource<'a> {
     repo: &'a git::Repo,
     commit: &'a git::Oid,
 }
 
-impl engine::SourceProvider for HeadSource<'_> {
+impl engine::SourceProvider for CommitSource<'_> {
     fn list_paths(&self) -> std::result::Result<Vec<String>, engine::SourceError> {
         Ok(self.repo.list_files(self.commit)?)
     }
@@ -223,13 +228,6 @@ impl engine::SourceProvider for HeadSource<'_> {
     }
 }
 
-fn rules_fingerprint(rules: Option<&engine::LayerRules>) -> String {
-    match rules {
-        None => "detected".into(),
-        Some(rules) => serde_json::to_string(rules).unwrap_or_default(),
-    }
-}
-
 /// How many structures [`StructureCache`] keeps: the PRs open in tabs, in both directions.
 const CACHED_STRUCTURES: usize = 8;
 
@@ -238,7 +236,7 @@ struct StructureKey {
     repository: RepositoryId,
     revision: git::Revision,
     noise: String,
-    layer_rules: String,
+    test_globs: Vec<String>,
     direction: ReadingDirection,
 }
 

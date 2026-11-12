@@ -330,14 +330,16 @@ fn the_input_is_the_structure_dependencies_first_without_noise() {
         .unwrap();
 
     assert_eq!(input.title, "Pay overtime");
+    // One input layer per section of the flow, noise aside.
     let layers: Vec<&str> = input.layers.iter().map(|l| l.name.as_str()).collect();
-    let structure_layers: Vec<&str> = built
+    let sections: Vec<&str> = built
         .structure
-        .layers
+        .sections
         .iter()
-        .map(|l| l.name.as_str())
+        .filter(|s| s.kind != reviewer_structure::SectionKind::Noise)
+        .map(|s| s.name.as_str())
         .collect();
-    assert_eq!(layers, structure_layers);
+    assert_eq!(layers, sections);
 
     // Every node in reading order, except the lockfile.
     let expected: Vec<&str> = built
@@ -368,7 +370,8 @@ fn the_input_is_the_structure_dependencies_first_without_noise() {
         compute.diff
     );
     assert!(compute.diff.contains("-    return hours * rate\n"));
-    assert_eq!(compute.layer, "application");
+    // Its section of the Guided flow: the thread ending at the endpoint.
+    assert_eq!(compute.layer, "pay_endpoint");
     assert_eq!(compute.module.as_deref(), Some("payroll"));
     assert!(
         compute
@@ -438,7 +441,7 @@ fn a_run_shows_its_estimate_first_then_stores_the_result_and_records_usage() {
         .filter(|l| l.kind == OrderingLayerKind::Placed)
         .collect();
     assert!(placed_layers.iter().all(|l| !l.narrative.is_empty()));
-    assert!(placed_layers[0].transition.is_some());
+    assert!(placed_layers.len() == 1 || placed_layers[0].transition.is_some());
     assert_eq!(placed_layers.last().unwrap().transition, None);
 
     // The ledger: one ordering row for this PR and revision, with the fake's usage.

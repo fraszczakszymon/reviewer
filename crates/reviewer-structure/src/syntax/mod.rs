@@ -48,6 +48,9 @@ pub(crate) struct SymbolDef {
     pub self_class: Option<String>,
     /// References in this symbol's own code, excluding nested symbols.
     pub refs: Vec<Ref>,
+    /// For a class: the classes it extends or implements, as written (`Base`,
+    /// `models.Base`); generic arguments and call expressions (mixin factories) are skipped.
+    pub bases: Vec<Ref>,
 }
 
 #[derive(Debug, Clone)]
@@ -230,6 +233,15 @@ fn is_identifier(s: &str) -> bool {
     let mut chars = s.chars();
     matches!(chars.next(), Some(c) if c.is_alphabetic() || c == '_' || c == '$')
         && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+}
+
+/// A base-class expression as a reference: a name or a plain dotted chain.
+fn base_ref(node: Node, src: &str) -> Option<Ref> {
+    let t = text(node, src).trim();
+    if is_identifier(t) {
+        return Some(Ref(vec![t.to_string()]));
+    }
+    pure_chain(t).map(Ref)
 }
 
 /// `a.b.c` (whitespace ignored) as a chain, or `None` if the text isn't a plain dotted chain.

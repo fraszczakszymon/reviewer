@@ -46,7 +46,6 @@ pub mod environment;
 pub mod error;
 pub mod follow;
 pub mod github;
-pub mod layer_settings;
 pub mod llm;
 pub mod ordering;
 pub mod outbox;
@@ -58,6 +57,7 @@ pub mod review_state;
 mod storage;
 pub mod structure;
 pub mod sync;
+pub mod test_settings;
 pub mod threads;
 pub mod tools;
 
@@ -87,7 +87,6 @@ pub use environment::{Environment, ToolStatus};
 pub use error::{CoreError, ErrorMessage, Result};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
-pub use layer_settings::{LayerEntry, LayerFile, LayerRulesView};
 pub use llm::{LlmSettings, PrLlmCost, SharedLlm, UsageGroup, UsageReport, UsageRun, UsageTotals};
 pub use ordering::{
     FollowUp, FollowUpCostEstimate, FollowUpTarget, LlmCall, OrderingCostEstimate, OrderingLayer,
@@ -115,6 +114,7 @@ pub use reviewer_github::catalog::{Access, OperationId};
 pub use sync::{
     FollowedPrId, NewerRevision, REFS_KEPT_DAYS, SyncProblem, SyncReport, SyncStatus, SyncedPr,
 };
+pub use test_settings::TestSettings;
 pub use tools::ToolEnv;
 
 pub use structure::{PrStructure, ReadingDirection, Structure, StructureBlock};

@@ -1,18 +1,21 @@
-//! Test support: an in-memory repository at a revision, plus the PR's changed files with
-//! change blocks computed by a small zero-context line diff (no git needed).
+//! Test support: an in-memory repository at the revision and at the base, plus the PR's changed
+//! files with change blocks computed by a small zero-context line diff (no git needed).
 
 #![allow(dead_code)]
 
 pub mod fixtures;
 
 use reviewer_structure::{
-    ChangeBlock, ChangedFile, Direction, LayerRules, LineRange, MemorySource, Node, Structure,
-    StructureOptions, build_structure,
+    ChangeBlock, ChangedFile, Direction, LineRange, MemorySource, Node, Section, SectionKind,
+    Structure, StructureOptions, build_structure,
 };
 
 #[derive(Clone, Default)]
 pub struct Fixture {
+    /// The repository at the revision.
     pub source: MemorySource,
+    /// The repository at the base (merge base).
+    pub base: MemorySource,
     pub files: Vec<ChangedFile>,
 }
 
@@ -24,6 +27,7 @@ impl Fixture {
     /// A file the PR doesn't touch.
     pub fn unchanged(mut self, path: &str, text: &str) -> Self {
         self.source.insert(path, src(text));
+        self.base.insert(path, src(text));
         self
     }
 
@@ -46,6 +50,7 @@ impl Fixture {
     /// A file whose only block carries no lines (a pure rename).
     pub fn renamed(mut self, path: &str, text: &str) -> Self {
         self.source.insert(path, src(text));
+        self.base.insert(path, src(text));
         self.files.push(ChangedFile {
             path: path.into(),
             old_source: Some(src(text)),
@@ -64,6 +69,9 @@ impl Fixture {
         let (old, new) = (old.map(src), new.map(src));
         if let Some(new) = &new {
             self.source.insert(path, new.clone());
+        }
+        if let Some(old) = &old {
+            self.base.insert(path, old.clone());
         }
         let blocks = diff_blocks(
             path,
@@ -85,20 +93,32 @@ impl Fixture {
     }
 
     pub fn build_with(&self, options: &StructureOptions) -> Structure {
-        build_structure(&self.files, &self.source, options).expect("structure builds")
+        build_structure(&self.files, &self.source, Some(&self.base), options)
+            .expect("structure builds")
+    }
+
+    /// Without the base revision: no old-side edges.
+    pub fn build_without_base(&self) -> Structure {
+        build_structure(
+            &self.files,
+            &self.source,
+            None,
+            &StructureOptions::default(),
+        )
+        .expect("structure builds")
     }
 
     pub fn entry_points_first(&self) -> Structure {
         self.build_with(&StructureOptions {
             direction: Direction::EntryPointsFirst,
-            layer_rules: None,
+            ..Default::default()
         })
     }
 
-    pub fn with_rules(&self, rules: LayerRules) -> Structure {
+    pub fn with_test_globs(&self, globs: &[&str]) -> Structure {
         self.build_with(&StructureOptions {
-            layer_rules: Some(rules),
-            direction: Direction::default(),
+            test_globs: globs.iter().map(|g| g.to_string()).collect(),
+            ..Default::default()
         })
     }
 
@@ -174,8 +194,52 @@ pub fn diff_blocks(path: &str, old: &str, new: &str) -> Vec<ChangeBlock> {
 
 // --- reading a structure -----------------------------------------------------------------
 
-pub fn layer_names(s: &Structure) -> Vec<String> {
-    s.layers.iter().map(|l| l.name.clone()).collect()
+/// Sections as `kind: name`, in reading order.
+pub fn sections(s: &Structure) -> Vec<String> {
+    s.sections
+        .iter()
+        .map(|x| format!("{}: {}", kind(x.kind), x.name))
+        .collect()
+}
+
+pub fn kind(kind: SectionKind) -> &'static str {
+    match kind {
+        SectionKind::Intro => "intro",
+        SectionKind::Concepts => "concepts",
+        SectionKind::Thread => "thread",
+        SectionKind::Adoption => "adoption",
+        SectionKind::Removal => "removal",
+        SectionKind::Composition => "composition",
+        SectionKind::Resources => "resources",
+        SectionKind::FileLevel => "file-level",
+        SectionKind::Tests => "tests",
+        SectionKind::Noise => "noise",
+    }
+}
+
+pub fn section<'s>(s: &'s Structure, name: &str) -> &'s Section {
+    s.sections
+        .iter()
+        .find(|x| x.name == name || format!("{}: {}", kind(x.kind), x.name) == name)
+        .unwrap_or_else(|| panic!("no section {name}; sections: {:#?}", sections(s)))
+}
+
+/// Prints the flow (for writing tests).
+pub fn dump(s: &Structure) -> String {
+    let mut out = String::new();
+    for x in &s.sections {
+        out.push_str(&format!("{}: {}\n", kind(x.kind), x.name));
+        for id in x
+            .modules
+            .iter()
+            .flat_map(|m| &m.files)
+            .flat_map(|f| &f.nodes)
+            .map(|n| &n.id)
+        {
+            out.push_str(&format!("    {id}\n"));
+        }
+    }
+    out
 }
 
 pub fn node<'s>(s: &'s Structure, id: &str) -> &'s Node {
@@ -188,14 +252,9 @@ pub fn node_ids(s: &Structure) -> Vec<String> {
     s.nodes().map(|n| n.id.clone()).collect()
 }
 
-/// Node ids of one layer in reading order.
-pub fn layer_node_ids(s: &Structure, layer: &str) -> Vec<String> {
-    let layer = s
-        .layers
-        .iter()
-        .find(|l| l.name == layer)
-        .unwrap_or_else(|| panic!("no layer {layer}"));
-    layer
+/// Node ids of one section (by name, or `kind: name`) in reading order.
+pub fn section_node_ids(s: &Structure, name: &str) -> Vec<String> {
+    section(s, name)
         .modules
         .iter()
         .flat_map(|m| &m.files)

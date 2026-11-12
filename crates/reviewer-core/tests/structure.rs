@@ -1,7 +1,7 @@
-//! The Layers view's structure of a followed PR, built offline from its pinned revision:
-//! layers from the detected presets, nodes whose blocks map back to the revision's diff, noise
-//! files as whole-file nodes, and a deterministic result. Driven through the core service API on
-//! real fixture repositories shaped like the two presets.
+//! The Guided view's structure of a followed PR, built offline from its pinned revision: the
+//! flow's sections, nodes whose blocks map back to the revision's diff, noise files as
+//! whole-file nodes, old-side edges from the merge base, and a deterministic result. Driven
+//! through the core service API on real fixture repositories.
 
 mod support;
 
@@ -51,23 +51,23 @@ impl Pr {
     }
 }
 
-fn layer_names(structure: &Structure) -> Vec<&str> {
-    structure.layers.iter().map(|l| l.name.as_str()).collect()
-}
-
-/// Per layer, its files in reading order.
-fn layer_files(structure: &Structure) -> Vec<(&str, Vec<&str>)> {
+/// Per section (`kind: name`), its files in reading order (a file once per run of steps).
+fn section_files(structure: &Structure) -> Vec<(String, Vec<&str>)> {
     structure
-        .layers
+        .sections
         .iter()
-        .map(|layer| {
-            let files = layer
+        .map(|section| {
+            let files = section
                 .modules
                 .iter()
                 .flat_map(|m| &m.files)
                 .map(|f| f.path.as_str())
                 .collect();
-            (layer.name.as_str(), files)
+            let kind = serde_json::to_value(section.kind).unwrap();
+            (
+                format!("{}: {}", kind.as_str().unwrap(), section.name),
+                files,
+            )
         })
         .collect()
 }
@@ -269,47 +269,46 @@ fn ts_pr() -> Pr {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 #[test]
-fn a_python_pr_reads_docs_then_the_domain_up_then_everything_else() {
+fn a_python_pr_reads_docs_then_its_thread_then_the_rest() {
     let pr = python_pr();
     let structure = pr.structure(ReadingDirection::DependenciesFirst).structure;
-
-    assert_eq!(
-        layer_files(&structure),
-        [
-            // Docs first: they introduce the change.
-            ("docs", vec!["docs/new.md"]),
-            ("domain", vec!["modules/payroll/domain/shift.py"]),
-            (
-                "application",
-                vec!["modules/payroll/application/compute_pay.py"]
-            ),
-            (
-                "infrastructure",
-                vec![
-                    "modules/payroll/infrastructure/migrations/0002_worked_hours.sql",
-                    "modules/payroll/infrastructure/repository.py",
-                ]
-            ),
-            ("presentation", vec!["modules/payroll/presentation/api.py"]),
-            // What no code layer matches, in dependency order: the helper before its user.
-            (
-                "other",
-                vec!["poetry.lock", "scripts/helpers.py", "scripts/report.py"]
-            ),
-        ]
-    );
+    let expected: Vec<(String, Vec<&str>)> = vec![
+        ("intro: Intro".into(), vec!["docs/new.md"]),
+        (
+            "thread: pay_endpoint".into(),
+            vec![
+                "modules/payroll/domain/shift.py",
+                "modules/payroll/application/compute_pay.py",
+                "modules/payroll/presentation/api.py",
+            ],
+        ),
+        // The helper before its user.
+        (
+            "thread: report".into(),
+            vec!["scripts/helpers.py", "scripts/report.py"],
+        ),
+        (
+            "thread: ShiftRepository.load".into(),
+            vec!["modules/payroll/infrastructure/repository.py"],
+        ),
+        (
+            "resources: Resources".into(),
+            vec!["modules/payroll/infrastructure/migrations/0002_worked_hours.sql"],
+        ),
+        ("noise: Generated and noise".into(), vec!["poetry.lock"]),
+    ];
+    assert_eq!(section_files(&structure), expected);
     assert_eq!(
         structure
-            .layers
+            .sections
             .iter()
-            .map(|l| l.number)
+            .map(|s| s.number)
             .collect::<Vec<_>>(),
         [1, 2, 3, 4, 5, 6]
     );
-    // Every code layer groups the payroll module's files; files outside modules group by folder.
-    assert_eq!(structure.layers[1].modules[0].name, "payroll");
+    assert_eq!(structure.sections[1].modules[0].name, "payroll");
 
-    // The SQL migration is a whole-file node placed by its path.
+    // The SQL migration is a whole-file node.
     let migration = structure
         .node("modules/payroll/infrastructure/migrations/0002_worked_hours.sql#file")
         .expect("the migration is a whole-file node");
@@ -317,38 +316,56 @@ fn a_python_pr_reads_docs_then_the_domain_up_then_everything_else() {
 }
 
 #[test]
-fn entry_points_first_reverses_the_layers() {
+fn entry_points_first_reads_each_thread_from_its_entry_point() {
     let pr = python_pr();
     let structure = pr.structure(ReadingDirection::EntryPointsFirst).structure;
-    assert_eq!(
-        layer_names(&structure),
-        [
-            "other",
-            "presentation",
-            "infrastructure",
-            "application",
-            "domain",
-            "docs"
-        ]
-    );
+    let threads: Vec<(String, Vec<&str>)> = section_files(&structure)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("thread"))
+        .collect();
+    let expected: Vec<(String, Vec<&str>)> = vec![
+        (
+            "thread: pay_endpoint".into(),
+            vec![
+                "modules/payroll/presentation/api.py",
+                "modules/payroll/application/compute_pay.py",
+                "modules/payroll/domain/shift.py",
+            ],
+        ),
+        (
+            "thread: report".into(),
+            vec!["scripts/report.py", "scripts/helpers.py"],
+        ),
+        (
+            "thread: ShiftRepository.load".into(),
+            vec!["modules/payroll/infrastructure/repository.py"],
+        ),
+    ];
+    assert_eq!(threads, expected);
     assert_eq!(structure.direction, ReadingDirection::EntryPointsFirst);
 }
 
 #[test]
-fn a_ts_frontend_pr_reads_from_types_to_routes() {
+fn a_ts_frontend_pr_reads_from_its_types_to_its_route() {
     let pr = ts_pr();
     let structure = pr.structure(ReadingDirection::DependenciesFirst).structure;
-    assert_eq!(
-        layer_files(&structure),
-        [
-            ("types/schemas", vec!["web/src/types/user.ts"]),
-            ("api/services", vec!["web/src/api/users.ts"]),
-            ("hooks/providers", vec!["web/src/hooks/useUser.ts"]),
-            ("components", vec!["web/src/components/UserCard.tsx"]),
-            ("routes", vec!["web/src/routes/profile.tsx"]),
-            ("other", vec!["web/package-lock.json"]),
-        ]
-    );
+    let expected: Vec<(String, Vec<&str>)> = vec![
+        (
+            "thread: ProfileRoute".into(),
+            vec![
+                "web/src/types/user.ts",
+                "web/src/api/users.ts",
+                "web/src/hooks/useUser.ts",
+                "web/src/components/UserCard.tsx",
+                "web/src/routes/profile.tsx",
+            ],
+        ),
+        (
+            "noise: Generated and noise".into(),
+            vec!["web/package-lock.json"],
+        ),
+    ];
+    assert_eq!(section_files(&structure), expected);
     // Changed symbols are nodes, labelled with their kind.
     let ids: Vec<&str> = structure.nodes().map(|n| n.id.as_str()).collect();
     assert!(

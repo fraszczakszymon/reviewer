@@ -32,6 +32,14 @@ pub(crate) struct NodeDraft {
     /// References to resolve into dependencies, each with the class `self`/`this` means there.
     /// Empty for whole-file nodes and deleted symbols.
     pub refs: Vec<(Ref, Option<String>)>,
+    /// References the symbol made on the old side (a deleted symbol, or a changed one as it
+    /// was), resolved against the base revision to find who used deleted code.
+    pub old_refs: Vec<(Ref, Option<String>)>,
+    /// From a noise file (lockfile, generated code).
+    pub noise: bool,
+    /// Existed before the change too (a modified symbol, the module code of a modified file, a
+    /// deleted symbol). Only such code can *adopt* something.
+    pub existed: bool,
     /// For a module node: symbols its blocks overlap that have no node of their own (e.g.
     /// every function of an added file, which is one block). References to them land here.
     pub covers: Vec<String>,
@@ -41,6 +49,8 @@ pub(crate) struct FileNodes {
     pub nodes: Vec<NodeDraft>,
     /// The file's new-side syntax, reused when resolving references.
     pub new_syntax: Option<Rc<FileSyntax>>,
+    /// The file's old-side syntax, reused when resolving old-side references.
+    pub old_syntax: Option<Rc<FileSyntax>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,13 +67,14 @@ pub(crate) fn file_nodes(file: &ChangedFile) -> FileNodes {
         _ => None,
     };
     let new_syn = parse(&file.new_source).map(Rc::new);
+    let old_syn = parse(&file.old_source).map(Rc::new);
     if file.blocks.is_empty() {
         return FileNodes {
             nodes: Vec::new(),
             new_syntax: new_syn,
+            old_syntax: old_syn,
         };
     }
-    let old_syn = parse(&file.old_source);
     let needs_new = file.blocks.iter().any(|b| !b.new.is_empty());
     let needs_old = file
         .blocks
@@ -77,13 +88,14 @@ pub(crate) fn file_nodes(file: &ChangedFile) -> FileNodes {
         return FileNodes {
             nodes: vec![whole_file(file)],
             new_syntax: new_syn,
+            old_syntax: old_syn,
         };
     }
 
     let attribution = Attribution {
         file,
         new_syn: new_syn.as_deref(),
-        old_syn: old_syn.as_ref(),
+        old_syn: old_syn.as_deref(),
         new_lines: file
             .new_source
             .as_deref()
@@ -99,6 +111,7 @@ pub(crate) fn file_nodes(file: &ChangedFile) -> FileNodes {
     FileNodes {
         nodes,
         new_syntax: new_syn,
+        old_syntax: old_syn,
     }
 }
 
@@ -295,6 +308,13 @@ impl Attribution<'_> {
         let (q, syn, side) = match slot {
             Slot::Module => {
                 let mut refs: Vec<(Ref, Option<String>)> = Vec::new();
+                // What the module-level code used before: its module references and the
+                // names the changed import lines imported then.
+                let mut old_refs: Vec<(Ref, Option<String>)> = Vec::new();
+                if let Some(syn) = self.old_syn {
+                    old_refs.extend(syn.module_refs.iter().map(|r| (r.clone(), None)));
+                    old_refs.extend(module_imports.iter().map(|n| (Ref(vec![n.clone()]), None)));
+                }
                 if let Some(syn) = self.new_syn {
                     refs.extend(syn.module_refs.iter().map(|r| (r.clone(), None)));
                     refs.extend(module_imports.iter().map(|n| (Ref(vec![n.clone()]), None)));
@@ -320,6 +340,9 @@ impl Attribution<'_> {
                     blocks,
                     position: 0,
                     refs,
+                    old_refs,
+                    noise: false,
+                    existed: self.file.old_source.is_some() && self.file.new_source.is_some(),
                     covers: covered.iter().cloned().collect(),
                 };
             }
@@ -329,9 +352,15 @@ impl Attribution<'_> {
         let def = syn.and_then(|s| s.symbol_index(&q).map(|i| &s.symbols[i]));
         let kind = def.map_or(NodeKind::Function, |d| node_kind(d.kind));
         let span = syn.and_then(|s| self.span_of(s, &q, side));
-        // Deleted symbols have no dependencies: they no longer exist at the revision.
+        // Deleted symbols have no dependencies at the revision; what they (and changed
+        // symbols, as they were) used on the base revision comes from the old side.
         let refs = match (side, syn) {
             (Side::New, Some(syn)) => owned_refs(syn, &q, symbol_nodes),
+            _ => Vec::new(),
+        };
+        let existed = self.old_syn.is_some_and(|old| old.has_symbol(&q));
+        let old_refs = match self.old_syn {
+            Some(old) if existed => owned_refs(old, &q, symbol_nodes),
             _ => Vec::new(),
         };
         NodeDraft {
@@ -343,6 +372,9 @@ impl Attribution<'_> {
             span,
             blocks,
             refs,
+            old_refs,
+            noise: false,
+            existed,
             covers: Vec::new(),
         }
     }
@@ -368,6 +400,9 @@ fn whole_file(file: &ChangedFile) -> NodeDraft {
         blocks: file.blocks.iter().map(|b| b.id.clone()).collect(),
         position: 0,
         refs: Vec::new(),
+        old_refs: Vec::new(),
+        noise: file.noise,
+        existed: file.old_source.is_some() && file.new_source.is_some(),
         covers: Vec::new(),
     }
 }

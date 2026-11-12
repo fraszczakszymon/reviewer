@@ -16,7 +16,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 | `crates/reviewer-testkit` | Script-built fixture repositories: a local "origin" serving `refs/pull/N/head`, stacks, rebases, squash-merges, retargets, merges into a parent branch, force-pushes, renames, binary and noise files. Used by every crate's tests. |
 | `crates/reviewer-github` | Operation catalog (single source of truth), `Transport` trait (graphql / rest), `gh` CLI transport, typed client (one method per catalog operation), `FakeGitHub` at typed-operation level that records writes, response parsing. |
 | `crates/reviewer-core` | The **core service API**: everything the UI can do, as plain Rust. Storage (SQLite), repository registry, follow/unfollow, review state, drafts, sync, publisher… It composes the other crates. Tests drive this API in-process. |
-| `crates/reviewer-structure` | M3: tree-sitter parsing (Python, TS/TSX), symbol nodes, dependency edges, layer rules and presets, ordering. |
+| `crates/reviewer-structure` | M3: tree-sitter parsing (Python, TS/TSX) on both sides of a change, symbol nodes, edges (references, containment, inheritance, old-side references), and the generic Guided flow (concepts, threads, adoption groups, removals, compositions, test placement). No layer rules or naming conventions. |
 | `crates/reviewer-llm` | M4: Anthropic Messages API client (raw HTTPS), ordering-run schema and validation, pricing table and cost calculation, fake provider. |
 | `src-tauri` | Thin Tauri shell: PATH enrichment, Tauri commands that call `reviewer-core`, Keychain access, window setup. No business logic. |
 | `src/`, `index.html`, `package.json`, Vite/Tailwind config | React UI. A thin client over the Tauri commands. |

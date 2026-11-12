@@ -20,11 +20,11 @@ use reviewer_core::{DraftTriage, TriageAction};
 use reviewer_core::{
     FollowUp, FollowUpCostEstimate, FollowUpTarget, OrderingCostEstimate, PrOrdering,
 };
-use reviewer_core::{LayerEntry, LayerFile, LayerRulesView, NoiseFile, NoiseSettings};
 use reviewer_core::{LlmSettings, PrLlmCost, UsageReport, UsageRun, llm::PricingView};
 use reviewer_core::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
 };
+use reviewer_core::{NoiseFile, NoiseSettings, TestSettings};
 use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
 use reviewer_llm::PricingTable;
@@ -502,39 +502,21 @@ pub async fn noise_preview(
 }
 
 #[tauri::command]
-pub async fn layer_rules(
+pub async fn test_settings(
     app: AppHandle,
     repository_id: RepositoryId,
-) -> Result<LayerRulesView, ErrorMessage> {
-    with_core(app, move |core| core.layer_rules_view(repository_id)).await
+) -> Result<TestSettings, ErrorMessage> {
+    with_core(app, move |core| core.test_settings(repository_id)).await
 }
 
 #[tauri::command]
-pub async fn set_layer_rules(
+pub async fn set_test_settings(
     app: AppHandle,
     repository_id: RepositoryId,
-    layers: Vec<LayerEntry>,
-) -> Result<LayerRulesView, ErrorMessage> {
-    with_core(app, move |core| core.set_layer_rules(repository_id, layers)).await
-}
-
-#[tauri::command]
-pub async fn reset_layer_rules(
-    app: AppHandle,
-    repository_id: RepositoryId,
-) -> Result<LayerRulesView, ErrorMessage> {
-    with_core(app, move |core| core.reset_layer_rules(repository_id)).await
-}
-
-#[tauri::command]
-pub async fn layer_preview(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-    layers: Option<Vec<LayerEntry>>,
-) -> Result<Vec<LayerFile>, ErrorMessage> {
+    globs: Vec<String>,
+) -> Result<TestSettings, ErrorMessage> {
     with_core(app, move |core| {
-        core.layer_preview(repository_id, number, layers)
+        core.set_test_settings(repository_id, globs)
     })
     .await
 }

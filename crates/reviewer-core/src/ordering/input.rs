@@ -1,12 +1,12 @@
 //! The adapter from a revision's structure to the ordering run's input: every node of the
-//! structure (dependencies first) with the diff of its display hunks, its layer and module, and
-//! its dependency edges. Noise files are left out entirely.
+//! Guided flow (dependencies first) with the diff of its display hunks, its section and module,
+//! and its dependency edges. Noise files are left out entirely.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use reviewer_git as git;
 use reviewer_llm::{LayerInput, NodeInput, OrderingInput};
-use reviewer_structure::{LayerPlacement, Node};
+use reviewer_structure::{Node, SectionKind};
 use sha2::{Digest, Sha256};
 
 use crate::structure::PrStructure;
@@ -70,19 +70,12 @@ pub(super) fn build(
 ) -> OrderingInput {
     let structure = &built.structure;
     let layers = structure
-        .layers
+        .sections
         .iter()
-        .map(|layer| LayerInput {
-            name: layer.name.clone(),
-            description: match layer.placement {
-                LayerPlacement::Unmatched => Some("Files that match no layer rule.".into()),
-                LayerPlacement::Rule { index } => structure
-                    .rules
-                    .layers
-                    .get(index)
-                    .filter(|rule| rule.is_catch_all())
-                    .map(|_| "Files that no other layer rule matches.".into()),
-            },
+        .filter(|section| section.kind != SectionKind::Noise)
+        .map(|section| LayerInput {
+            name: section.name.clone(),
+            description: Some(section_description(section.kind).into()),
         })
         .collect();
 
@@ -96,8 +89,8 @@ pub(super) fn build(
     }
 
     let mut nodes = Vec::new();
-    for layer in &structure.layers {
-        for module in &layer.modules {
+    for section in &structure.sections {
+        for module in &section.modules {
             for file in &module.files {
                 for node in &file.nodes {
                     if noise_ids.contains(node.id.as_str()) {
@@ -115,7 +108,7 @@ pub(super) fn build(
                         kind: node.kind.as_str().to_string(),
                         symbol: node.symbol.clone(),
                         path: node.path.clone(),
-                        layer: layer.name.clone(),
+                        layer: section.name.clone(),
                         module: Some(module.name.clone()),
                         diff: node_diff(node, built, diff),
                         depends_on: links(&node.depends_on),
@@ -133,6 +126,34 @@ pub(super) fn build(
         layers,
         nodes,
         noise_paths: noise_paths.into_iter().collect(),
+    }
+}
+
+/// What a section of the Guided flow is, for the model.
+fn section_description(kind: SectionKind) -> &'static str {
+    match kind {
+        SectionKind::Intro => "Docs that come with the change.",
+        SectionKind::Concepts => {
+            "New or changed symbols that much of the rest of the PR uses, in dependency order."
+        }
+        SectionKind::Thread => {
+            "A thread: an entry point and the changed code it uses, in dependency order."
+        }
+        SectionKind::Adoption => {
+            "An adoption group: small changes in several places that pick up the same concept."
+        }
+        SectionKind::Removal => {
+            "Deleted code that belonged together, and the places that dropped it."
+        }
+        SectionKind::Composition => {
+            "A step composing the threads before it (a page, a dependency-injection container)."
+        }
+        SectionKind::Resources => {
+            "Whole files without code dependencies (data, SQL, configuration)."
+        }
+        SectionKind::FileLevel => "Module-level changes only (imports, constants).",
+        SectionKind::Tests => "Tests without one clear subject.",
+        SectionKind::Noise => "Generated and noise files.",
     }
 }
 

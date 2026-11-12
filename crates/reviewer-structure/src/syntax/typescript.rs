@@ -339,6 +339,7 @@ impl<'t> Extractor<'t, '_> {
             Some(name.clone()),
             &["comment"],
         );
+        self.syn.symbols[idx].bases = class_bases(decl, self.src);
         let Some(body) = decl.child_by_field_name("body") else {
             return;
         };
@@ -385,6 +386,7 @@ impl<'t> Extractor<'t, '_> {
             parent,
             self_class,
             refs: Vec::new(),
+            bases: Vec::new(),
         });
         self.outer.push(outer);
         self.syn.symbols.len() - 1
@@ -398,6 +400,35 @@ fn binding(local: &str, spec: &str, name: Option<&str>) -> ImportBinding {
         name: name.map(str::to_string),
         implicit_package: false,
     }
+}
+
+/// `extends A` and `implements B, ns.C<T>`: the names and chains, without type arguments
+/// (mixin calls such as `extends Mixin(Base)` are skipped).
+fn class_bases(decl: Node, src: &str) -> Vec<super::Ref> {
+    let Some(heritage) = named_children(decl)
+        .into_iter()
+        .find(|c| c.kind() == "class_heritage")
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for clause in named_children(heritage) {
+        for item in named_children(clause) {
+            let target = match item.kind() {
+                "generic_type" => item.child_by_field_name("name"),
+                "identifier"
+                | "type_identifier"
+                | "member_expression"
+                | "nested_type_identifier"
+                | "nested_identifier" => Some(item),
+                _ => None,
+            };
+            if let Some(r) = target.and_then(|t| super::base_ref(t, src)) {
+                out.push(r);
+            }
+        }
+    }
+    out
 }
 
 fn named_children(node: Node) -> Vec<Node> {
