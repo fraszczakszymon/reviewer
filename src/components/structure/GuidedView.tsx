@@ -26,7 +26,7 @@
  * labels and outline rows. The run annotates the flow; it never reorders it. An ordering made
  * for another revision shows with a stale banner and Regenerate.
  */
-import { SortAscIcon, SortDescIcon } from "@primer/octicons-react";
+import { CrossReferenceIcon, SortAscIcon, SortDescIcon } from "@primer/octicons-react";
 import {
   useCallback,
   useEffect,
@@ -90,6 +90,7 @@ import {
 } from "../ordering/StreamNotes";
 import { useOffline } from "../publish/online";
 import type { ThreadsSource } from "../threads/useThreads";
+import { AnchoredPopover } from "../popover";
 import { Button } from "../ui";
 import { Outline, type RailNote } from "./Outline";
 import {
@@ -615,32 +616,20 @@ function LoadedStructure({
     [cards],
   );
 
-  // "Also in": the same file's card in that section.
+  // "Also in": the same file's card in another section, as one small button.
   const jumpToFileRef = useRef<(card: number) => void>(() => {});
   const fileActions = useCallback(
     (_file: DiffFile, index: number): ReactNode => {
       const card = cards[index];
       if (!card || card.alsoIn.length === 0) return null;
-      return card.alsoIn.map((ref) => {
-        const target = cards.findIndex(
+      const places = card.alsoIn.map((ref) => ({
+        name: ref.name,
+        number: ref.number,
+        card: cards.findIndex(
           (other) => other.file === card.file && sections[other.section]?.number === ref.number,
-        );
-        return (
-          <button
-            key={ref.number}
-            type="button"
-            disabled={target < 0}
-            title={`This file also has changes in section ${ref.number}: ${ref.name}`}
-            className="h-6 rounded px-2 text-xs font-medium text-accent hover:bg-accent/10 disabled:text-subtle"
-            onClick={(event) => {
-              event.stopPropagation();
-              if (target >= 0) jumpToFileRef.current(target);
-            }}
-          >
-            Also in {ref.name}
-          </button>
-        );
-      });
+        ),
+      }));
+      return <AlsoInButton places={places} onJump={(target) => jumpToFileRef.current(target)} />;
     },
     [cards, sections],
   );
@@ -1004,4 +993,72 @@ function estimateHost(row: HostRow): number {
     default:
       return OVERLAY_ROW_ESTIMATE[own.type];
   }
+}
+
+/**
+ * A file header's "also in": the file has changes in other sections too. One small button with
+ * their count: it goes straight to the one other section, or lists them.
+ */
+function AlsoInButton({
+  places,
+  onJump,
+}: {
+  /** `card`: the file's card in that section; -1 when it isn't in the stream. */
+  places: { name: string; number: number; card: number }[];
+  onJump: (card: number) => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const only = places.length === 1 ? places[0] : null;
+  return (
+    <>
+      <button
+        type="button"
+        disabled={!!only && only.card < 0}
+        aria-haspopup={only ? undefined : "menu"}
+        aria-expanded={only ? undefined : !!anchor}
+        title={`This file also has changes in ${places
+          .map((place) => `section ${place.number}: ${place.name}`)
+          .join(", ")}`}
+        className="inline-flex h-6 shrink-0 items-center gap-1 rounded px-1.5 text-xs font-medium tabular-nums text-accent hover:bg-accent/10 disabled:text-subtle"
+        onClick={(event) => {
+          event.stopPropagation();
+          if (only) onJump(only.card);
+          else setAnchor(anchor ? null : event.currentTarget);
+        }}
+      >
+        <CrossReferenceIcon size={13} />
+        {places.length}
+      </button>
+      {anchor && (
+        <AnchoredPopover
+          anchor={anchor}
+          align="end"
+          label="Also in"
+          onDismiss={() => setAnchor(null)}
+          className="w-64 py-1"
+        >
+          {/* React events still bubble through the portal to the file header (it collapses). */}
+          <div onClick={(event) => event.stopPropagation()}>
+          <p className="px-3 pb-1 pt-0.5 text-xs font-semibold text-muted">Also in</p>
+          {places.map((place) => (
+            <button
+              key={place.number}
+              type="button"
+              disabled={place.card < 0}
+              className="flex w-full items-center gap-2 px-3 py-1 text-left text-sm hover:bg-fg/[0.05] disabled:text-subtle"
+              onClick={(event) => {
+                event.stopPropagation();
+                setAnchor(null);
+                onJump(place.card);
+              }}
+            >
+              <span className="shrink-0 tabular-nums text-muted">{place.number}</span>
+              <span className="truncate">{place.name}</span>
+            </button>
+          ))}
+          </div>
+        </AnchoredPopover>
+      )}
+    </>
+  );
 }
