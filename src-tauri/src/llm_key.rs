@@ -5,11 +5,15 @@
 //! it is never logged or stored in SQLite. This module is deliberately thin and untested: it
 //! needs the real Keychain.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use keyring::Entry;
 use reviewer_core::{Core, ErrorMessage};
-use reviewer_llm::{AnthropicClient, AnthropicProvider, LlmError};
+use reviewer_llm::{
+    AnthropicClient, AnthropicProvider, FollowUpAnswer, FollowUpEstimate, FollowUpScope, LlmError,
+    LlmProvider, OrderingEstimate, OrderingInput, OrderingRun, OrderingSession, PricingTable,
+    RunOptions,
+};
 use serde::Serialize;
 
 const SERVICE: &str = "io.fraszczakszymon.reviewer";
@@ -98,22 +102,117 @@ pub fn delete() -> Result<KeyStatus, ErrorMessage> {
     status()
 }
 
-/// Builds the provider from the Keychain key and the core's pricing table (the bundled one, or
-/// the user's override) and hands it to the core; with no key, clears it. Call at startup and
-/// whenever the key or the pricing changes.
+/// Hands the core a provider when a key is saved, or clears it. The key itself is read on the
+/// first LLM call, not here: reading it needs the Keychain's permission, which macOS asks for
+/// again after every rebuild of the app (the permission is tied to the build's signature), and
+/// a pending prompt must not hold up the app. Call at startup and whenever the key or the
+/// pricing changes.
 pub fn apply_to_core(core: &Core) -> Result<(), ErrorMessage> {
-    let provider = match read()? {
-        Some(key) => {
-            let pricing = core.pricing_table().map_err(ErrorMessage::from)?;
-            let provider = AnthropicProvider::new(key)
-                .map_err(|error| ErrorMessage::new("llm", error.to_string()))?
-                .with_pricing(pricing);
-            Some(Arc::new(provider) as reviewer_core::SharedLlm)
-        }
-        None => None,
+    let provider = if key_saved() {
+        let pricing = core.pricing_table().map_err(ErrorMessage::from)?;
+        Some(Arc::new(KeychainProvider::new(pricing)) as reviewer_core::SharedLlm)
+    } else {
+        None
     };
     core.set_llm_provider(provider);
     Ok(())
+}
+
+/// Whether a key is saved, from the item's attributes alone: unlike its data, they can be read
+/// without the Keychain's permission, so this never prompts. An unexpected Keychain error counts
+/// as saved, so the first LLM call reads the key and reports the real problem.
+fn key_saved() -> bool {
+    use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
+    /// `errSecItemNotFound`.
+    const NOT_FOUND: i32 = -25300;
+    match ItemSearchOptions::new()
+        .class(ItemClass::generic_password())
+        .service(SERVICE)
+        .account(ACCOUNT)
+        .load_attributes(true)
+        .limit(Limit::Max(1))
+        .search()
+    {
+        Ok(found) => !found.is_empty(),
+        Err(error) => error.code() != NOT_FOUND,
+    }
+}
+
+/// The Anthropic provider, built from the Keychain key on first use and kept for the session.
+struct KeychainProvider {
+    pricing: PricingTable,
+    provider: Mutex<Option<Arc<AnthropicProvider>>>,
+}
+
+impl KeychainProvider {
+    fn new(pricing: PricingTable) -> Self {
+        KeychainProvider {
+            pricing,
+            provider: Mutex::new(None),
+        }
+    }
+
+    /// Reads the key (macOS may ask for permission here) the first time; later calls reuse it.
+    fn get(&self) -> Result<Arc<AnthropicProvider>, LlmError> {
+        let mut slot = self.provider.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(provider) = slot.as_ref() {
+            return Ok(provider.clone());
+        }
+        let key = read()
+            .map_err(|error| LlmError::InvalidInput(error.message))?
+            .ok_or_else(|| {
+                LlmError::InvalidInput(
+                    "No Anthropic API key is saved. Add one in Settings › LLM.".into(),
+                )
+            })?;
+        let provider = Arc::new(AnthropicProvider::new(key)?.with_pricing(self.pricing.clone()));
+        *slot = Some(provider.clone());
+        Ok(provider)
+    }
+}
+
+impl LlmProvider for KeychainProvider {
+    fn pricing(&self) -> &PricingTable {
+        &self.pricing
+    }
+
+    fn estimate_ordering(
+        &self,
+        input: &OrderingInput,
+        opts: &RunOptions,
+    ) -> Result<OrderingEstimate, LlmError> {
+        self.get()?.estimate_ordering(input, opts)
+    }
+
+    fn run_ordering(
+        &self,
+        input: &OrderingInput,
+        opts: &RunOptions,
+    ) -> Result<OrderingRun, LlmError> {
+        self.get()?.run_ordering(input, opts)
+    }
+
+    fn estimate_followup(
+        &self,
+        session: &OrderingSession,
+        scope: &FollowUpScope,
+        question: &str,
+        now_unix: i64,
+    ) -> Result<FollowUpEstimate, LlmError> {
+        self.get()?
+            .estimate_followup(session, scope, question, now_unix)
+    }
+
+    fn ask_followup(
+        &self,
+        session: &OrderingSession,
+        scope: &FollowUpScope,
+        question: &str,
+        max_tokens: Option<u32>,
+    ) -> Result<FollowUpAnswer, LlmError> {
+        self.get()?
+            .ask_followup(session, scope, question, max_tokens)
+    }
 }
 
 /// A tiny token-counting request (it generates nothing and costs nothing). Only runs when the

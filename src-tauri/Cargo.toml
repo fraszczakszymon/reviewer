@@ -20,4 +20,6 @@ tauri-plugin-dialog = "2"
 reviewer-llm.workspace = true
 reviewer-github.workspace = true
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
+# Checking that the Keychain holds a key without reading it (no permission prompt).
+security-framework = "3"
 serde_json.workspace = true

@@ -39,8 +39,9 @@ impl AppState {
         let core = Core::open(CoreConfig::new(data_dir).tools(tools))
             .map(Arc::new)
             .map_err(ErrorMessage::from)?;
-        // The LLM provider comes from the Keychain key. No key, or an unreadable Keychain, just
-        // means no provider; Settings › LLM shows the state.
+        // The LLM provider, when a key is saved in the Keychain. The key itself is read on the
+        // first LLM call, so a Keychain prompt never holds up opening the app. No key just means
+        // no provider; Settings › LLM shows the state.
         let _ = llm_key::apply_to_core(&core);
         // Token mode (chosen in Settings › GitHub access) swaps the `gh` client for the Keychain
         // token's. In `gh` mode, the default client is already in place.
