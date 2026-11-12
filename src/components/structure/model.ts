@@ -33,7 +33,7 @@ import type {
   StructureNode,
   StructureSection,
 } from "../../lib/core";
-import type { Row, Stop, StreamModel } from "../diff/model";
+import { findHunk, type Row, type Stop, type StreamModel } from "../diff/model";
 import { blockKey, type BlockAt } from "../diff/review";
 
 export type { BlockAt };
@@ -312,6 +312,20 @@ export interface StructureModel {
   nodeRows: number[];
   /** `j`/`k` stops (hunks, and files shown as a single item), in reading order. */
   stops: Stop[];
+  /** Per card laid out as its whole file (shown in full): per hunk of the stream, the card's
+   * hunk (-1 for another card's change); null when the card lays out its own hunks. */
+  cardHunks: (number[] | null)[];
+}
+
+/** A card's hunk (as `Card.hunkOwner` and the nodes number them) for a hunk of the stream. */
+export function toCardHunk(model: StructureModel, card: number, hunk: number): number {
+  return model.cardHunks[card]?.[hunk] ?? hunk;
+}
+
+/** The stream's hunk for a card's hunk (-1 when the stream doesn't show it). */
+export function toStreamHunk(model: StructureModel, card: number, hunk: number): number {
+  const map = model.cardHunks[card];
+  return map ? map.indexOf(hunk) : hunk;
 }
 
 /**
@@ -319,6 +333,10 @@ export interface StructureModel {
  * interleaved with section and module headers, and with each node's label before its first
  * hunk. A collapsed section (`collapsed`) is just its header: its cards, notes and stops are
  * left out (the hook builds their cards collapsed, so they're only a header and an end cap).
+ *
+ * `files` is what the model was built from, per card: its `shown` file, or its whole file while
+ * shown in full. Then its hunks are numbered in the whole file and other cards' changes show too
+ * (without labels); labels go before the first of their hunks in file order.
  */
 export function layoutStream(
   layout: StreamLayout,
@@ -326,8 +344,15 @@ export function layoutStream(
   model: StreamModel,
   overlay: StreamOverlayRows | null = null,
   collapsed: (section: number) => boolean = () => false,
+  files: readonly DiffFile[] | null = null,
 ): StructureModel {
   const { cards, nodes } = layout;
+  const cardHunks = cards.map((card, index) => {
+    const laid = files?.[index];
+    return laid && laid !== card.shown
+      ? laid.hunks.map((hunk) => findHunk(card.shown, hunk))
+      : null;
+  });
   const rows: StructureRow[] = [];
   const fileRows: number[] = [];
   const cardEnds: number[] = [];
@@ -389,7 +414,8 @@ export function layoutStream(
       rows.push({ type: "node", key: `${index}n${node - first}`, file: index, node, trails });
       notes(node, trails);
     };
-    /** Labels up to `hunk`'s owner, then those stacked under it (sharing `hunk`). */
+    /** Labels up to `hunk`'s owner, then those stacked under it (sharing `hunk`); `hunk` is
+     * the card's. */
     const labelsFor = (hunk: number) => {
       const owner = card.hunkOwner[hunk] ?? -1;
       if (owner < next) return;
@@ -401,7 +427,8 @@ export function layoutStream(
       if (!hunks && startsBody(current)) {
         // The first node's label goes above the context before its first hunk (the file's
         // first gap belongs to it).
-        labelsFor(0);
+        // (A whole file's labels go right above their hunks.)
+        if (!cardHunks[index]) labelsFor(0);
       }
       if (lastHunk !== null && !inHunkRow(current)) {
         // Right after a hunk, the nodes whose change it showed too (with no hunks of their own,
@@ -417,8 +444,8 @@ export function layoutStream(
       }
       if (current.type === "hunk") {
         hunks = true;
-        lastHunk = current.hunk;
-        labelsFor(current.hunk);
+        lastHunk = cardHunks[index]?.[current.hunk] ?? current.hunk;
+        labelsFor(lastHunk);
       } else if (current.type === "end" && hunks) {
         // Every node gets its label, whatever it shows.
         while (next < end) label(next++);
@@ -447,6 +474,7 @@ export function layoutStream(
     sectionRows,
     nodeRows,
     stops,
+    cardHunks,
   };
 }
 

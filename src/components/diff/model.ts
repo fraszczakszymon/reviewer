@@ -112,6 +112,27 @@ export function shownFile(file: DiffFile, state: FileState | undefined): DiffFil
   return state?.loaded ?? file;
 }
 
+/**
+ * The index of `hunk` (from another layout of the same file: a Guided card and its whole file) in
+ * `file`, by where it starts; -1 when it isn't there. With `nearest`, the hunk starting closest
+ * above it instead (else the first).
+ */
+export function findHunk(file: DiffFile, hunk: DiffHunk | undefined, nearest = false): number {
+  if (!hunk) return nearest && file.hunks.length > 0 ? 0 : -1;
+  const at = file.hunks.findIndex(
+    (other) => other.oldStart === hunk.oldStart && other.newStart === hunk.newStart,
+  );
+  if (at >= 0 || !nearest || file.hunks.length === 0) return at;
+  // The closest above it by line (a card's hunks may be out of file order), else the first.
+  let best = -1;
+  file.hunks.forEach((other, index) => {
+    if (other.newStart <= hunk.newStart && (best < 0 || other.newStart > file.hunks[best].newStart)) {
+      best = index;
+    }
+  });
+  return Math.max(0, best);
+}
+
 /** Whether a file shows in full (changes inline) rather than as hunks with collapsed context. */
 export function isFullFile(
   file: DiffFile,

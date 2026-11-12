@@ -29,6 +29,8 @@ export interface Slice {
   stops: number[];
   /** Its first stop. */
   anchor: number;
+  /** A file shown in full: it opens on its stop, not at its top. */
+  whole: boolean;
   file: number;
   /** Its own rows: `from..to` (exclusive). */
   from: number;
@@ -82,7 +84,7 @@ export function sliceStream(
     const cap = rows[end - 1]?.type === "end" ? end - 1 : -1;
     const bandAt = lastAtOrBefore(bandStarts, header);
     const band = bandAt >= 0 ? bandStarts[bandAt] : -1;
-    const add = (stops: number[], from: number, to: number) => {
+    const add = (stops: number[], from: number, to: number, whole = false) => {
       const shown: number[] = [];
       // What comes before the first file (the summary card) shows with the first slice.
       if (slices.length === 0) for (let row = 0; row < preamble; row++) shown.push(row);
@@ -90,7 +92,7 @@ export function sliceStream(
       shown.push(header);
       for (let row = from; row < to; row++) shown.push(row);
       if (cap >= to) shown.push(cap);
-      slices.push({ stops, anchor: stops[0], file, from, to, band, rows: shown });
+      slices.push({ stops, anchor: stops[0], whole, file, from, to, band, rows: shown });
     };
 
     const heads: number[] = [];
@@ -100,7 +102,7 @@ export function sliceStream(
       return;
     }
     if (whole?.[file]) {
-      add(heads, header + 1, end);
+      add(heads, header + 1, end, true);
       return;
     }
     // Between two hunks: rows trailing the first, then the gap (diff rows), then what leads into

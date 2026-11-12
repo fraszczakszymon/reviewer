@@ -83,8 +83,13 @@ export type RowAlign = "content" | "file" | "top";
 export interface StreamHandle {
   /** Scroll so a file's header is at the top (below the band). */
   scrollToFile(file: number): void;
-  /** Scroll so a row sits just below the pinned headers (or as `align` says). */
-  scrollToRow(row: number, align?: RowAlign): void;
+  /** Scroll so a row sits just below the pinned headers (or as `align` says), `offset` px
+   * lower. */
+  scrollToRow(row: number, align?: RowAlign, offset?: number): void;
+  /** How far a row starts below the pinned headers now (negative once scrolled under them);
+   * null when it isn't laid out. With `scrollToRow(row, "content", offset)`, keeps it in place
+   * across a change of layout. */
+  rowOffset(row: number): number | null;
   /** The row just below the pinned headers. */
   topRow(): number;
   /** Whether any of rows `first..=last` is in view below the pinned headers. */
@@ -107,6 +112,9 @@ const DIFF_ROW_TYPES: ReadonlySet<string> = new Set(Object.keys(ROW_HEIGHT));
 
 /** Space left above an element `revealElement` scrolls to. */
 const REVEAL_GAP = 8;
+
+/** One hunk at a time: a whole file opens with this much of it above its hunk (three lines). */
+const WHOLE_FILE_ABOVE = 3 * ROW_HEIGHT.line;
 
 export function isDiffRow(row: StreamRow | undefined): row is Row {
   return !!row && DIFF_ROW_TYPES.has(row.type);
@@ -258,10 +266,11 @@ interface Shown {
   file: number;
 }
 
-/** Where to scroll once a newly shown slice has rendered (a row below its stop). */
-interface Pending {
+/** Where to scroll in a slice: a row, placed as `scrollToRow` places it. */
+interface Place {
   row: number;
   align: RowAlign;
+  offset: number;
 }
 
 export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(function DiffStream(
@@ -290,7 +299,8 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
   const [shown, setShown] = useState<Shown | null>(null);
   /** The row at the top of the whole stream, last seen: where one hunk at a time starts. */
   const lastTop = useRef(0);
-  const pending = useRef<Pending | null>(null);
+  /** Where to scroll once a newly shown slice has rendered. */
+  const pending = useRef<Place | null>(null);
 
   // The stop to show and its slice: the stop shown before (by key), else the first of its file
   // (or of the next file with one: its rows went away, e.g. a folded section), else, on switching
@@ -336,16 +346,19 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
     if (slice) onShownRef.current?.(stopRow);
   }, [shownKey]);
 
-  // Each time another slice shows: scroll to the row `show` was asked for, else to the stop when
-  // it isn't the slice's first (a hunk deep in a whole file).
+  // Each time another slice shows: scroll to where `show` was asked to, else to the stop (a
+  // whole file opens on its hunk, not at its top).
   useLayoutEffect(() => {
     if (!slice) return;
     const target =
-      pending.current ?? (stopRow !== slice.anchor ? { row: stopRow, align: "content" } : null);
+      pending.current ??
+      (stopRow !== slice.anchor || slice.whole
+        ? { row: stopRow, align: "content" as const, offset: WHOLE_FILE_ABOVE }
+        : null);
     pending.current = null;
     if (target) {
       const at = indexIn(slice, target.row);
-      if (at >= 0) inner.current?.scrollToRow(at, target.align);
+      if (at >= 0) inner.current?.scrollToRow(at, target.align, target.offset);
     }
   }, [sliceKey]);
 
@@ -364,24 +377,34 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
     else inner.current?.scrollToRow(row);
   }, [single]);
 
-  /** Show slice `target` at `row` (its first stop when null): the stop holding the row, scrolled
-   * to the row when it's below that stop. */
+  /**
+   * Show slice `target` at `row` (its first stop when null): the stop holding the row. It scrolls
+   * to the row when that's below the stop, or to the stop when it isn't the slice's first or the
+   * slice is a whole file, `offset` px lower; else to the slice's top.
+   */
   const show = useCallback(
-    (target: number, row: number | null, align: RowAlign = "content") => {
+    (target: number, row: number | null, align: RowAlign = "content", offset?: number) => {
       const next = slices[target];
       if (!next) return;
       const stop = row === null ? next.anchor : stopAt(next, row);
-      const deeper = row !== null && row > stop && indexIn(next, row) >= 0 ? { row, align } : null;
+      const goal = row !== null && row > stop && indexIn(next, row) >= 0 ? row : stop;
+      const place: Place | null =
+        goal !== next.anchor || next.whole || offset !== undefined
+          ? {
+              row: goal,
+              align,
+              offset: offset ?? (goal === stop && next.whole ? WHOLE_FILE_ABOVE : 0),
+            }
+          : null;
       const key = model.rows[stop]?.key ?? "";
       if (target !== current) {
-        pending.current = deeper;
+        pending.current = place;
         setShown({ key, file: next.file });
         return;
       }
       if (stop !== stopRow) setShown({ key, file: next.file });
       const handle = inner.current;
-      if (deeper) handle?.scrollToRow(indexIn(next, deeper.row), align);
-      else if (stop !== next.anchor) handle?.scrollToRow(indexIn(next, stop), "content");
+      if (place) handle?.scrollToRow(indexIn(next, place.row), place.align, place.offset);
       else handle?.scrollToRow(0, "top");
     },
     [slices, current, stopRow, model],
@@ -396,7 +419,12 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
               const header = model.fileRows[file];
               if (header !== undefined) show(sliceFor(slices, header, -1), null);
             },
-            scrollToRow: (row, align) => show(sliceFor(slices, row, current), row, align),
+            scrollToRow: (row, align, offset) =>
+              show(sliceFor(slices, row, current), row, align, offset),
+            rowOffset: (row) => {
+              const at = indexIn(slice, row);
+              return at < 0 ? null : (inner.current?.rowOffset(at) ?? null);
+            },
             topRow: () => slice.rows[inner.current?.topRow() ?? 0] ?? slice.anchor,
             isRangeVisible: (first, last) => {
               const range = rangeIn(slice, first, last);
@@ -406,7 +434,8 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
           }
         : {
             scrollToFile: (file) => inner.current?.scrollToFile(file),
-            scrollToRow: (row, align) => inner.current?.scrollToRow(row, align),
+            scrollToRow: (row, align, offset) => inner.current?.scrollToRow(row, align, offset),
+            rowOffset: (row) => inner.current?.rowOffset(row) ?? null,
             topRow: () => inner.current?.topRow() ?? 0,
             isRangeVisible: (first, last) => !!inner.current?.isRangeVisible(first, last),
             revealElement: (element) => inner.current?.revealElement(element),
@@ -629,11 +658,17 @@ const StreamView = forwardRef<
     };
     return {
       scrollToFile: (file) => scrollToOffsetOf(fileRows[file], bandHeight),
-      scrollToRow: (row, align = "content") =>
+      scrollToRow: (row, align = "content", offset = 0) =>
         scrollToOffsetOf(
           row,
-          align === "top" ? 0 : align === "file" ? bandHeight : pinnedHeight,
+          (align === "top" ? 0 : align === "file" ? bandHeight : pinnedHeight) + offset,
         ),
+      rowOffset: (row) => {
+        const start = virtualizer.measurementsCache[row]?.start;
+        const element = scrollRef.current;
+        if (start === undefined || !element) return null;
+        return start - element.scrollTop - pinnedHeight;
+      },
       // Read the element's offset, not the virtualizer's: it already reflects a jump made by
       // the previous key press, before the scroll event arrives.
       topRow: () => {

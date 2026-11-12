@@ -108,7 +108,10 @@ import {
   buildStream,
   layoutStream,
   nodeAt,
+  toCardHunk,
+  toStreamHunk,
   type StreamOverlayRows,
+  type StructureModel,
   type StructureRow,
 } from "./model";
 import { cycleMates, nodeName } from "./nodes";
@@ -586,17 +589,27 @@ function LoadedStructure({
       files: cards.map((card) => card.shown),
       source: cards.map((card) => card.file),
       blocks: cards.map((card) => card.blocks),
+      // A card holding part of its file (or reading it out of order) shows the whole file in
+      // full.
+      whole: cards.map((card) =>
+        card.shown === view.files[card.file] ? null : view.files[card.file],
+      ),
     }),
-    [cards],
+    [cards, view],
   );
   const arrange = useCallback(
-    (model: StreamModel) => layoutStream(layout, sections, model, overlayRows, isCollapsedSection),
+    (model: StreamModel, files: readonly DiffFile[]) =>
+      layoutStream(layout, sections, model, overlayRows, isCollapsedSection, files),
     [layout, sections, overlayRows, isCollapsedSection],
   );
+  /** The stream's layout, for callbacks the stream needs before it has one. */
+  const structureRef = useRef<StructureModel | null>(null);
   /** A focused hunk's node becomes the one `n`/`p` move on from. */
   const onFocusStop = useCallback(
     (card: number, hunk: number | null) => {
-      const owner = hunk === null ? -1 : (cards[card]?.hunkOwner[hunk] ?? -1);
+      const structure = structureRef.current;
+      const own = hunk === null || !structure ? hunk : toCardHunk(structure, card, hunk);
+      const owner = own === null || own < 0 ? -1 : (cards[card]?.hunkOwner[own] ?? -1);
       setFocusNode(owner >= 0 ? owner : null);
     },
     [cards],
@@ -649,6 +662,16 @@ function LoadedStructure({
     onProgress,
   });
   const { model, streamRef, context, progress, states, setFocus, toggleCollapsed } = stream;
+  structureRef.current = model;
+  /** A node's first hunk as the stream numbers it (null when the stream doesn't show it). */
+  const streamHunkOf = useCallback(
+    (entry: { card: number; firstHunk: number | null }) => {
+      if (entry.firstHunk === null) return null;
+      const hunk = toStreamHunk(model, entry.card, entry.firstHunk);
+      return hunk >= 0 ? hunk : null;
+    },
+    [model],
+  );
 
   // Per section: hunks applied of total, and its files.
   const sectionProgress = useMemo(() => {
@@ -732,11 +755,12 @@ function LoadedStructure({
       const entry = nodes[index];
       if (!entry) return;
       setFocusNode(index);
-      const { firstHunk, card } = entry;
-      const shown = model.stops.some((stop) => stop.file === card && stop.hunk === firstHunk);
-      setFocus({ file: card, hunk: shown ? firstHunk : null });
+      const { card } = entry;
+      const hunk = streamHunkOf(entry);
+      const shown = model.stops.some((stop) => stop.file === card && stop.hunk === hunk);
+      setFocus({ file: card, hunk: shown ? hunk : null });
     },
-    [nodes, model, setFocus],
+    [nodes, model, setFocus, streamHunkOf],
   );
 
   /**
@@ -754,7 +778,7 @@ function LoadedStructure({
         if (openedFile) toggleCollapsed(entry.card);
         if (openedSection || openedFile) {
           setFocusNode(index);
-          setFocus({ file: entry.card, hunk: entry.firstHunk });
+          setFocus({ file: entry.card, hunk: streamHunkOf(entry) });
           setNodeTarget(index);
           return;
         }

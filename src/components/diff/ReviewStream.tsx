@@ -52,6 +52,7 @@ import { blockLineCounts, linesLeft } from "./linesLeft";
 import {
   EXPAND_STEP,
   buildModel,
+  findHunk,
   isFullFile,
   revealed,
   shownFile,
@@ -92,6 +93,12 @@ export interface StreamItems {
   source: readonly number[] | null;
   /** Per item, the blocks (of its file) its own eye applies; null for all of the file's. */
   blocks: readonly (readonly number[])[] | null;
+  /**
+   * Per item, the file it lays out instead while shown in full, when its own can't be (a Guided
+   * card holding part of its file, or reading its hunks out of order, has no gaps); null when it
+   * can. Its hunks are numbered in that file then (`findHunk` maps them).
+   */
+  whole?: readonly (DiffFile | null)[];
 }
 
 /** The host's layout of the stream model: its rows, maybe with rows of its own between. */
@@ -114,8 +121,9 @@ export interface ReviewStreamOptions<M extends ArrangedModel> {
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
   items: StreamItems;
-  /** Lays out the stream model; keep it stable (memoize it) so the layout isn't redone. */
-  arrange: (model: StreamModel) => M;
+  /** Lays out the stream model (built from `files`, per item the file laid out); keep it stable
+   * (memoize it) so the layout isn't redone. */
+  arrange: (model: StreamModel, files: readonly DiffFile[]) => M;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
   drafts?: DraftsSource;
@@ -206,7 +214,8 @@ function streamModelHandle(
       const at = (row: number) => map[row] ?? row;
       return {
         scrollToFile: handle.scrollToFile,
-        scrollToRow: (row, align) => handle.scrollToRow(at(row), align),
+        scrollToRow: (row, align, offset) => handle.scrollToRow(at(row), align, offset),
+        rowOffset: (row) => handle.rowOffset(at(row)),
         topRow: () => Math.max(0, lastAtOrBefore(map, handle.topRow())),
         isRangeVisible: (first, last) => handle.isRangeVisible(at(first), at(last)),
         revealElement: handle.revealElement,
@@ -236,8 +245,9 @@ export function useReviewStream<M extends ArrangedModel>({
   const [oneHunk] = usePreference(ONE_HUNK_AT_A_TIME, false);
   const [states, setStates] = useState<Record<number, FileState>>({});
   const [focus, setFocus] = useState<Focus | null>(null);
-  /** Where `v` moves to, once the stream shows the hunk it just applied. */
-  const [scrollTarget, setScrollTarget] = useState<Focus | null>(null);
+  /** Where `v` moves to once the stream shows the hunk it just applied, or the hunk `f` stays on
+   * (`offset`: where it was, below the pinned headers). */
+  const [scrollTarget, setScrollTarget] = useState<(Focus & { offset?: number }) | null>(null);
   /** An item just expanded: once the stream shows its rows, its header goes to the top. */
   const [revealFile, setRevealFile] = useState<number | null>(null);
   const streamRef = useRef<StreamHandle>(null);
@@ -260,9 +270,19 @@ export function useReviewStream<M extends ArrangedModel>({
   const reopened = review?.reopened ?? null;
   const itemReopened = useMemo(() => perItem(reopened, source), [reopened, source]);
 
+  // An item shown in full that can't be (`items.whole`) lays out its whole file instead.
+  const laidOut = useMemo(
+    () =>
+      items.files.map((file, index) => {
+        const whole = items.whole?.[index];
+        return whole && (states[index]?.fullFile ?? fullByDefault) ? whole : file;
+      }),
+    [items, states, fullByDefault],
+  );
+
   // Latest values for callbacks that must stay stable (rows are memoized on them).
-  const latest = useRef({ view, items, states, fullByDefault, review, onFocusStop });
-  latest.current = { view, items, states, fullByDefault, review, onFocusStop };
+  const latest = useRef({ view, items, laidOut, states, fullByDefault, review, onFocusStop, focus });
+  latest.current = { view, items, laidOut, states, fullByDefault, review, onFocusStop, focus };
   const inFlight = useRef(new Set<number>());
 
   const update = useCallback(
@@ -294,8 +314,8 @@ export function useReviewStream<M extends ArrangedModel>({
   }, [shownStates, folded]);
 
   const files = useMemo(
-    () => items.files.map((file, index) => shownFile(file, states[index])),
-    [items.files, states],
+    () => laidOut.map((file, index) => shownFile(file, states[index])),
+    [laidOut, states],
   );
 
   // Reopened blocks show as a diff of diffs unless switched to their normal diff.
@@ -312,7 +332,7 @@ export function useReviewStream<M extends ArrangedModel>({
     () =>
       withReopened(
         buildModel(
-          items.files,
+          laidOut,
           modelStates,
           fullByDefault,
           itemFlags ? { flags: itemFlags, peek: peek && anyApplied } : null,
@@ -321,7 +341,7 @@ export function useReviewStream<M extends ArrangedModel>({
         showsDiffOfDiffs,
       ),
     [
-      items.files,
+      laidOut,
       modelStates,
       fullByDefault,
       itemFlags,
@@ -374,7 +394,7 @@ export function useReviewStream<M extends ArrangedModel>({
     streamRef: commentStream,
     onExpandFile: expandItem,
   });
-  const model = useMemo(() => arrange(streamModel), [arrange, streamModel]);
+  const model = useMemo(() => arrange(streamModel, laidOut), [arrange, streamModel, laidOut]);
   arrangedRef.current = model;
 
   // "Open in <editor>" (ticket 13): the file headers' button, `o`, and a toast saying where.
@@ -390,8 +410,19 @@ export function useReviewStream<M extends ArrangedModel>({
   const editor = openInEditor.editor;
   const languages = useMemo(() => items.files.map((file) => languageOf(file.path)), [items.files]);
   const fullFile = useMemo(
-    () => files.map((file, index) => isFullFile(file, states[index], fullByDefault)),
-    [files, states, fullByDefault],
+    () =>
+      files.map(
+        (file, index) =>
+          laidOut[index] !== items.files[index] || isFullFile(file, states[index], fullByDefault),
+      ),
+    [files, laidOut, items.files, states, fullByDefault],
+  );
+  const fullFileAvailable = useMemo(
+    () =>
+      files.map(
+        (file, index) => !!items.whole?.[index] || file.gaps.some((gap) => gap.lines > 0),
+      ),
+    [files, items.whole],
   );
 
   /** Run one read for an item, flagging it busy and recording a failure on it. */
@@ -426,9 +457,9 @@ export function useReviewStream<M extends ArrangedModel>({
   // hunks read in another order have none).
   const onNeedFullFile = useCallback(
     (item: number) => {
-      const { view, items, states } = latest.current;
+      const { view, laidOut, states } = latest.current;
       const state = states[item];
-      const file = shownFile(items.files[item], state);
+      const file = shownFile(laidOut[item], state);
       if (state?.fullLoaded || state?.error || !file.newPath || file.gaps.length === 0) return;
       const request = { commit: view.commits.head, path: file.newPath, gaps: file.gaps };
       void read(
@@ -442,9 +473,9 @@ export function useReviewStream<M extends ArrangedModel>({
 
   const onExpand = useCallback(
     (item: number, gapIndex: number, direction: ExpandDirection) => {
-      const { view, items, states } = latest.current;
+      const { view, laidOut, states } = latest.current;
       const state = states[item];
-      const file = shownFile(items.files[item], state);
+      const file = shownFile(laidOut[item], state);
       const gap = file.gaps[gapIndex];
       if (!gap || !file.newPath) return;
       const { top, bottom } = revealed(state, gapIndex, gap.lines);
@@ -511,14 +542,46 @@ export function useReviewStream<M extends ArrangedModel>({
     [toggle],
   );
 
+  /**
+   * Shows an item in full or back as hunks, staying on `hunk` (by default the focused one, while
+   * it's in view) where it is on screen: in full, the file grows around it. Without one, a file
+   * that keeps its layout keeps the stream's place; one that changes it (a Guided card and its
+   * whole file) lands on its header.
+   */
   const onToggleFullFile = useCallback(
-    (item: number) => {
-      const { items, fullByDefault } = latest.current;
-      update(item, (state) => ({
-        ...state,
-        fullFile: !isFullFile(shownFile(items.files[item], state), state, fullByDefault),
-        error: undefined,
-      }));
+    (item: number, hunk?: number) => {
+      const { items, laidOut, states, fullByDefault, focus } = latest.current;
+      const state = states[item];
+      const file = laidOut[item];
+      const swapped = file !== items.files[item];
+      const full = swapped || isFullFile(shownFile(file, state), state, fullByDefault);
+      update(item, (current) => ({ ...current, fullFile: !full, error: undefined }));
+
+      const stream = streamRef.current;
+      const model = arrangedRef.current;
+      const stopOf = (at: number) => model?.stops.findIndex((s) => s.file === item && s.hunk === at);
+      let at = hunk ?? (focus?.file === item ? focus.hunk : null);
+      let offset: number | null = null;
+      if (at !== null && stream && model) {
+        const index = stopOf(at) ?? -1;
+        const stop = model.stops[index];
+        const next = model.stops[index + 1];
+        const fileEnd =
+          model.fileEnds?.[item] ?? model.fileRows[item + 1] ?? model.rows.length;
+        const end = (next?.file === item ? next.row : fileEnd) - 1;
+        // The button stays on the focused hunk only while it's in view; `f` always does.
+        if (stop && (hunk !== undefined || stream.isRangeVisible(stop.row, end))) {
+          offset = stream.rowOffset(stop.row);
+        } else {
+          at = null;
+        }
+      }
+      const other = items.whole?.[item];
+      const next = other ? (swapped ? items.files[item] : other) : file;
+      const target = at === null ? null : findHunk(next, shownFile(file, state).hunks[at], true);
+      if (target === null && !other) return;
+      setFocus({ file: item, hunk: target });
+      setScrollTarget({ file: item, hunk: target, offset: offset ?? undefined });
     },
     [update],
   );
@@ -544,11 +607,11 @@ export function useReviewStream<M extends ArrangedModel>({
   /** The blocks of a display hunk of an item (as shown), or (with `hunk` null) the item's own. */
   const blocksOf = useCallback(
     (item: number, hunk: number | null): readonly number[] => {
-      const { view, items, states } = latest.current;
+      const { view, items, laidOut, states } = latest.current;
       if (hunk === null) {
         return items.blocks?.[item] ?? view.files[fileOf(item)].blocks.map((_, index) => index);
       }
-      return shownFile(items.files[item], states[item]).hunks[hunk]?.blocks ?? [];
+      return shownFile(laidOut[item], states[item]).hunks[hunk]?.blocks ?? [];
     },
     [fileOf],
   );
@@ -641,6 +704,7 @@ export function useReviewStream<M extends ArrangedModel>({
       files,
       states: shownStates,
       fullFile,
+      fullFileAvailable,
       languages,
       highlighter,
       focus,
@@ -662,6 +726,7 @@ export function useReviewStream<M extends ArrangedModel>({
       files,
       shownStates,
       fullFile,
+      fullFileAvailable,
       languages,
       highlighter,
       focus,
@@ -692,7 +757,9 @@ export function useReviewStream<M extends ArrangedModel>({
     );
     if (stream && stop) {
       if (stop.hunk === null) stream.scrollToFile(stop.file);
-      else stream.scrollToRow(stop.row);
+      else stream.scrollToRow(stop.row, "content", scrollTarget.offset);
+    } else if (stream && scrollTarget.hunk === null && model.fileRows[scrollTarget.file] >= 0) {
+      stream.scrollToFile(scrollTarget.file);
     }
     setScrollTarget(null);
   }, [model, scrollTarget]);
@@ -762,12 +829,9 @@ export function useReviewStream<M extends ArrangedModel>({
       if (event.key === "f") {
         // Its file in full (or back to hunks), staying on the hunk: one hunk at a time then
         // shows the whole file. A file shown as one item has nothing more to show.
-        const { items, states } = latest.current;
-        const file = shownFile(items.files[target.file], states[target.file]);
-        if (target.hunk === null || file.gaps.every((gap) => gap.lines === 0)) return;
-        onToggleFullFile(target.file);
-        focusStop(target.file, target.hunk);
-        setScrollTarget({ file: target.file, hunk: target.hunk });
+        if (target.hunk !== null && fullFileAvailable[target.file]) {
+          onToggleFullFile(target.file, target.hunk);
+        }
         return;
       }
       if (!flags) return;
@@ -792,7 +856,18 @@ export function useReviewStream<M extends ArrangedModel>({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, model, focus, flags, blocksOf, fileOf, onToggleApplied, onToggleFullFile, focusStop]);
+  }, [
+    active,
+    model,
+    focus,
+    flags,
+    blocksOf,
+    fileOf,
+    onToggleApplied,
+    onToggleFullFile,
+    fullFileAvailable,
+    focusStop,
+  ]);
 
   const banners = (
     <>

@@ -86,6 +86,8 @@ export interface RowContext {
   states: Record<number, FileState>;
   /** Per file: whether it currently shows in full. */
   fullFile: boolean[];
+  /** Per file: whether showing it in full shows more than it does now. */
+  fullFileAvailable: boolean[];
   /** Per file: its highlighting language. */
   languages: (string | null)[];
   highlighter: Highlighter;
@@ -284,9 +286,9 @@ function FileHeaderRow({
             // diff already covers the whole file (a new file, or one changed top to bottom).
             <HeaderButton
               pressed={context.fullFile[fileIndex]}
-              disabled={file.gaps.every((gap) => gap.lines === 0)}
+              disabled={!context.fullFile[fileIndex] && !context.fullFileAvailable[fileIndex]}
               title={
-                file.gaps.every((gap) => gap.lines === 0)
+                !context.fullFile[fileIndex] && !context.fullFileAvailable[fileIndex]
                   ? "The whole file is already shown"
                   : "Show the whole file with changes inline (f, on the current hunk)"
               }
