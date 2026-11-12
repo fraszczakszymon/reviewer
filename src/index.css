@@ -19,6 +19,8 @@
   --danger: 215 38 46;
   --success: 30 135 60;
   --warning: 176 92 0;
+  /* Merged (GitHub's purple). */
+  --done: 130 80 223;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -36,6 +38,7 @@
     --danger: 255 105 97;
     --success: 50 210 95;
     --warning: 255 179 64;
+    --done: 171 125 248;
   }
 }
 

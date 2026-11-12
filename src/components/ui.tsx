@@ -68,7 +68,7 @@ export function Badge({
   children,
   className,
 }: {
-  tone?: "neutral" | "success" | "warning" | "accent";
+  tone?: "neutral" | "success" | "warning" | "accent" | "done";
   children: ReactNode;
   className?: string;
 }) {
@@ -80,6 +80,7 @@ export function Badge({
         tone === "success" && "bg-success/15 text-success",
         tone === "warning" && "bg-warning/15 text-warning",
         tone === "accent" && "bg-accent/15 text-accent",
+        tone === "done" && "bg-done/15 text-done",
         className,
       )}
     >

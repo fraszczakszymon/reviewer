@@ -20,6 +20,7 @@ export default {
         danger: token("danger"),
         success: token("success"),
         warning: token("warning"),
+        done: token("done"),
       },
       fontFamily: {
         sans: [

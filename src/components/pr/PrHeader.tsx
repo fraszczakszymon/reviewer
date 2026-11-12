@@ -74,7 +74,7 @@ function PrTitleLink({ pr }: { pr: FollowedPr }) {
 }
 
 export function PrStateBadge({ pr }: { pr: FollowedPr }) {
-  if (pr.state === "merged") return <Badge tone="accent">Merged</Badge>;
+  if (pr.state === "merged") return <Badge tone="done">Merged</Badge>;
   if (pr.state === "closed") return <Badge tone="warning">Closed</Badge>;
   if (pr.isDraft) return <Badge>Draft</Badge>;
   return <Badge tone="success">Open</Badge>;
