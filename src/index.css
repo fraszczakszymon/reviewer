@@ -102,3 +102,19 @@ button {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Tooltips (components/Tooltips.tsx): a quick fade in. */
+.tooltip-card {
+  animation: tooltip-in 90ms ease-out;
+}
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tooltip-card {
+    animation: none;
+  }
+}

@@ -356,7 +356,7 @@ function ResolveControl({
         title={
           outbox.offline
             ? `${label} on your next review`
-            : `${label} on your next review (⌘-click: now)`
+            : `${label} on your next review\n${label} now (⌘-click)`
         }
         onClick={(event) => {
           const now = event.metaKey && !outbox.offline;

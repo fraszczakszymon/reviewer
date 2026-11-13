@@ -10,6 +10,7 @@ import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
 import { useDraftsChanged } from "./components/drafts/store";
 import { TriagePanelHost } from "./components/triage/TriagePanel";
+import { Tooltips } from "./components/Tooltips";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
@@ -389,6 +390,7 @@ export default function App() {
   return (
     <div className="flex h-full">
       <ShortcutsOverlay />
+      <Tooltips />
       <Sidebar
         repositories={repositories}
         homeOpen={view === "home"}

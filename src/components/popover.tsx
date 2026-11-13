@@ -33,15 +33,32 @@ export function AnchoredPopover({
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
 
+  // Placed when it opens and again whenever its size changes (content that loads after opening
+  // grows it): under the anchor, or above it when there's no room below.
   useLayoutEffect(() => {
-    const rect = anchor.getBoundingClientRect();
-    const width = ref.current?.offsetWidth ?? 0;
-    const height = ref.current?.offsetHeight ?? 0;
-    const left = align === "end" ? rect.right - width : rect.left;
-    setPosition({
-      left: Math.max(MARGIN, Math.min(left, window.innerWidth - width - MARGIN)),
-      top: Math.max(MARGIN, Math.min(rect.bottom + GAP, window.innerHeight - height - MARGIN)),
-    });
+    const panel = ref.current;
+    if (!panel) return;
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const width = panel.offsetWidth;
+      const height = panel.offsetHeight;
+      const left = align === "end" ? rect.right - width : rect.left;
+      const below = rect.bottom + GAP;
+      const above = rect.top - GAP - height;
+      const fitsBelow = below + height <= window.innerHeight - MARGIN;
+      const top =
+        fitsBelow || above < MARGIN
+          ? Math.max(MARGIN, Math.min(below, window.innerHeight - height - MARGIN))
+          : above;
+      setPosition({
+        left: Math.max(MARGIN, Math.min(left, window.innerWidth - width - MARGIN)),
+        top,
+      });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(panel);
+    return () => observer.disconnect();
   }, [anchor, align]);
 
   useEffect(() => {

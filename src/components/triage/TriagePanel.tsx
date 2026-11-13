@@ -373,7 +373,7 @@ function TriagePanel({ state, pr }: { state: TriageState; pr: FollowedPr | null 
             disabled={busy}
             onClick={dismiss}
             className={clsx("ml-auto", armed && "bg-danger/15")}
-            title="Dismiss (d twice)"
+            title="Dismiss (d d)"
           >
             {armed ? "Dismiss? Press again" : "Dismiss"} <Kbd>d</Kbd>
           </Button>
