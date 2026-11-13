@@ -1,8 +1,8 @@
 import {
   CodeReviewIcon,
   GitPullRequestDraftIcon,
+  InboxIcon,
   PencilIcon,
-  PersonAddIcon,
   PersonIcon,
 } from "@primer/octicons-react";
 import { ToolbarIconButton } from "../diff/toolbarControls";
@@ -179,7 +179,7 @@ export function ListFilterToggles() {
         active={filters.unassigned}
         onClick={() => filters.setUnassigned(!filters.unassigned)}
       >
-        <PersonAddIcon size={14} />
+        <InboxIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
         label="Mine: opened by me"
