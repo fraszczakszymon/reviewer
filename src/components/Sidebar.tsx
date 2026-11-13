@@ -18,10 +18,10 @@ import {
 import { DraftsFooterButton } from "./drafts/DraftsButtons";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter, SyncRailButton } from "./prs/sync";
-import { HomeIcon } from "@primer/octicons-react";
+import { GearIcon, HomeIcon } from "@primer/octicons-react";
 import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
-import { GearIcon, PlusIcon, RepoIcon } from "./icons";
+import { PlusIcon, RepoIcon } from "./icons";
 import { IconButton, Kbd, focusRing } from "./ui";
 
 export function Sidebar({
@@ -117,7 +117,7 @@ export function Sidebar({
             </RailButton>
           )}
           <RailButton label="Settings (⌘,)" current={settingsOpen} onClick={onOpenSettings}>
-            <GearIcon width={16} height={16} />
+            <GearIcon size={16} />
           </RailButton>
         </div>
       </aside>
@@ -209,7 +209,7 @@ export function Sidebar({
             focusRing,
           )}
         >
-          <GearIcon className="text-muted" />
+          <GearIcon size={14} className="text-muted" />
           <span className="flex-1">Settings</span>
           <Kbd>⌘,</Kbd>
         </button>

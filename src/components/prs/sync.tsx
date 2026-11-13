@@ -97,15 +97,17 @@ type Connection = "online" | "offline" | "problem" | "unknown";
 
 /**
  * The connection as an airplane, as in airplane mode: blue when offline (no internet, so no
- * syncing), crossed out and grey when online (syncing works), crossed out and orange when online
- * but syncing fails, faint while it's being checked.
+ * syncing); when online (syncing works) much dimmer than the icons around it; orange when online
+ * but syncing fails. While a sync runs it pulses green.
  */
 export function ConnectionIcon({
   connection,
+  syncing = false,
   size = 14,
   className,
 }: {
   connection: Connection;
+  syncing?: boolean;
   size?: number;
   className?: string;
 }) {
@@ -113,13 +115,15 @@ export function ConnectionIcon({
     <AirplaneIcon
       width={size}
       height={size}
-      crossed={connection !== "offline"}
       className={clsx(
         "shrink-0",
-        connection === "offline" && "text-accent",
-        connection === "online" && "text-subtle",
-        connection === "problem" && "text-warning",
-        connection === "unknown" && "text-subtle opacity-50",
+        syncing
+          ? "animate-pulse text-success"
+          : connection === "offline"
+            ? "text-accent"
+            : connection === "problem"
+              ? "text-warning"
+              : "text-fg/25",
         className,
       )}
     />
@@ -168,7 +172,7 @@ export function SyncFooter({
   );
   return (
     <div className="flex h-7 items-center gap-2 pl-2 text-xs text-muted" role="status">
-      <ConnectionIcon connection={connection} />
+      <ConnectionIcon connection={connection} syncing={syncing} />
       <span className="min-w-0 flex-1 truncate" title={details.join("\n") || undefined}>
         <span className="font-medium text-fg">{CONNECTION_LABEL[connection]}</span>
         {" · "}
@@ -217,9 +221,9 @@ export function SyncRailButton({
       className={clsx("h-8 w-8 disabled:opacity-100", className)}
     >
       <ConnectionIcon
-        connection={connection}
+        connection={problems > 0 ? "problem" : connection}
+        syncing={syncing}
         size={16}
-        className={clsx(syncing && "animate-pulse", problems > 0 && "text-warning")}
       />
     </IconButton>
   );

@@ -61,24 +61,24 @@ export const ArrowLeftIcon = (props: IconProps) => (
 );
 
 /**
- * Offline ("airplane mode"): no internet, so no syncing. Drawn on a 24-unit grid (the plane
- * outline after Lucide's `plane`, ISC licence).
+ * The connection, as airplane mode: no internet, so no syncing. Drawn on a 24-unit grid (the plane
+ * outline after Lucide's `plane`, ISC licence), with a line about as heavy as the Octicons beside
+ * it.
  */
-export const AirplaneIcon = ({ crossed = false, ...props }: IconProps & { crossed?: boolean }) => (
+export const AirplaneIcon = (props: IconProps) => (
   <svg
     viewBox="0 0 24 24"
     width={16}
     height={16}
     fill="none"
     stroke="currentColor"
-    strokeWidth={1.9}
+    strokeWidth={2.2}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
     {...props}
   >
     <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" />
-    {crossed && <path d="M3 3l18 18" />}
   </svg>
 );
 
