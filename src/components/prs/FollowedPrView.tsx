@@ -7,7 +7,7 @@ import type { DraftsSource } from "../drafts/useComments";
 import { CommitsTab, useRevisionCommits } from "../pr/CommitsTab";
 import { DiscussionsTab } from "../pr/DiscussionsTab";
 import { OverviewTab } from "../pr/OverviewTab";
-import { PrHeader } from "../pr/PrHeader";
+import { PrHeader, usePrRefresh } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { useReviewDialog } from "../publish/ReviewButton";
 import { ReactionsPr } from "../conversation/Reactions";
@@ -157,8 +157,10 @@ export function FollowedPrView({
     },
     onSynced,
   });
+  const refresh = usePrRefresh(pr, onSynced);
 
-  // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions.
+  // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR.
+  const refreshNow = refresh.refresh;
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -176,11 +178,20 @@ export function FollowedPrView({
       ) {
         event.preventDefault();
         selectTab(tab === "discussions" ? beforeDiscussions.current : "discussions");
+      } else if (
+        event.metaKey &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "r"
+      ) {
+        event.preventDefault();
+        refreshNow();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, tab, selectTab]);
+  }, [active, tab, selectTab, refreshNow]);
 
   const panel = (id: PrTab): ReactNode => {
     switch (id) {
@@ -231,6 +242,7 @@ export function FollowedPrView({
         pr={pr}
         onBack={onBack}
         onUnfollow={onUnfollow}
+        refresh={refresh}
         actions={
           <>
             {/* Ticket 16: drafts left on a merged or closed PR, and drafts waiting for triage. */}

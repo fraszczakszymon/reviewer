@@ -1,30 +1,73 @@
 import clsx from "clsx";
-import type { ReactNode } from "react";
-import { core, type FollowedPr } from "../../lib/core";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { core, errorMessage, type FollowedPr } from "../../lib/core";
 import { BackIcon } from "../diff/icons";
 import { branches, revisionName } from "../prs/format";
-import { PinIcon } from "../prs/icons";
-import { EyeClosedIcon } from "@primer/octicons-react";
+import { PinIcon, RefreshIcon } from "../prs/icons";
+import { EyeClosedIcon, LinkExternalIcon } from "@primer/octicons-react";
 import { Badge, Button, IconButton, focusRing } from "../ui";
 import { CopyChip } from "./CopyChip";
 
+/** This PR's refresh: brings it up to date from GitHub now (the header's button and ⌘R). */
+export interface PrRefresh {
+  busy: boolean;
+  /** Why the last refresh didn't get through (offline, GitHub failing), or null. */
+  problem: string | null;
+  refresh: () => void;
+}
+
+export function usePrRefresh(pr: FollowedPr, onSynced?: () => void): PrRefresh {
+  const [state, setState] = useState<{ busy: boolean; problem: string | null }>({
+    busy: false,
+    problem: null,
+  });
+  const running = useRef(false);
+  const synced = useRef(onSynced);
+  synced.current = onSynced;
+  const { repositoryId, number } = pr;
+  const refresh = useCallback(() => {
+    if (running.current) return;
+    running.current = true;
+    setState({ busy: true, problem: null });
+    core.syncFollowedPullRequest(repositoryId, number).then(
+      (report) => {
+        const problem =
+          report.status === "offline" || report.status === "failed"
+            ? (report.message ?? "GitHub couldn't be reached.")
+            : (report.problems[0]?.message ?? null);
+        running.current = false;
+        setState({ busy: false, problem });
+        synced.current?.();
+      },
+      (error) => {
+        running.current = false;
+        setState({ busy: false, problem: errorMessage(error) });
+      },
+    );
+  }, [repositoryId, number]);
+  return { ...state, refresh };
+}
+
 /**
  * The header of a followed PR, shared by all its tabs: back, title and number (a link to the PR
- * on GitHub), state, the branches, the pinned revision and Unfollow. Also the window's drag
- * region.
+ * on GitHub), state, the branches, the pinned revision, then Refresh, Open on GitHub and
+ * Unfollow. Also the window's drag region.
  */
 export function PrHeader({
   pr,
   onBack,
   onUnfollow,
+  refresh,
   actions,
 }: {
   pr: FollowedPr;
   onBack: () => void;
   onUnfollow: () => void;
-  /** More buttons, before Unfollow (the drafts count). */
+  refresh: PrRefresh;
+  /** More buttons, before Refresh (the drafts count, Review). */
   actions?: ReactNode;
 }) {
+  const web = /^https?:\/\//i.test(pr.url);
   return (
     <header
       data-tauri-drag-region
@@ -41,6 +84,25 @@ export function PrHeader({
       <PinnedRevisionChip pr={pr} />
       <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
         {actions}
+        <Button
+          onClick={refresh.refresh}
+          disabled={refresh.busy}
+          aria-label="Refresh"
+          title={refresh.problem ? `Refresh (⌘R)\n${refresh.problem}` : "Refresh (⌘R)"}
+          className={clsx("w-7 justify-center !px-0", refresh.problem && "!text-warning")}
+        >
+          <RefreshIcon width={14} height={14} className={clsx(refresh.busy && "animate-spin")} />
+        </Button>
+        {web && (
+          <Button
+            onClick={() => void core.openUrl(pr.url).catch(() => {})}
+            aria-label="Open on GitHub"
+            title="Open on GitHub"
+            className="w-7 justify-center !px-0"
+          >
+            <LinkExternalIcon size={14} />
+          </Button>
+        )}
         <Button
           variant="danger"
           onClick={onUnfollow}
