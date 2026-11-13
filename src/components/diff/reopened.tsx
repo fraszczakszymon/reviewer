@@ -2,9 +2,10 @@
  * Reopened blocks (ticket 11): a block that was applied before the review moved to this revision
  * and changed since. It renders with a "changed since you applied it" label and, by default, as
  * a **diff of the diffs**: the lines of what was applied and of what the block says now, marked
- * where they differ, so only the change since applying needs reading. The label toggles back to
- * the normal diff, and applying the block (its "Apply" button, the hunk's eye, `v`) clears the
- * reopened state.
+ * where they differ ("new" since you applied it, "gone" from what you applied, in the left
+ * column; each row tinted by the line's own change), so only the change since applying needs
+ * reading. The label toggles back to the normal diff, and viewing the block (the label's eye, the
+ * hunk's eye, `v`) clears the reopened state.
  *
  * This is a pass over the stream model (`withReopened`) plus two row kinds, so the base model
  * stays as it is: the label row goes right before the block's first line (or after the notice of
@@ -16,6 +17,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 import type { DiffOfDiffsLine, ReopenedBlock } from "../../lib/core";
 import { sourceLabel } from "./AppliedSourceBadge";
+import { AppliedIcon } from "./icons";
 import type { Row, StreamModel } from "./model";
 import type { PerBlock } from "./review";
 
@@ -180,13 +182,15 @@ export function ReopenedLabelRow({
             Diff
           </ModeButton>
         </span>
+        {/* The eye every hunk has: viewing (applying) the change as it is now. */}
         <button
           type="button"
-          className="h-6 shrink-0 rounded px-2 font-medium text-accent hover:bg-accent/10"
-          title="Apply this change again: it then reads as resulting code"
+          aria-label="Mark as viewed"
+          title="Mark as viewed: it then reads as resulting code"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-accent/15 hover:text-accent"
           onClick={() => context.onApply(row.file, row.block)}
         >
-          Apply
+          <AppliedIcon state="unapplied" />
         </button>
       </div>
     </Card>
@@ -217,19 +221,30 @@ function ModeButton({
   );
 }
 
+/**
+ * The left column says how a line changed since you applied the block, in words, so it doesn't
+ * read as a second diff: "new" (only in the change now), "gone" (only in what you applied, struck
+ * through). The row's colour is the line's own change, as in the normal diff.
+ */
 const CHANGE = {
-  unchanged: { row: "", mark: "", label: undefined },
+  unchanged: { mark: "", markTone: "", label: undefined },
   removed: {
-    row: "bg-danger/[0.07]",
-    mark: "−",
-    label: "Only in the version you applied",
+    mark: "gone",
+    markTone: "text-subtle",
+    label: "Gone: only in the version you applied",
   },
   added: {
-    row: "bg-success/[0.08]",
-    mark: "+",
+    mark: "new",
+    markTone: "text-accent",
     label: "New since you applied it",
   },
 } as const;
+
+/** The line's own change (its `-`/`+`), as the normal diff tints it. */
+const LINE_TINT: Record<string, string> = {
+  "-": "bg-danger/[0.07]",
+  "+": "bg-success/[0.08]",
+};
 
 /**
  * One line of a diff of diffs: the outer mark says how it changed since applying, the inner sign
@@ -252,13 +267,16 @@ export function DiffOfDiffsLineRow({ row }: { row: DiffOfDiffsRow }) {
   return (
     <Card>
       <div
-        className={clsx("flex min-h-5 font-mono text-[12px] leading-5", tone.row)}
+        className={clsx(
+          "flex min-h-5 font-mono text-[12px] leading-5",
+          change === "removed" ? "opacity-60" : LINE_TINT[sign],
+        )}
         title={tone.label}
       >
         <span
           className={clsx(
-            "w-[5.5rem] shrink-0 select-none pr-3 text-right",
-            change === "removed" ? "text-danger" : change === "added" ? "text-success" : "",
+            "w-[5.5rem] shrink-0 select-none pr-3 text-right font-sans text-2xs font-medium uppercase tracking-wide",
+            tone.markTone,
           )}
         >
           {tone.mark}
