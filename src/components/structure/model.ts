@@ -420,15 +420,21 @@ export function toStreamHunk(model: StructureModel, card: number, hunk: number):
  * `files` is what the model was built from, per card: its `shown` file, or its whole file while
  * shown in full. Then its hunks are numbered in the whole file and other cards' changes show too
  * (without labels); labels go before the first of their hunks in file order.
+ *
+ * `only` (⌘F across the PR): the cards shown; the others have no rows in `model` and get none
+ * here (an empty span where they'd be), a section or module with none of them shown has no
+ * header, no section is collapsed, and the summary card is left out.
  */
 export function layoutStream(
   layout: StreamLayout,
   sections: StructureSection[],
   model: StreamModel,
   overlay: StreamOverlayRows | null = null,
-  collapsed: (section: number) => boolean = () => false,
+  collapsedSection: (section: number) => boolean = () => false,
   files: readonly DiffFile[] | null = null,
+  only: ReadonlySet<number> | null = null,
 ): StructureModel {
+  const collapsed = only ? () => false : collapsedSection;
   const { cards, nodes } = layout;
   const cardHunks = cards.map((card, index) => {
     const laid = files?.[index];
@@ -443,8 +449,21 @@ export function layoutStream(
   const nodeRows = new Array<number>(nodes.length);
   const fromStream = new Array<number>(model.rows.length);
   let previous: Card | null = null;
-  if (overlay?.summary) rows.push({ type: "summary", key: "llm:summary", file: 0 });
+  if (overlay?.summary && !only) rows.push({ type: "summary", key: "llm:summary", file: 0 });
   cards.forEach((card, index) => {
+    if (only && !only.has(index)) {
+      // Not shown while finding: an empty span at the next row. `previous` stays, so the next
+      // card shown opens its section and module.
+      fileRows.push(rows.length);
+      cardEnds.push(rows.length);
+      for (let node = card.firstNode; node < card.firstNode + card.nodes.length; node++) {
+        nodeRows[node] = rows.length;
+      }
+      const from = model.fileRows[index];
+      const to = model.fileRows[index + 1] ?? model.rows.length;
+      for (let row = from; row < to; row++) fromStream[row] = rows.length;
+      return;
+    }
     if (!previous || previous.section !== card.section) {
       sectionRows[card.section] = rows.length;
       rows.push({ type: "section", key: `S${card.section}`, file: index, section: card.section });

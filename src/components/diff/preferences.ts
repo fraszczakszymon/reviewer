@@ -13,6 +13,9 @@ export const FULL_FILES_BY_DEFAULT = "viewer.fullFilesByDefault";
 /** Show one hunk at a time instead of every hunk in one scroll. */
 export const ONE_HUNK_AT_A_TIME = "viewer.oneHunkAtATime";
 
+/** ⌘F matches case (otherwise ASCII letters fold). */
+export const FIND_CASE_SENSITIVE = "viewer.findCaseSensitive";
+
 type Preference = boolean | number | string;
 
 const STORAGE_PREFIX = "reviewer.";

@@ -15,7 +15,10 @@
  * - one hunk at a time (a global preference): the stream shows only the current stop, and the
  *   stop shown is the focus (`streamProps`, which the hosts pass to `DiffStream`);
  * - the right-click menu (`onContextMenu`, on the stream's container): copy a link or permalink
- *   to the line, the selected lines or the file, or the file's path (`codeLinks.ts`).
+ *   to the line, the selected lines or the file, or the file's path (`codeLinks.ts`);
+ * - ⌘F (`find.ts`, `FindBar.tsx`; the bar is in `banners`): one hunk at a time, the slice shown;
+ *   otherwise the whole PR, the stream showing only the files with a match (`finding`), expanded
+ *   and in full, and `arrange` told which items those are.
  *
  * Per item, applied state and the rest come from its file in the view (`items.source`); an
  * item's own eye applies only its blocks (`items.blocks`). The stream model is built item by item
@@ -59,7 +62,9 @@ import {
   type LineSpan,
   type MenuEntry,
 } from "./codeLinks";
-import type { SingleProps, StreamHandle, StreamLayout } from "./DiffStream";
+import type { ShownSlice, SingleProps, StreamHandle, StreamLayout } from "./DiffStream";
+import { composeRows, keepItems } from "./find";
+import { FindBar, useFindAcross, useFindMatches, useFindState } from "./FindBar";
 import { Highlighter, languageOf } from "./highlight";
 import { SidebarIcon } from "./icons";
 import { blockLineCounts, linesLeft } from "./linesLeft";
@@ -90,7 +95,13 @@ import {
   type Review,
   type ReviewProgressSummary,
 } from "./review";
-import { Counts, type ExpandDirection, type RowContext, type RowReview } from "./rows";
+import {
+  Counts,
+  type ExpandDirection,
+  type RowContext,
+  type RowFind,
+  type RowReview,
+} from "./rows";
 import {
   HIDE_WHITESPACE,
   OneHunkToggle,
@@ -146,9 +157,13 @@ export interface ReviewStreamOptions<M extends ArrangedModel> {
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
   items: StreamItems;
-  /** Lays out the stream model (built from `files`, per item the file laid out); keep it stable
-   * (memoize it) so the layout isn't redone. */
-  arrange: (model: StreamModel, files: readonly DiffFile[]) => M;
+  /**
+   * Lays out the stream model (built from `files`, per item the file laid out); keep it stable
+   * (memoize it) so the layout isn't redone. While ⌘F finds across the PR, `only` lists the items
+   * shown: the others have no rows in `model` (an empty span), and nothing of the host's should
+   * stay collapsed around the shown ones (a Guided section); null otherwise.
+   */
+  arrange: (model: StreamModel, files: readonly DiffFile[], only: ReadonlySet<number> | null) => M;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
   drafts?: DraftsSource;
@@ -195,8 +210,11 @@ export interface ReviewStream<M extends ArrangedModel> {
   /** On the stream's container: the right-click menu (copy links, the path). */
   onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
   /** Viewed files: how many, whether all are expanded, and expanding or collapsing them all;
-   * null one hunk at a time. */
+   * null one hunk at a time and while finding across the PR. */
   viewed: { count: number; expanded: boolean; setExpanded: (expanded: boolean) => void } | null;
+  /** ⌘F across the PR: the items shown (the files with a match), nothing the host collapses
+   * applying meanwhile; null otherwise. */
+  finding: ReadonlySet<number> | null;
 }
 
 /** Per item, the per-block values of its file (`source` maps items to the view's files). */
@@ -251,6 +269,8 @@ function streamModelHandle(
         topRow: () => Math.max(0, lastAtOrBefore(map, handle.topRow())),
         isRangeVisible: (first, last) => handle.isRangeVisible(at(first), at(last)),
         revealElement: handle.revealElement,
+        revealRow: (row, offset) => handle.revealRow(at(row), offset),
+        viewHeight: handle.viewHeight,
       };
     },
   };
@@ -297,6 +317,29 @@ export function useReviewStream<M extends ArrangedModel>({
 
   const { source, blocks: itemBlocks } = items;
   const fileOf = useCallback((item: number) => source?.[item] ?? item, [source]);
+
+  // ⌘F. Across the PR (every hunk in one scroll), the stream shows only the items `findShown`
+  // lists, expanded (unless collapsed while finding) and in full; the others are built collapsed
+  // and then left out. Closing the bar drops all of it: nothing here touches `states`.
+  const find = useFindState(active);
+  const across = useFindAcross({
+    repositoryId,
+    view,
+    itemCount: items.files.length,
+    source,
+    enabled: find.open && !oneHunk,
+    query: find.query,
+  });
+  const findShown = oneHunk ? null : across.shown;
+  /** Items collapsed by hand while finding (their chevron), until the results change. */
+  const [findCollapsed, setFindCollapsed] = useState<{
+    shown: ReadonlySet<number> | null;
+    items: ReadonlySet<number>;
+  }>({ shown: null, items: new Set() });
+  const collapsedWhileFinding =
+    findCollapsed.shown === findShown ? findCollapsed.items : EMPTY_ITEMS;
+  const latestFind = useRef({ shown: findShown, collapsed: collapsedWhileFinding });
+  latestFind.current = { shown: findShown, collapsed: collapsedWhileFinding };
   const itemFlags = useMemo(() => perItem(flags, source), [flags, source]);
   const inheritedFlags = review?.inherited ?? null;
   const itemInherited = useMemo(() => perItem(inheritedFlags, source), [inheritedFlags, source]);
@@ -308,9 +351,10 @@ export function useReviewStream<M extends ArrangedModel>({
     () =>
       items.files.map((file, index) => {
         const whole = items.whole?.[index];
-        return whole && (states[index]?.fullFile ?? fullByDefault) ? whole : file;
+        const full = !!findShown?.has(index) || (states[index]?.fullFile ?? fullByDefault);
+        return whole && full ? whole : file;
       }),
-    [items, states, fullByDefault],
+    [items, states, fullByDefault, findShown],
   );
 
   // Latest values for callbacks that must stay stable (rows are memoized on them).
@@ -338,14 +382,27 @@ export function useReviewStream<M extends ArrangedModel>({
   );
   // One hunk at a time keeps viewed items open, so `j`/`k` step through every hunk.
   const collapse = useAppliedCollapse(collapseFlags, states, update, !oneHunk);
-  const shownStates = collapse.states;
+  // Finding across the PR: the items shown are expanded, viewed or not (unless collapsed while
+  // finding), and in full, so every match is a row; the others are collapsed (and left out of
+  // the layout below).
+  const shownStates = useMemo(() => {
+    if (!findShown) return collapse.states;
+    const next: Record<number, FileState> = {};
+    for (let item = 0; item < items.files.length; item++) {
+      const state = collapse.states[item];
+      next[item] = findShown.has(item)
+        ? { ...state, collapsed: collapsedWhileFinding.has(item), fullFile: true }
+        : { ...state, collapsed: true };
+    }
+    return next;
+  }, [collapse.states, findShown, collapsedWhileFinding, items.files.length]);
   /** What the model is built from: folded items as collapsed (header only, nothing placed). */
   const modelStates = useMemo(() => {
-    if (!folded || folded.size === 0) return shownStates;
+    if (findShown || !folded || folded.size === 0) return shownStates;
     const next = { ...shownStates };
     for (const item of folded) next[item] = { ...next[item], collapsed: true };
     return next;
-  }, [shownStates, folded]);
+  }, [shownStates, folded, findShown]);
 
   const files = useMemo(
     () => laidOut.map((file, index) => shownFile(file, states[index])),
@@ -417,12 +474,25 @@ export function useReviewStream<M extends ArrangedModel>({
   const latestUnfold = useRef(unfold);
   latestUnfold.current = unfold;
   const { toggleCollapsed: toggle } = collapse;
+  /** Collapses (or expands) an item the find view shows, until the results change. */
+  const collapseWhileFinding = useCallback((item: number, collapsed: boolean) => {
+    const { shown, collapsed: current } = latestFind.current;
+    if (!shown || !shown.has(item) || current.has(item) === collapsed) return;
+    const items = new Set(current);
+    if (collapsed) items.add(item);
+    else items.delete(item);
+    setFindCollapsed({ shown, items });
+  }, []);
   const expandItem = useCallback(
     (item: number) => {
+      if (latestFind.current.shown) {
+        collapseWhileFinding(item, false);
+        return;
+      }
       latestUnfold.current?.(item);
       if (shownStatesRef.current[item]?.collapsed) toggle(item);
     },
-    [toggle],
+    [toggle, collapseWhileFinding],
   );
   const { model: streamModel, comments } = useComments({
     repositoryId,
@@ -437,7 +507,26 @@ export function useReviewStream<M extends ArrangedModel>({
     streamRef: commentStream,
     onExpandFile: expandItem,
   });
-  const model = useMemo(() => arrange(streamModel, laidOut), [arrange, streamModel, laidOut]);
+  // Finding across the PR: only the items shown keep rows; the host lays out what's left, and
+  // the stream model's rows map through both.
+  const kept = useMemo(
+    () => (findShown ? keepItems(streamModel, findShown) : null),
+    [findShown, streamModel],
+  );
+  const arranged = useMemo(
+    () => arrange(kept?.model ?? streamModel, laidOut, findShown),
+    [arrange, kept, streamModel, laidOut, findShown],
+  );
+  const model = useMemo(
+    (): M =>
+      kept
+        ? {
+            ...arranged,
+            fromStream: composeRows(kept.fromStream, arranged.fromStream, arranged.rows.length),
+          }
+        : arranged,
+    [kept, arranged],
+  );
   arrangedRef.current = model;
 
   // "Open in <editor>" (ticket 13): the file headers' button, `o`, and a toast saying where.
@@ -456,9 +545,14 @@ export function useReviewStream<M extends ArrangedModel>({
     () =>
       files.map(
         (file, index) =>
-          laidOut[index] !== items.files[index] || isFullFile(file, states[index], fullByDefault),
+          laidOut[index] !== items.files[index] ||
+          isFullFile(
+            file,
+            findShown?.has(index) ? { fullFile: true } : states[index],
+            fullByDefault,
+          ),
       ),
-    [files, laidOut, items.files, states, fullByDefault],
+    [files, laidOut, items.files, states, fullByDefault, findShown],
   );
   const fullFileAvailable = useMemo(
     () =>
@@ -576,13 +670,18 @@ export function useReviewStream<M extends ArrangedModel>({
     [read, update, repositoryId, fileOf],
   );
 
-  // Expanding a collapsed item (fully applied, or collapsed by hand) lands on its header.
+  // Expanding a collapsed item (fully applied, or collapsed by hand) lands on its header. While
+  // finding across the PR, the chevron folds a file away until the results change.
   const toggleCollapsed = useCallback(
     (item: number) => {
+      if (latestFind.current.shown) {
+        collapseWhileFinding(item, !latestFind.current.collapsed.has(item));
+        return;
+      }
       if (shownStatesRef.current[item]?.collapsed) setRevealFile(item);
       toggle(item);
     },
-    [toggle],
+    [toggle, collapseWhileFinding],
   );
 
   /**
@@ -593,6 +692,8 @@ export function useReviewStream<M extends ArrangedModel>({
    */
   const onToggleFullFile = useCallback(
     (item: number, hunk?: number) => {
+      // Shown in full while finding across the PR, whatever its own toggle says.
+      if (latestFind.current.shown?.has(item)) return;
       const { items, laidOut, states, fullByDefault, focus } = latest.current;
       const state = states[item];
       const file = laidOut[item];
@@ -675,9 +776,42 @@ export function useReviewStream<M extends ArrangedModel>({
     });
     return { perItem, total };
   }, [view, items.files, source]);
+  // One hunk at a time: the rows shown, which ⌘F searches.
+  const [slice, setSlice] = useState<ShownSlice | null>(null);
+  const onSlice = useCallback(
+    (next: ShownSlice | null) => setSlice((shown) => (sameSlice(shown, next) ? shown : next)),
+    [],
+  );
   const streamProps = useMemo(
-    () => ({ single: oneHunk, onShown, hunkNumbers }),
-    [oneHunk, onShown, hunkNumbers],
+    () => ({ single: oneHunk, onShown, hunkNumbers, onSlice }),
+    [oneHunk, onShown, hunkNumbers, onSlice],
+  );
+
+  // ⌘F's matches: one hunk at a time in the slice shown, else in the stream (the files with a
+  // match, once the core answered), lines still loading counted from what it found.
+  const findQuery = oneHunk ? (find.query.phrase ? find.query : null) : across.query;
+  const found = useFindMatches({
+    active,
+    state: find,
+    query: findQuery,
+    rows: model.rows,
+    scope: oneHunk ? (slice?.rows ?? NO_ROWS) : null,
+    foundIn: oneHunk ? null : across.foundIn,
+    streamRef,
+  });
+  const currentMatch = found.current;
+  const rowFind: RowFind | null = useMemo(
+    () =>
+      find.open && findQuery?.phrase
+        ? {
+            query: findQuery,
+            current: currentMatch
+              ? { key: currentMatch.key, occurrence: currentMatch.occurrence }
+              : null,
+            shown: findShown,
+          }
+        : null,
+    [find.open, findQuery, currentMatch, findShown],
   );
 
   /** The blocks of a display hunk of an item (as shown), or (with `hunk` null) the item's own. */
@@ -797,6 +931,7 @@ export function useReviewStream<M extends ArrangedModel>({
       reopened: reopenedContext,
       editor,
       threads,
+      find: rowFind,
     }),
     [
       files,
@@ -819,6 +954,7 @@ export function useReviewStream<M extends ArrangedModel>({
       reopenedContext,
       editor,
       threads,
+      rowFind,
     ],
   );
 
@@ -1029,6 +1165,14 @@ export function useReviewStream<M extends ArrangedModel>({
 
   const banners = (
     <>
+      {find.open && (
+        <FindBar
+          state={find}
+          found={found}
+          across={oneHunk ? null : across}
+          scope={oneHunk ? (slice?.whole ? "file" : "hunk") : "pr"}
+        />
+      )}
       {review?.error && (
         <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-danger/10 px-4 py-1.5 text-sm text-danger">
           <span className="selectable min-w-0 flex-1">
@@ -1068,14 +1212,25 @@ export function useReviewStream<M extends ArrangedModel>({
     banners,
     streamProps,
     onContextMenu,
-    viewed: oneHunk
-      ? null
-      : {
-          count: collapse.viewed.count,
-          expanded: collapse.viewed.expanded,
-          setExpanded: collapse.setViewedExpanded,
-        },
+    viewed:
+      oneHunk || findShown
+        ? null
+        : {
+            count: collapse.viewed.count,
+            expanded: collapse.viewed.expanded,
+            setExpanded: collapse.setViewedExpanded,
+          },
+    finding: findShown,
   };
+}
+
+const EMPTY_ITEMS: ReadonlySet<number> = new Set();
+const NO_ROWS: readonly number[] = [];
+
+function sameSlice(a: ShownSlice | null, b: ShownSlice | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.whole !== b.whole || a.rows.length !== b.rows.length) return false;
+  return a.rows.every((row, index) => row === b.rows[index]);
 }
 
 /**

@@ -61,6 +61,7 @@ export const FileTree = memo(function FileTree({
   files,
   active,
   applied,
+  only,
   onSelect,
 }: {
   files: DiffFile[];
@@ -68,6 +69,8 @@ export const FileTree = memo(function FileTree({
   active: number;
   /** Per file, when reviewing: fully applied files fade back. */
   applied?: AppliedState[] | null;
+  /** ⌘F across the PR: the files the stream shows (with a match); the others fade out. */
+  only?: ReadonlySet<number> | null;
   onSelect: (file: number) => void;
 }) {
   const tree = useMemo(() => buildTree(files), [files]);
@@ -114,13 +117,19 @@ export const FileTree = memo(function FileTree({
             type="button"
             data-file={node.file}
             aria-current={node.file === active ? "true" : undefined}
+            disabled={!!only && !only.has(node.file)}
             className={clsx(
               "flex h-6 w-full items-center gap-1.5 rounded pr-2 text-left",
               node.file === active ? "bg-accent/15 text-fg" : "hover:bg-fg/[0.06]",
+              only && !only.has(node.file) && "opacity-40 hover:bg-transparent",
             )}
             style={{ paddingLeft: depth * 12 + 6 }}
             onClick={() => onSelect(node.file)}
-            title={files[node.file].path}
+            title={
+              only && !only.has(node.file)
+                ? `${files[node.file].path} (no match)`
+                : files[node.file].path
+            }
           >
             <StatusLetter
               status={files[node.file].status}

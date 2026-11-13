@@ -129,3 +129,30 @@
 .diff-code .hl-interpolation {
   color: rgb(var(--fg));
 }
+
+/* ⌘F: every match a soft yellow, the current one a strong orange with an edge (over the line's
+ * tint and the intraline emphasis, like a browser's find). */
+:root {
+  --find-match: rgb(255 212 0 / 0.42);
+  --find-current: rgb(255 150 0 / 0.72);
+  --find-current-edge: rgb(214 110 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --find-match: rgb(255 212 0 / 0.3);
+    --find-current: rgb(255 150 0 / 0.62);
+    --find-current-edge: rgb(255 176 64);
+  }
+}
+
+.diff-code .find-match {
+  background-color: var(--find-match);
+  border-radius: 2px;
+}
+
+.diff-code .find-current {
+  background-color: var(--find-current);
+  box-shadow: 0 0 0 1px var(--find-current-edge);
+  border-radius: 2px;
+}

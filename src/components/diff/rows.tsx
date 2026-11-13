@@ -38,6 +38,7 @@ import { Badge } from "../ui";
 import { AppliedSourceBadge } from "./AppliedSourceBadge";
 import type { Highlighter } from "./highlight";
 import { AppliedIcon, ChevronIcon, ExpandDownIcon, ExpandUpIcon, UnfoldIcon } from "./icons";
+import { markRanges, occurrences, type FindQuery } from "./find";
 import { emphasisOf, markChanged } from "./intraline";
 import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
 import { OpenInEditorButton, type RowEditor } from "./openInEditor";
@@ -113,6 +114,17 @@ export interface RowContext {
   editor?: RowEditor | null;
   /** Existing review threads (ticket 14); null when the diff isn't a followed PR's review. */
   threads?: RowThreads | null;
+  /** ⌘F: what to mark in code lines; null while the find bar is closed or empty. */
+  find?: RowFind | null;
+}
+
+/** ⌘F, as rows show it (`find.ts`). */
+export interface RowFind {
+  query: FindQuery;
+  /** The current match: its row's key and which occurrence of the line. */
+  current: { key: string; occurrence: number } | null;
+  /** Items the find view shows in full (finding across the PR): their Full file is locked on. */
+  shown: ReadonlySet<number> | null;
 }
 
 export const RowView = memo(function RowView({
@@ -283,14 +295,20 @@ function FileHeaderRow({
           )}
           {!collapsed && !isSingleItem(file) && (
             // Always present for files with hunks, so the header doesn't shift; disabled when the
-            // diff already covers the whole file (a new file, or one changed top to bottom).
+            // diff already covers the whole file (a new file, or one changed top to bottom), and
+            // while ⌘F shows the file in full to find in all of it.
             <HeaderButton
               pressed={context.fullFile[fileIndex]}
-              disabled={!context.fullFile[fileIndex] && !context.fullFileAvailable[fileIndex]}
+              disabled={
+                (!context.fullFile[fileIndex] && !context.fullFileAvailable[fileIndex]) ||
+                !!context.find?.shown?.has(fileIndex)
+              }
               title={
-                !context.fullFile[fileIndex] && !context.fullFileAvailable[fileIndex]
-                  ? "The whole file is already shown"
-                  : "Show the whole file with changes inline (f, on the current hunk)"
+                context.find?.shown?.has(fileIndex)
+                  ? "Shown in full while finding (Esc closes the find bar)"
+                  : !context.fullFile[fileIndex] && !context.fullFileAvailable[fileIndex]
+                    ? "The whole file is already shown"
+                    : "Show the whole file with changes inline (f, on the current hunk)"
               }
               onClick={() => context.onToggleFullFile(fileIndex)}
             >
@@ -631,13 +649,28 @@ function LineText({
     row.applied || row.foreign || row.hunk === null
       ? null
       : emphasisOf(line, context.files[row.file]?.hunks[row.hunk]?.lines);
-  if (ranges) {
+  // ⌘F's matches, over both.
+  const found = context.find ? occurrences(line.text, context.find.query) : [];
+  if (ranges || found.length > 0) {
     const changed = EMPHASIS[line.kind];
+    const plain = tokens ?? [{ text: line.text }];
+    const pieces = ranges
+      ? markChanged(plain, ranges)
+      : plain.map((token) => ({ ...token, changed: false }));
+    const current =
+      context.find?.current?.key === row.key ? context.find.current.occurrence : -1;
     return (
       <>
-        {markChanged(tokens ?? [{ text: line.text }], ranges).map((piece, index) =>
-          piece.className || piece.changed ? (
-            <span key={index} className={clsx(piece.className, piece.changed && changed)}>
+        {markRanges(pieces, found).map((piece, index) =>
+          piece.className || piece.changed || piece.range >= 0 ? (
+            <span
+              key={index}
+              className={clsx(
+                piece.className,
+                piece.changed && changed,
+                piece.range >= 0 && (piece.range === current ? "find-current" : "find-match"),
+              )}
+            >
               {piece.text}
             </span>
           ) : (
