@@ -3,6 +3,7 @@
  * PR, to read, edit, delete, or jump to in its diff. It opens beside the main view from a PR's
  * header ("Drafts (N)"), the sidebar footer, or `⌘⇧D` (which also closes it, as does `Esc`).
  */
+import { useWindowWidth } from "../useWidth";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import type { FollowedPr, PullRequestDrafts, RepositoryId } from "../../lib/core";
@@ -38,6 +39,8 @@ export function DraftsPanelHost({
   onOpenPr: (pr: PrKey) => void;
 }) {
   const { open, focus } = useDraftsPanel();
+  // In a narrow window the panel lies over the content instead of squeezing it.
+  const overlay = useWindowWidth() < OVERLAY_BELOW;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -65,18 +68,39 @@ export function DraftsPanelHost({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [open]);
 
-  return open ? <DraftsPanel followed={followed} focus={focus} onOpenPr={onOpenPr} /> : null;
+  return open ? (
+    <DraftsPanel followed={followed} focus={focus} onOpenPr={onOpenPr} overlay={overlay} />
+  ) : null;
 }
+
+/** Below this window width the drafts panel lies over the content. */
+const OVERLAY_BELOW = 1360;
 
 function DraftsPanel({
   followed,
   focus,
   onOpenPr,
+  overlay,
 }: {
   followed: FollowedPr[] | null;
   focus: PrKey | null;
   onOpenPr: (pr: PrKey) => void;
+  overlay: boolean;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  // Over the content, a press outside it closes it (the header's Drafts button toggles it).
+  useEffect(() => {
+    if (!overlay) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (panel.current?.contains(target) || target?.closest?.("[data-drafts-toggle]")) return;
+      // Menus, dialogs and tooltips live in portals: a press there isn't "outside".
+      if (target?.closest?.("[role='menu'], [role='dialog'], [role='alertdialog'], [role='listbox']")) return;
+      closeDraftsPanel();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => window.removeEventListener("pointerdown", onPointerDown, true);
+  }, [overlay]);
   const { groups, count, error } = useAllDrafts(followed);
   const [editing, setEditing] = useState<number | null>(null);
   const texts = useRef(new Map<string, string>()).current;
@@ -91,7 +115,13 @@ function DraftsPanel({
 
   return (
     <aside
-      className="relative z-20 flex h-full w-[26rem] shrink-0 flex-col border-l border-separator bg-window"
+      ref={panel}
+      className={clsx(
+        "flex h-full w-[26rem] max-w-[calc(100vw-5rem)] shrink-0 flex-col border-l border-separator bg-window",
+        overlay
+          ? "absolute right-0 top-0 z-40 shadow-[-12px_0_32px_rgb(0_0_0/0.25)]"
+          : "relative z-20",
+      )}
       aria-label="Drafts"
     >
       <header

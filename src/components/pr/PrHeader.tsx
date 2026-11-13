@@ -2,11 +2,15 @@ import clsx from "clsx";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { core, errorMessage, type FollowedPr } from "../../lib/core";
 import { BackIcon } from "../diff/icons";
+import { useElementWidth } from "../useWidth";
 import { branches, revisionName } from "../prs/format";
 import { PinIcon, RefreshIcon } from "../prs/icons";
 import { EyeClosedIcon, LinkExternalIcon } from "@primer/octicons-react";
 import { Badge, Button, IconButton, focusRing } from "../ui";
 import { CopyChip } from "./CopyChip";
+
+/** Header width from which the branches and the pinned revision show. */
+const ROOMY_FROM = 820;
 
 /** This PR's refresh: brings it up to date from GitHub now (the header's button and ⌘R). */
 export interface PrRefresh {
@@ -68,8 +72,14 @@ export function PrHeader({
   actions?: ReactNode;
 }) {
   const web = /^https?:\/\//i.test(pr.url);
+  // In a narrow header the branches and the pinned revision give way to the title and buttons
+  // (Overview shows them too).
+  const header = useRef<HTMLElement>(null);
+  const width = useElementWidth(header);
+  const roomy = width === null || width >= ROOMY_FROM;
   return (
     <header
+      ref={header}
       data-tauri-drag-region
       className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
     >
@@ -80,8 +90,8 @@ export function PrHeader({
         <PrTitleLink pr={pr} />
       </h1>
       <PrStateBadge pr={pr} />
-      <BranchChips pr={pr} />
-      <PinnedRevisionChip pr={pr} />
+      {roomy && <BranchChips pr={pr} />}
+      {roomy && <PinnedRevisionChip pr={pr} />}
       <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
         {actions}
         <Button

@@ -1359,7 +1359,12 @@ export function ViewerToolbar({
         )}
         <OneHunkToggle />
         <ViewOptions />
-        <ToolbarIconButton label={sidebar.label} active={sidebar.open} onClick={sidebar.onToggle}>
+        <ToolbarIconButton
+          data-viewer-panel-toggle
+          label={sidebar.label}
+          active={sidebar.open}
+          onClick={sidebar.onToggle}
+        >
           <SidebarIcon />
         </ToolbarIconButton>
       </div>

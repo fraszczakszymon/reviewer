@@ -19,6 +19,7 @@ export function DraftsHeaderButton({
 }) {
   return (
     <button
+      data-drafts-toggle
       type="button"
       title="Drafts (⌘⇧D)"
       onClick={() => openDraftsPanel({ repositoryId, number })}
@@ -48,6 +49,7 @@ export function DraftsFooterButton({
   if (compact) {
     return (
       <button
+        data-drafts-toggle
         type="button"
         onClick={toggleDraftsPanel}
         aria-pressed={open}
@@ -70,6 +72,7 @@ export function DraftsFooterButton({
   }
   return (
     <button
+      data-drafts-toggle
       type="button"
       onClick={toggleDraftsPanel}
       aria-pressed={open}

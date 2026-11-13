@@ -26,6 +26,7 @@
  * labels and outline rows. The run annotates the flow; it never reorders it. An ordering made
  * for another revision shows with a stale banner and Regenerate.
  */
+import { useViewerPanel, viewerPanelClass, type ViewerPanel } from "../diff/viewerPanel";
 import { CrossReferenceIcon, SortAscIcon, SortDescIcon } from "@primer/octicons-react";
 import {
   useCallback,
@@ -55,7 +56,7 @@ import { useAppliedCollapse } from "../diff/appliedCollapse";
 import "../diff/diff.css";
 import { DiffStream, type HostRow } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
-import { ONE_HUNK_AT_A_TIME, VIEWER_PANEL_OPEN, usePreference } from "../diff/preferences";
+import { ONE_HUNK_AT_A_TIME, usePreference } from "../diff/preferences";
 import { codeLinksOf, type CodeLinks } from "../diff/codeLinks";
 import { ToolbarIconButton } from "../diff/toolbarControls";
 import {
@@ -206,7 +207,7 @@ export function GuidedView({
   const [hideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const [direction, setDirection] = useReadingDirection();
   // The depth rail replaces the file tree, so one toggle shows either.
-  const [sidebarOpen, setSidebarOpen] = usePreference(VIEWER_PANEL_OPEN, true);
+  const panel = useViewerPanel(active);
   const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
   const [viewedFold, setViewedFold] = useState<ViewedFold | null>(null);
   const noiseVersion = useNoiseVersion(repositoryId);
@@ -322,15 +323,15 @@ export function GuidedView({
   ]);
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={panel.root} className="flex h-full flex-col">
       <ViewerToolbar
         view={view}
         progress={progress}
         active={active}
         sidebar={{
-          open: sidebarOpen,
-          label: sidebarOpen ? "Hide outline (⌘⇧O)" : "Show outline (⌘⇧O)",
-          onToggle: () => setSidebarOpen(!sidebarOpen),
+          open: panel.shown,
+          label: panel.shown ? "Hide outline (⌘⇧O)" : "Show outline (⌘⇧O)",
+          onToggle: panel.toggle,
         }}
         end={<GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />}
         viewedFold={load.state === "ready" ? viewedFold : null}
@@ -400,7 +401,7 @@ export function GuidedView({
           built={load.built}
           initialReview={load.review}
           active={active}
-          sidebarOpen={sidebarOpen}
+          panel={panel}
           onProgress={setProgress}
           onViewedFold={setViewedFold}
           overlay={overlay}
@@ -434,7 +435,7 @@ function LoadedStructure({
   built,
   initialReview,
   active,
-  sidebarOpen,
+  panel,
   onProgress,
   onViewedFold,
   overlay,
@@ -448,7 +449,7 @@ function LoadedStructure({
   built: PrStructure;
   initialReview: ReviewState;
   active: boolean;
-  sidebarOpen: boolean;
+  panel: ViewerPanel;
   onProgress: (progress: ReviewProgressSummary | null) => void;
   onViewedFold: (fold: ViewedFold | null) => void;
   /** The ordering run's notes and questions; null without an ordering. */
@@ -981,18 +982,24 @@ function LoadedStructure({
   );
 
   return (
-    <div className="flex min-h-0 flex-1">
-      {sidebarOpen && (
+    <div className="relative flex min-h-0 flex-1">
+      {panel.shown && (
         // The outline takes the file tree's place.
-        <aside className="flex w-72 shrink-0 flex-col border-r border-separator bg-sidebar/60">
+        <aside data-viewer-panel className={viewerPanelClass(panel)}>
           <Outline
             layout={layout}
             sections={sections}
             nodeStates={nodeStates}
             sectionProgress={railProgress}
             activeNode={activeNode}
-            onSelectNode={selectNode}
-            onSelectSection={jumpToSection}
+            onSelectNode={(node) => {
+              selectNode(node);
+              panel.picked();
+            }}
+            onSelectSection={(section) => {
+              jumpToSection(section);
+              panel.picked();
+            }}
             notes={railNotes}
           />
           <KeyHints second="nodes" stream={stream} />

@@ -15,6 +15,7 @@ import { CreditCardIcon, GearIcon, HomeIcon } from "@primer/octicons-react";
 import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
 import { IconButton, Kbd, focusRing } from "./ui";
+import { useWindowWidth } from "./useWidth";
 
 export function Sidebar({
   repositories,
@@ -49,7 +50,17 @@ export function Sidebar({
   githubStatus: GitHubStatus | null;
   onSyncNow: () => void;
 }) {
-  const [collapsed, setCollapsed] = usePreference(SIDEBAR_COLLAPSED, false);
+  const [collapsedPreference, setCollapsedPreference] = usePreference(SIDEBAR_COLLAPSED, false);
+  // In a narrow window the sidebar folds to its rail on its own, leaving the review room; opening
+  // it there lasts until the window is wide again, and the preference stays as it was.
+  const narrow = useWindowWidth() < NARROW_BELOW;
+  const [openWhileNarrow, setOpenWhileNarrow] = useState(false);
+  useEffect(() => {
+    if (!narrow) setOpenWhileNarrow(false);
+  }, [narrow]);
+  const collapsed = narrow ? !openWhileNarrow : collapsedPreference;
+  const setCollapsed = (value: boolean) =>
+    narrow ? setOpenWhileNarrow(!value) : setCollapsedPreference(value);
   const [savedWidth, setSavedWidth] = usePreference(SIDEBAR_WIDTH, DEFAULT_WIDTH);
   /** While dragging the edge: the width shown, saved on release. */
   const [dragWidth, setDragWidth] = useState<number | null>(null);
@@ -66,7 +77,8 @@ export function Sidebar({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [collapsed, setCollapsed]);
+    // `setCollapsed` follows `narrow`.
+  }, [collapsed, narrow, setCollapsedPreference]);
 
   if (collapsed) {
     return (
@@ -182,6 +194,8 @@ export function Sidebar({
 }
 
 const SIDEBAR_COLLAPSED = "sidebar.collapsed";
+/** Below this window width the sidebar folds to its rail on its own. */
+const NARROW_BELOW = 1100;
 const SIDEBAR_WIDTH = "sidebar.width";
 const DEFAULT_WIDTH = 256;
 const MIN_WIDTH = 200;

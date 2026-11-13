@@ -17,7 +17,7 @@ import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
-import { VIEWER_PANEL_OPEN, togglePreference } from "./components/diff/preferences";
+import { toggleViewerPanel } from "./components/diff/viewerPanel";
 import {
   core,
   errorMessage,
@@ -328,7 +328,7 @@ export default function App() {
         void addRepository();
       } else if (commandShift && event.key.toLowerCase() === "o") {
         event.preventDefault();
-        togglePreference(VIEWER_PANEL_OPEN, true);
+        toggleViewerPanel();
       } else if (commandShift && event.key.toLowerCase() === "h") {
         event.preventDefault();
         goHome();
@@ -400,7 +400,7 @@ export default function App() {
   }, [reloadRepositories]);
 
   return (
-    <div className="flex h-full">
+    <div className="relative flex h-full">
       <ShortcutsOverlay />
       <Tooltips />
       <MenuHost />

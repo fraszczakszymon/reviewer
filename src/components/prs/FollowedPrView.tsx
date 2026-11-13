@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSwipeBack } from "./swipeBack";
 import type { DiffView, FollowedPr, Repository } from "../../lib/core";
 import { conversationCount, useConversation } from "../conversation/ConversationPanel";
 import { DraftsHeaderButton } from "../drafts/DraftsButtons";
@@ -158,6 +159,8 @@ export function FollowedPrView({
     onSynced,
   });
   const refresh = usePrRefresh(pr, onSynced);
+  // The trackpad's back swipe leaves the PR, like Back.
+  useSwipeBack(active, onBack);
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR.
   const refreshNow = refresh.refresh;

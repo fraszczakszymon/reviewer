@@ -31,6 +31,7 @@
  * drafts there, and the ones that can't be placed are listed in an Outdated section above the
  * stream (see `../threads/`).
  */
+import { useViewerPanel, viewerPanelClass, type ViewerPanel } from "./viewerPanel";
 import {
   useCallback,
   useEffect,
@@ -57,7 +58,7 @@ import type { CodeLinks } from "./codeLinks";
 import { DiffStream } from "./DiffStream";
 import { FileTree } from "./FileTree";
 import type { StreamModel } from "./model";
-import { VIEWER_PANEL_OPEN, usePreference } from "./preferences";
+import { usePreference } from "./preferences";
 import {
   HIDE_WHITESPACE,
   KeyHints,
@@ -159,7 +160,7 @@ export function DiffViewer({
     };
   }, [repositoryId, sourceKey, hideWhitespace, reviewNumber, attempt, noiseVersion]);
 
-  const [treeOpen, setTreeOpen] = usePreference(VIEWER_PANEL_OPEN, true);
+  const panel = useViewerPanel(active);
   const view = load.state === "ready" ? load.view : null;
 
   const onViewChangeRef = useRef(onViewChange);
@@ -169,15 +170,15 @@ export function DiffViewer({
   }, [view]);
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={panel.root} className="flex h-full flex-col">
       <ViewerToolbar
         view={view}
         progress={progress}
         active={active}
         sidebar={{
-          open: treeOpen,
-          label: treeOpen ? "Hide file tree (⌘⇧O)" : "Show file tree (⌘⇧O)",
-          onToggle: () => setTreeOpen(!treeOpen),
+          open: panel.shown,
+          label: panel.shown ? "Hide file tree (⌘⇧O)" : "Show file tree (⌘⇧O)",
+          onToggle: panel.toggle,
         }}
         viewedFold={load.state === "ready" ? viewedFold : null}
       >
@@ -202,7 +203,7 @@ export function DiffViewer({
           view={load.view}
           review={review && load.review ? { target: review, initial: load.review } : null}
           active={active}
-          treeOpen={treeOpen}
+          panel={panel}
           onProgress={setProgress}
           onViewedFold={setViewedFold}
           hunkActions={hunkActions}
@@ -232,7 +233,7 @@ function LoadedDiff({
   view,
   review: reviewSource,
   active,
-  treeOpen,
+  panel,
   onProgress,
   onViewedFold,
   hunkActions,
@@ -245,7 +246,7 @@ function LoadedDiff({
   view: DiffView;
   review: { target: ReviewTarget; initial: ReviewState } | null;
   active: boolean;
-  treeOpen: boolean;
+  panel: ViewerPanel;
   onProgress: (progress: ReviewProgressSummary | null) => void;
   onViewedFold: (fold: ViewedFold | null) => void;
   hunkActions?: RowContext["hunkActions"];
@@ -321,16 +322,19 @@ function LoadedDiff({
   }, [active, model, focus, activeFile, jumpToFile, streamRef]);
 
   return (
-    <div className="flex min-h-0 flex-1">
-      {treeOpen && (
-        <aside className="flex w-72 shrink-0 flex-col border-r border-separator bg-sidebar/60">
+    <div className="relative flex min-h-0 flex-1">
+      {panel.shown && (
+        <aside data-viewer-panel className={viewerPanelClass(panel)}>
           <div className="min-h-0 flex-1">
             <FileTree
               files={context.files}
               active={activeFile}
               applied={context.review?.fileStates ?? null}
               only={stream.finding}
-              onSelect={jumpToFile}
+              onSelect={(file) => {
+                jumpToFile(file);
+                panel.picked();
+              }}
             />
           </div>
           <KeyHints second="files" stream={stream} />
