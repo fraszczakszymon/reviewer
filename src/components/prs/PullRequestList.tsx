@@ -453,6 +453,17 @@ export function PullRequestList({
                     onOpen={() => onOpen(number)}
                     repositoryId={repository.id}
                     onAssigned={(change) => onAssigned(number, change)}
+                    onSelfAssign={
+                      followedNumbers.has(number)
+                        ? undefined
+                        : (running) =>
+                            setFollowing((current) => {
+                              const next = new Set(current);
+                              if (running) next.add(number);
+                              else next.delete(number);
+                              return next;
+                            })
+                    }
                     onError={onError}
                     fold={
                       stack.rows.length > 1
@@ -753,6 +764,7 @@ function PrRow({
   onOpen,
   repositoryId,
   onAssigned,
+  onSelfAssign,
   onError,
   fold,
   onUnfollow,
@@ -777,6 +789,8 @@ function PrRow({
   onOpen: () => void;
   repositoryId: Repository["id"];
   onAssigned: (change: AssigneeChange) => void;
+  /** Assigning yourself (which follows the PR) started or ended: the eye shows "Following…". */
+  onSelfAssign?: (running: boolean) => void;
   onError: (error: unknown) => void;
   /** In a stack: fold it to this PR, or (`hidden` PRs folded away) unfold it. */
   fold: { hidden: number; onToggle: () => void } | null;
@@ -932,6 +946,7 @@ function PrRow({
           assignees={pr.assignees}
           onChanged={onAssigned}
           onError={onError}
+          onSelfAssign={onSelfAssign}
         />
       </span>
       {/* A fixed cell, so the marks line up from row to row. */}

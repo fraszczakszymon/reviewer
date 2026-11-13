@@ -2,7 +2,8 @@
  * The PR list's assignees (spec: user story 161; catalog operations R12, W9): the avatar stack
  * is a button opening a quick menu of everyone who can be assigned, you first. Picking someone
  * assigns or unassigns them on GitHub; assigning yourself also follows the PR (the core does
- * that, and says so in its answer).
+ * that, and says so in its answer). While a change runs, the avatars show a spinner, menu open or
+ * not, and assigning yourself tells the row (`onSelfAssign`), which shows "Following…".
  */
 import { CheckIcon } from "@primer/octicons-react";
 import clsx from "clsx";
@@ -30,6 +31,7 @@ export function AssigneeButton({
   assignees,
   onChanged,
   onError,
+  onSelfAssign,
 }: {
   repositoryId: RepositoryId;
   number: number;
@@ -37,8 +39,12 @@ export function AssigneeButton({
   /** After each successful assign or unassign. */
   onChanged: (change: AssigneeChange) => void;
   onError: (error: unknown) => void;
+  /** Assigning yourself (which follows the PR) started (true) or ended (false). */
+  onSelfAssign?: (running: boolean) => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  /** The login being assigned or unassigned, kept here so it outlives the menu. */
+  const [busy, setBusy] = useState<string | null>(null);
   const logins = assignees.map((a) => a.login);
   return (
     <>
@@ -46,15 +52,18 @@ export function AssigneeButton({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={!!anchor}
+        aria-busy={busy !== null}
         title={
-          logins.length > 0
-            ? `Assigned to ${listOf(logins)}. Click to change.`
-            : "Assign someone"
+          busy !== null
+            ? `Updating the assignees of #${number}…`
+            : logins.length > 0
+              ? `Assigned to ${listOf(logins)}. Click to change.`
+              : "Assign someone"
         }
         className={clsx(
           // Flex, not the default inline box: an inline avatar sits on the text baseline, which
           // makes the button (and its ring) taller than the circle and pushes it off-centre.
-          "inline-flex shrink-0 items-center rounded-full leading-none transition-shadow hover:ring-2 hover:ring-accent/40",
+          "relative inline-flex shrink-0 items-center rounded-full leading-none transition-shadow hover:ring-2 hover:ring-accent/40",
           anchor && "ring-2 ring-accent/60",
           focusRing,
         )}
@@ -63,7 +72,19 @@ export function AssigneeButton({
           setAnchor(anchor ? null : event.currentTarget);
         }}
       >
-        <AvatarStack people={assignees} size={20} emptyLabel="" />
+        <span className={clsx("inline-flex transition-opacity", busy !== null && "opacity-40")}>
+          {/* An empty stack still needs room for the spinner. */}
+          {assignees.length > 0 || busy === null ? (
+            <AvatarStack people={assignees} size={20} emptyLabel="" />
+          ) : (
+            <span className="h-5 w-5" />
+          )}
+        </span>
+        {busy !== null && (
+          <span className="absolute inset-0 flex items-center justify-end">
+            <span className="mr-[3px] inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-r-transparent" />
+          </span>
+        )}
       </button>
       {anchor && (
         <AnchoredPopover
@@ -79,6 +100,9 @@ export function AssigneeButton({
             assignees={assignees}
             onChanged={onChanged}
             onError={onError}
+            busy={busy}
+            setBusy={setBusy}
+            onSelfAssign={onSelfAssign}
           />
         </AnchoredPopover>
       )}
@@ -92,17 +116,22 @@ function AssigneeList({
   assignees,
   onChanged,
   onError,
+  busy,
+  setBusy,
+  onSelfAssign,
 }: {
   repositoryId: RepositoryId;
   number: number;
   assignees: PrAssignee[];
   onChanged: (change: AssigneeChange) => void;
   onError: (error: unknown) => void;
+  busy: string | null;
+  setBusy: (login: string | null) => void;
+  onSelfAssign?: (running: boolean) => void;
 }) {
   const [people, setPeople] = useState<Assignable[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
   const assigned = useMemo(
     () => new Set(assignees.map((a) => a.login.toLowerCase())),
     [assignees],
@@ -133,7 +162,9 @@ function AssigneeList({
 
   const toggle = async (person: Assignable) => {
     const isAssigned = assigned.has(person.login.toLowerCase());
+    const follows = person.isViewer && !isAssigned;
     setBusy(person.login);
+    if (follows) onSelfAssign?.(true);
     try {
       onChanged(
         await core.setPullRequestAssignee(repositoryId, number, person.login, !isAssigned),
@@ -142,6 +173,7 @@ function AssigneeList({
       onError(error);
     } finally {
       setBusy(null);
+      if (follows) onSelfAssign?.(false);
     }
   };
 
