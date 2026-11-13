@@ -9,7 +9,7 @@ import {
 } from "../../lib/core";
 
 /**
- * Images and videos attached to comments, shown from this Mac (story 186). In markdown an
+ * Images and videos attached to comments, shown from this Mac (story 187). In markdown an
  * attachment is a link with the asset's uuid (`https://github.com/user-attachments/assets/<uuid>`),
  * which on a private repository only opens in a browser logged in to github.com. The sync
  * downloads the files (R13, see `reviewer-core`'s `attachments`); here each link is matched to its
