@@ -64,7 +64,9 @@ import {
   ViewerToolbar,
   isEditable,
   useReviewStream,
+  useViewedFoldReport,
   type StreamItems,
+  type ViewedFold,
 } from "./ReviewStream";
 import { useReview, type ReviewProgressSummary, type ReviewTarget } from "./review";
 import type { RowContext } from "./rows";
@@ -129,6 +131,7 @@ export function DiffViewer({
   const [attempt, setAttempt] = useState(0);
   const [hideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
+  const [viewedFold, setViewedFold] = useState<ViewedFold | null>(null);
   const sourceKey = JSON.stringify(source);
   const reviewNumber = review?.number ?? null;
   // Saving the repository's noise settings changes which files are noise: reload.
@@ -175,6 +178,7 @@ export function DiffViewer({
           label: treeOpen ? "Hide file tree" : "Show file tree",
           onToggle: () => setTreeOpen(!treeOpen),
         }}
+        viewedFold={load.state === "ready" ? viewedFold : null}
       >
         {toolbarExtras}
       </ViewerToolbar>
@@ -199,6 +203,7 @@ export function DiffViewer({
           active={active}
           treeOpen={treeOpen}
           onProgress={setProgress}
+          onViewedFold={setViewedFold}
           hunkActions={hunkActions}
           fileActions={fileActions}
           drafts={drafts}
@@ -228,6 +233,7 @@ function LoadedDiff({
   active,
   treeOpen,
   onProgress,
+  onViewedFold,
   hunkActions,
   fileActions,
   drafts,
@@ -240,6 +246,7 @@ function LoadedDiff({
   active: boolean;
   treeOpen: boolean;
   onProgress: (progress: ReviewProgressSummary | null) => void;
+  onViewedFold: (fold: ViewedFold | null) => void;
   hunkActions?: RowContext["hunkActions"];
   fileActions?: RowContext["fileActions"];
   drafts?: DraftsSource;
@@ -273,6 +280,7 @@ function LoadedDiff({
     links,
   });
   const { model, streamRef, context, focus, setFocus } = stream;
+  useViewedFoldReport(stream.viewed, null, onViewedFold);
   const [activeFile, setActiveFile] = useState(0);
 
   const jumpToFile = useCallback(

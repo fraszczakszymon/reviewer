@@ -46,6 +46,7 @@ import {
 import { useComments, type DraftsSource, type RowComments } from "../drafts/useComments";
 import { OutdatedThreads } from "../threads/OutdatedThreads";
 import { useThreads, type ThreadsSource } from "../threads/useThreads";
+import { FoldIcon, UnfoldIcon } from "@primer/octicons-react";
 import { Button, Kbd } from "../ui";
 import { Toast, type Notice } from "../Notices";
 import { copyText } from "../pr/CopyChip";
@@ -126,6 +127,15 @@ export interface ArrangedModel extends StreamLayout {
 
 export type Focus = { file: number; hunk: number | null };
 
+/** The toolbar's "expand / collapse viewed files" (not one hunk at a time: nothing collapses). */
+export interface ViewedFold {
+  /** Fully applied ("viewed") files (and, in the Guided view, sections). */
+  count: number;
+  /** Every one of them is expanded. */
+  expanded: boolean;
+  toggle: () => void;
+}
+
 export interface ReviewStreamOptions<M extends ArrangedModel> {
   repositoryId: RepositoryId;
   view: DiffView;
@@ -184,6 +194,9 @@ export interface ReviewStream<M extends ArrangedModel> {
   streamProps: Required<SingleProps>;
   /** On the stream's container: the right-click menu (copy links, the path). */
   onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
+  /** Viewed files: how many, whether all are expanded, and expanding or collapsing them all;
+   * null one hunk at a time. */
+  viewed: { count: number; expanded: boolean; setExpanded: (expanded: boolean) => void } | null;
 }
 
 /** Per item, the per-block values of its file (`source` maps items to the view's files). */
@@ -1055,6 +1068,13 @@ export function useReviewStream<M extends ArrangedModel>({
     banners,
     streamProps,
     onContextMenu,
+    viewed: oneHunk
+      ? null
+      : {
+          count: collapse.viewed.count,
+          expanded: collapse.viewed.expanded,
+          setExpanded: collapse.setViewedExpanded,
+        },
   };
 }
 
@@ -1069,9 +1089,12 @@ export function ViewerToolbar({
   children,
   end,
   sidebar,
+  viewedFold,
 }: {
   view: DiffView | null;
   progress: ReviewProgressSummary | null;
+  /** Expand or collapse every viewed file; absent when there are none (or one hunk at a time). */
+  viewedFold?: ViewedFold | null;
   /** Right-side controls, after `end`: the view switches. */
   children?: ReactNode;
   /** Right-side extras, first on that side. */
@@ -1100,6 +1123,19 @@ export function ViewerToolbar({
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {end}
         {children}
+        {viewedFold && viewedFold.count > 0 && (
+          <ToolbarIconButton
+            label={
+              viewedFold.expanded
+                ? "Collapse viewed files"
+                : `Expand ${viewedFold.count} viewed ${viewedFold.count === 1 ? "file" : "files"}`
+            }
+            pressed={viewedFold.expanded}
+            onClick={viewedFold.toggle}
+          >
+            {viewedFold.expanded ? <FoldIcon size={14} /> : <UnfoldIcon size={14} />}
+          </ToolbarIconButton>
+        )}
         <OneHunkToggle />
         <ViewOptions />
         <ToolbarIconButton label={sidebar.label} active={sidebar.open} onClick={sidebar.onToggle}>
@@ -1108,6 +1144,37 @@ export function ViewerToolbar({
       </div>
     </div>
   );
+}
+
+type ViewedState = ReviewStream<ArrangedModel>["viewed"];
+
+/**
+ * Reports a stream's viewed files (with `also`, the host's own viewed groups: the Guided view's
+ * sections) up to the toolbar's "expand / collapse viewed files", as one control.
+ */
+export function useViewedFoldReport(
+  viewed: ViewedState,
+  also: ViewedState,
+  report: (fold: ViewedFold | null) => void,
+) {
+  const parts = [viewed, also].filter((part): part is NonNullable<ViewedState> => !!part);
+  const count = parts.reduce((sum, part) => sum + part.count, 0);
+  const expanded = count > 0 && parts.every((part) => part.count === 0 || part.expanded);
+  const latest = useRef(parts);
+  latest.current = parts;
+  const enabled = viewed !== null;
+  useLayoutEffect(() => {
+    report(
+      enabled
+        ? {
+            count,
+            expanded,
+            toggle: () => latest.current.forEach((part) => part.setExpanded(!expanded)),
+          }
+        : null,
+    );
+  }, [enabled, count, expanded, report]);
+  useEffect(() => () => report(null), [report]);
 }
 
 /** The sidebar's footer: the keys that work in the stream. */

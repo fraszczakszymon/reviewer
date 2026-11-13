@@ -64,6 +64,8 @@ import {
   ViewerToolbar,
   isEditable,
   useReviewStream,
+  useViewedFoldReport,
+  type ViewedFold,
   type StreamItems,
 } from "../diff/ReviewStream";
 import {
@@ -206,6 +208,7 @@ export function GuidedView({
   // The depth rail replaces the file tree, so one toggle shows either.
   const [sidebarOpen, setSidebarOpen] = usePreference("viewer.fileTreeOpen", true);
   const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
+  const [viewedFold, setViewedFold] = useState<ViewedFold | null>(null);
   const noiseVersion = useNoiseVersion(repositoryId);
 
   useEffect(() => {
@@ -329,6 +332,7 @@ export function GuidedView({
           onToggle: () => setSidebarOpen(!sidebarOpen),
         }}
         end={<GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />}
+        viewedFold={load.state === "ready" ? viewedFold : null}
       >
         {toolbarExtras}
         <DirectionToggle direction={direction} onChange={setDirection} />
@@ -397,6 +401,7 @@ export function GuidedView({
           active={active}
           sidebarOpen={sidebarOpen}
           onProgress={setProgress}
+          onViewedFold={setViewedFold}
           overlay={overlay}
           drafts={drafts}
           threads={threads}
@@ -430,6 +435,7 @@ function LoadedStructure({
   active,
   sidebarOpen,
   onProgress,
+  onViewedFold,
   overlay,
   drafts,
   threads,
@@ -443,6 +449,7 @@ function LoadedStructure({
   active: boolean;
   sidebarOpen: boolean;
   onProgress: (progress: ReviewProgressSummary | null) => void;
+  onViewedFold: (fold: ViewedFold | null) => void;
   /** The ordering run's notes and questions; null without an ordering. */
   overlay: OrderingOverlay | null;
   drafts?: DraftsSource;
@@ -663,6 +670,18 @@ function LoadedStructure({
     links,
   });
   const { model, streamRef, context, progress, states, setFocus, toggleCollapsed } = stream;
+  // "Expand viewed files" also opens the sections that collapsed once fully applied.
+  useViewedFoldReport(
+    stream.viewed,
+    oneHunk
+      ? null
+      : {
+          count: sectionCollapse.viewed.count,
+          expanded: sectionCollapse.viewed.expanded,
+          setExpanded: sectionCollapse.setViewedExpanded,
+        },
+    onViewedFold,
+  );
   structureRef.current = model;
   /** A node's first hunk as the stream numbers it (null when the stream doesn't show it). */
   const streamHunkOf = useCallback(

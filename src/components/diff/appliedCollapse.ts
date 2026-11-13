@@ -31,6 +31,10 @@ export function useAppliedCollapse(
   states: Record<number, FileState>;
   /** The chevron: expands or collapses a file, fully applied or not. */
   toggleCollapsed: (file: number) => void;
+  /** Fully applied files ("viewed"), and whether every one of them is expanded by hand. */
+  viewed: { count: number; expanded: boolean };
+  /** Expands every fully applied file, or (`false`) collapses them all again. */
+  setViewedExpanded: (expanded: boolean) => void;
 } {
   const applied = useMemo(
     () => flags?.map((file) => file.length > 0 && fileState(file) === "applied") ?? [],
@@ -102,5 +106,24 @@ export function useAppliedCollapse(
     [update],
   );
 
-  return { states: effective, toggleCollapsed };
+  const viewed = useMemo(() => {
+    let count = 0;
+    let expanded = true;
+    applied.forEach((isApplied, index) => {
+      if (!isApplied) return;
+      count++;
+      if (!opened.has(index)) expanded = false;
+    });
+    return { count, expanded: count > 0 && expanded };
+  }, [applied, opened]);
+  const setViewedExpanded = useCallback((expanded: boolean) => {
+    const { applied } = latest.current;
+    setOpened(
+      expanded
+        ? new Set(applied.flatMap((isApplied, index) => (isApplied ? [index] : [])))
+        : new Set(),
+    );
+  }, []);
+
+  return { states: effective, toggleCollapsed, viewed, setViewedExpanded };
 }
