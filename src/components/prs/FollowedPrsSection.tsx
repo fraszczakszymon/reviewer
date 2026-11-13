@@ -7,7 +7,6 @@ import {
   type PullRequestRow,
   type Repository,
   type RepositoryId,
-  type ReviewStatus,
 } from "../../lib/core";
 import { usePreference } from "../diff/preferences";
 import { PullRequestIcon } from "../icons";
@@ -15,7 +14,8 @@ import { NewRepliesBadge, newRepliesText } from "../threads/NewReplies";
 import { UnpublishedDraftsMark } from "../triage/TriageButtons";
 import { focusRing } from "../ui";
 import { FollowEye } from "./followStack";
-import { CheckIcon, CrossIcon, DotIcon, LayersIcon } from "./icons";
+import { LayersIcon } from "./icons";
+import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
 import { absoluteTime, revisionName } from "./format";
 
 export interface PrKey {
@@ -514,30 +514,6 @@ function PrMarks({ pr }: { pr: FollowedPr }) {
       )}
       {review && <ReviewMark status={review} />}
     </span>
-  );
-}
-
-const REVIEW_LABEL: Record<ReviewStatus, string> = {
-  waiting: "Waiting for review",
-  changesRequested: "Changes requested",
-  approved: "Approved",
-};
-
-/** An open PR's review status: an orange dot (waiting), a red cross, a green tick. */
-function ReviewMark({ status }: { status: ReviewStatus }) {
-  const Icon = status === "approved" ? CheckIcon : status === "changesRequested" ? CrossIcon : DotIcon;
-  return (
-    <Icon
-      width={13}
-      height={13}
-      aria-label={REVIEW_LABEL[status]}
-      className={clsx(
-        "shrink-0",
-        status === "approved" && "text-success",
-        status === "changesRequested" && "text-danger",
-        status === "waiting" && "text-warning",
-      )}
-    />
   );
 }
 

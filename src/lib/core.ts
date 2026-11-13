@@ -158,6 +158,8 @@ export interface PullRequestRow {
   assignees: PrAssignee[];
   /** Null when the head commit has no checks, or CI couldn't be loaded. */
   ci: CiSummary | null;
+  /** Where it stands with its reviewers; null in a list cached before it was loaded. */
+  reviewStatus: ReviewStatus | null;
   /** False for a PR listed only because a matching PR is stacked on it. */
   matchesFilter: boolean;
   followed: boolean;

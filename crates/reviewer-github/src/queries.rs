@@ -40,6 +40,8 @@ fragment PrSummary on PullRequest {
     }
   }
   assignees(first: 10) { nodes { login avatarUrl(size: 64) } }
+  reviewDecision
+  latestOpinionatedReviews(first: 20) { nodes { state } }
 }
 "
     };
@@ -106,8 +108,6 @@ query PullRequestDetails($owner: String!, $name: String!, $number: Int!) {
       body mergedAt closedAt
       labels(first: 100) { nodes { name color } }
       headRepository { nameWithOwner url }
-      reviewDecision
-      latestOpinionatedReviews(first: 50) { nodes { state } }
     }
   }
 }",

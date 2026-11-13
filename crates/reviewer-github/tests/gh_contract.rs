@@ -225,6 +225,11 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
         first_cursor["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"]
     );
     assert_eq!(prs.len(), 5);
+    // Every summary asks where the PR stands with its reviewers. (Recorded before it did:
+    // waiting.)
+    let query = gh.body(1)["query"].as_str().unwrap_or_default().to_owned();
+    assert!(query.contains("reviewDecision") && query.contains("latestOpinionatedReviews"));
+    assert!(prs.iter().all(|pr| pr.review_status == ReviewStatus::Waiting));
 
     let first = &prs[0];
     assert_eq!(first.state, PrState::Open);

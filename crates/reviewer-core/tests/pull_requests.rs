@@ -8,7 +8,8 @@ use reviewer_core::{
     RepositoryId,
 };
 use reviewer_github::{
-    CiCounts, CiRollup, CiState as GitHubCiState, Error, OperationId, RequestedReviewer, fake,
+    CiCounts, CiRollup, CiState as GitHubCiState, Error, OperationId, RequestedReviewer,
+    ReviewState, ReviewStatus, fake,
 };
 use reviewer_testkit::write;
 use support::VIEWER;
@@ -602,4 +603,25 @@ fn an_unknown_repository_is_reported() {
         .unwrap_err();
 
     assert!(matches!(error, CoreError::RepositoryNotFound { .. }));
+}
+
+#[test]
+fn rows_say_where_each_pr_stands_with_its_reviewers() {
+    let s = Scenario::new();
+    repository_with_prs(&s);
+    s.github
+        .add_review(&s.repo.pr(1), "carol", ReviewState::Approved, "Looks good");
+    s.github
+        .add_review(&s.repo.pr(3), "dave", ReviewState::ChangesRequested, "Not yet");
+    let (core, id) = s.core_with_repository();
+    let list = core
+        .refresh_pull_request_list(id, PrFilter::AllOpen)
+        .unwrap();
+    assert_eq!(row(&list, 1).review_status, Some(ReviewStatus::Approved));
+    assert_eq!(row(&list, 3).review_status, Some(ReviewStatus::ChangesRequested));
+    assert_eq!(row(&list, 4).review_status, Some(ReviewStatus::Waiting));
+    // The cached list says the same, offline.
+    s.set_offline(true);
+    let cached = core.pull_request_list(id, PrFilter::AllOpen).unwrap();
+    assert_eq!(row(&cached, 1).review_status, Some(ReviewStatus::Approved));
 }

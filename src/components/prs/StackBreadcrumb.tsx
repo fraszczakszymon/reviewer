@@ -1,8 +1,15 @@
 import clsx from "clsx";
 import { useEffect, useState } from "react";
-import { core, type FollowedPr, type PrStackNode } from "../../lib/core";
+import {
+  core,
+  type FollowedPr,
+  type PrStackNode,
+  type PullRequestRow,
+  type ReviewStatus,
+} from "../../lib/core";
 import { focusRing } from "../ui";
 import { FollowEye, batchProgress, stackNumbers, type FollowMany } from "./followStack";
+import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
 
 /** Wiring for the breadcrumb's followed / unfollowed PRs. */
 export interface StackLinks {
@@ -18,7 +25,12 @@ export interface StackLinks {
 interface Stack {
   baseRefName: string;
   root: PrStackNode;
+  /** The cached list's rows, for each PR's review status. */
+  rows: ReadonlyMap<number, PullRequestRow>;
 }
+
+/** Where a PR of the stack stands with its reviewers; null when unknown. */
+type StatusOf = (number: number) => ReviewStatus | null;
 
 /**
  * Finds the stack containing the PR in the *cached* list of every open PR (no network:
@@ -30,7 +42,13 @@ function useCachedStack(pr: FollowedPr): Stack | null {
     let cancelled = false;
     core.pullRequestList(pr.repositoryId, "allOpen").then(
       (list) => {
-        if (!cancelled) setStack(list.stacks.find((s) => contains(s.root, pr.number)) ?? null);
+        if (cancelled) return;
+        const found = list.stacks.find((s) => contains(s.root, pr.number));
+        setStack(
+          found
+            ? { ...found, rows: new Map(list.pullRequests.map((row) => [row.number, row])) }
+            : null,
+        );
       },
       () => {
         if (!cancelled) setStack(null);
@@ -73,7 +91,8 @@ function findNode(node: PrStackNode, number: number): PrStackNode | null {
 /**
  * `main ← #1960 ← #1961 ← …`: base branch, the PRs below this one, this one (highlighted), and
  * the PRs stacked on it. Where the stack branches, the children are listed as alternatives.
- * With no cached stack data it falls back to `base ← #N`.
+ * With no cached stack data it falls back to `base ← #N`. Each PR shows where it stands with its
+ * reviewers (as the sidebar does): this one from the sync, the others from the cached list.
  */
 export function StackBreadcrumb({
   pr,
@@ -88,6 +107,12 @@ export function StackBreadcrumb({
 
   const base = path && stack ? stack.baseRefName : pr.baseRefName;
   const ancestors = path ? path.slice(0, -1).map((n) => n.number) : [];
+  const statusOf: StatusOf = (number) =>
+    number === pr.number
+      ? pr.state === "open"
+        ? (pr.reviewStatus ?? stack?.rows.get(number)?.reviewStatus ?? null)
+        : null
+      : (stack?.rows.get(number)?.reviewStatus ?? null);
 
   return (
     <nav
@@ -102,6 +127,7 @@ export function StackBreadcrumb({
           current={pr.number}
           links={links}
           stack={stack}
+          statusOf={statusOf}
         />
       ))}
       <Entry
@@ -109,6 +135,7 @@ export function StackBreadcrumb({
         current={pr.number}
         links={links}
         stack={stack}
+        statusOf={statusOf}
       />
       {current && (
         <Descendants
@@ -116,6 +143,7 @@ export function StackBreadcrumb({
           current={pr.number}
           links={links}
           stack={stack}
+          statusOf={statusOf}
         />
       )}
     </nav>
@@ -127,11 +155,13 @@ function Descendants({
   current,
   links,
   stack,
+  statusOf,
 }: {
   children: PrStackNode[];
   current: number;
   links?: StackLinks;
   stack: Stack | null;
+  statusOf: StatusOf;
 }) {
   if (children.length === 0) return null;
   if (children.length === 1) {
@@ -143,12 +173,14 @@ function Descendants({
           current={current}
           links={links}
           stack={stack}
+          statusOf={statusOf}
         />
         <Descendants
           children={child.children}
           current={current}
           links={links}
           stack={stack}
+          statusOf={statusOf}
         />
       </>
     );
@@ -165,6 +197,7 @@ function Descendants({
               current={current}
               links={links}
               stack={stack}
+              statusOf={statusOf}
               bare
             />
             <Descendants
@@ -172,6 +205,7 @@ function Descendants({
               current={current}
               links={links}
               stack={stack}
+              statusOf={statusOf}
             />
           </span>
         ))}
@@ -193,12 +227,14 @@ function Entry({
   current,
   links,
   stack,
+  statusOf,
   bare = false,
 }: {
   number: number;
   current: number;
   links?: StackLinks;
   stack: Stack | null;
+  statusOf: StatusOf;
   /** No leading arrow (inside a branching group). */
   bare?: boolean;
 }) {
@@ -213,6 +249,9 @@ function Entry({
       )
     : [number];
   const stackSize = pending.length;
+  const status = statusOf(number);
+  const mark = status && <ReviewMark status={status} size={12} />;
+  const statusText = status ? ` · ${REVIEW_LABEL[status]}` : "";
 
   const follow = async (wholeStack: boolean) => {
     if (!links || following) return;
@@ -237,25 +276,32 @@ function Entry({
       {isCurrent ? (
         <span
           aria-current="page"
-          className="rounded bg-accent/15 px-1 font-semibold text-accent"
+          title={status ? REVIEW_LABEL[status] : undefined}
+          className="inline-flex items-center gap-1 rounded bg-accent/15 px-1 font-semibold text-accent"
         >
           #{number}
+          {mark}
         </span>
       ) : isFollowed && links ? (
         <button
           type="button"
           onClick={() => links.onOpen(number)}
-          title={`Open #${number}`}
+          title={`Open #${number}${statusText}`}
           className={clsx(
             "group inline-flex items-center gap-1 rounded px-1 text-fg underline-offset-2",
             focusRing,
           )}
         >
           <span className="group-hover:underline">#{number}</span>
+          {mark}
         </button>
       ) : (
-        <span className="inline-flex items-center gap-1 text-muted">
+        <span
+          className="inline-flex items-center gap-1 text-muted"
+          title={status ? REVIEW_LABEL[status] : undefined}
+        >
           #{number}
+          {mark}
           {links && (
             <FollowEye
               number={number}

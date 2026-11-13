@@ -13,8 +13,8 @@ pub(crate) mod store;
 use std::collections::{HashMap, HashSet};
 
 use reviewer_github::{
-    CiRollup, PullRequestSummary, RepoRef, RequestedReviewer, SearchFilter, StackMember, StackNode,
-    StackTree, build_stack_trees, stack_path,
+    CiRollup, PullRequestSummary, RepoRef, RequestedReviewer, ReviewStatus, SearchFilter,
+    StackMember, StackNode, StackTree, build_stack_trees, stack_path,
 };
 use serde::{Deserialize, Serialize};
 
@@ -122,6 +122,10 @@ pub struct PullRequestRow {
     /// CI on the head commit (R11). `None` when it has no checks or statuses, or CI couldn't be
     /// loaded.
     pub ci: Option<CiSummary>,
+    /// Where it stands with its reviewers. `None` in lists cached before it was loaded; the
+    /// next refresh fills it in.
+    #[serde(default)]
+    pub review_status: Option<ReviewStatus>,
     /// `false` for a PR that doesn't match the filter itself but is listed because a matching PR
     /// is stacked on it, so stacks still read down to their base branch.
     pub matches_filter: bool,
@@ -426,6 +430,7 @@ impl PullRequestRow {
                 })
                 .collect(),
             ci,
+            review_status: Some(pr.review_status),
             matches_filter,
             followed: false,
             by_viewer: false,

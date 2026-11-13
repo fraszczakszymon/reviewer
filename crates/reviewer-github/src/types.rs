@@ -212,6 +212,9 @@ pub struct PullRequestSummary {
     pub review_requests: Vec<RequestedReviewer>,
     /// Up to the first 10 assignees (GitHub allows at most 10).
     pub assignees: Vec<Assignee>,
+    /// Where it stands with its reviewers.
+    #[serde(default)]
+    pub review_status: ReviewStatus,
 }
 
 /// R4 filters. The search always adds `repo:<owner>/<name> is:pr is:open`.
@@ -281,7 +284,7 @@ pub struct Label {
     pub color: String,
 }
 
-/// Where a PR stands with its reviewers (R6).
+/// Where a PR stands with its reviewers (in every PR summary: R2, R3, R6).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReviewStatus {

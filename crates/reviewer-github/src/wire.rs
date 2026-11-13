@@ -191,6 +191,8 @@ pub(crate) struct PrSummary {
     updated_at: String,
     review_requests: Option<Nodes<ReviewRequest>>,
     assignees: Option<Nodes<AssigneeWire>>,
+    review_decision: Option<String>,
+    latest_opinionated_reviews: Option<Nodes<ReviewStateWire>>,
 }
 
 #[derive(Deserialize)]
@@ -267,6 +269,14 @@ impl From<PrSummary> for PullRequestSummary {
                     avatar_url: a.avatar_url,
                 })
                 .collect(),
+            review_status: ReviewStatus::from_github(
+                p.review_decision.as_deref(),
+                p.latest_opinionated_reviews
+                    .map(Nodes::into_vec)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|review| review.state),
+            ),
         }
     }
 }
@@ -281,8 +291,6 @@ pub(crate) struct PrDetails {
     closed_at: Option<String>,
     labels: Option<Nodes<LabelWire>>,
     head_repository: Option<HeadRepository>,
-    review_decision: Option<String>,
-    latest_opinionated_reviews: Option<Nodes<ReviewStateWire>>,
 }
 
 #[derive(Deserialize)]
@@ -305,8 +313,10 @@ pub(crate) struct HeadRepository {
 
 impl From<PrDetails> for PullRequestDetails {
     fn from(d: PrDetails) -> Self {
+        let summary: PullRequestSummary = d.summary.into();
+        let review_status = summary.review_status;
         PullRequestDetails {
-            summary: d.summary.into(),
+            summary,
             body: d.body,
             labels: d
                 .labels
@@ -325,14 +335,7 @@ impl From<PrDetails> for PullRequestDetails {
             head_repository_url: d.head_repository.map(|r| r.url),
             merged_at: d.merged_at,
             closed_at: d.closed_at,
-            review_status: ReviewStatus::from_github(
-                d.review_decision.as_deref(),
-                d.latest_opinionated_reviews
-                    .map(Nodes::into_vec)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|review| review.state),
-            ),
+            review_status,
         }
     }
 }

@@ -267,6 +267,14 @@ enum Trigger {
     Operation(OperationId),
 }
 
+/// A PR's summary as GitHub sends it now: with its review status.
+fn summary_of(p: &Pr) -> PullRequestSummary {
+    PullRequestSummary {
+        review_status: review_status(&p.reviews),
+        ..p.summary.clone()
+    }
+}
+
 /// As GitHub without required reviews (`reviewDecision` null): each reviewer's latest approval or
 /// change request decides.
 fn review_status(reviews: &[Review]) -> ReviewStatus {
@@ -731,6 +739,8 @@ impl FakeGitHub {
             updated_at: now,
             review_requests: Vec::new(),
             assignees: new.assignees.iter().map(|login| assignee(login)).collect(),
+            // Worked out from its reviews when read (`summary_of`).
+            review_status: ReviewStatus::Waiting,
         };
         st.repos[r].prs.push(Pr {
             summary,
@@ -1227,7 +1237,7 @@ impl GitHub for FakeGitHub {
                 .prs
                 .iter()
                 .filter(|p| p.summary.state == PrState::Open)
-                .map(|p| p.summary.clone())
+                .map(summary_of)
                 .collect();
             prs.sort_by_key(|p| std::cmp::Reverse(p.number));
             Ok(prs)
@@ -1268,7 +1278,7 @@ impl GitHub for FakeGitHub {
                     SearchFilter::Mine => authored(p),
                     SearchFilter::InvolvesMe => authored(p) || requested(p) || took_part(p),
                 })
-                .map(|p| p.summary.clone())
+                .map(summary_of)
                 .collect();
             prs.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
             Ok(prs)
@@ -1293,7 +1303,7 @@ impl GitHub for FakeGitHub {
             let p = st.pr(at);
             let head_repository = Some(p.fork.clone().unwrap_or_else(|| pr.repo.clone()));
             Ok(PullRequestDetails {
-                summary: p.summary.clone(),
+                summary: summary_of(p),
                 body: p.body.clone(),
                 labels: p.labels.clone(),
                 head_repository_url: head_repository
