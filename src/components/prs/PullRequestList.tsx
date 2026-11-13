@@ -41,7 +41,7 @@ import { useFollowedPrsOf } from "./sync";
 
 /** One switch for every repository: drafts shown or hidden everywhere. */
 const SHOW_DRAFTS_KEY = "reviewer.prList.showDrafts";
-const collapsedKey = (section: SectionId) => `reviewer.prList.collapsed.${section}`;
+const collapsedKey = (section: string) => `reviewer.prList.collapsed.${section}`;
 const PREFERENCE_EVENT = "reviewer:preference";
 
 function readFlag(key: string, fallback: boolean): boolean {
@@ -84,9 +84,38 @@ function useRememberedFlag(key: string, fallback: boolean): [boolean, (value: bo
   return [value, update];
 }
 
-// ─── Sections ───────────────────────────────────────────────────────────────
+/** "Show drafts", the switch every PR list follows (the repository view's, the home screen's). */
+export function ShowDraftsSwitch() {
+  const [showDrafts, setShowDrafts] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
+  return (
+    <Switch
+      checked={showDrafts}
+      onChange={setShowDrafts}
+      label="Show drafts"
+      hint="Applies to every repository. Hidden drafts that other PRs are stacked on still show, dimmed."
+    />
+  );
+}
 
-type SectionId = "open" | "mine";
+/** Whether a PR's title (or `#number`) holds every word of `query` (lower-cased). */
+function matchesQuery(row: PullRequestRow, words: readonly string[]): boolean {
+  if (words.length === 0) return true;
+  const text = `${row.title} #${row.number}`.toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+/** The home screen's use of a repository's list (`HomeView`). */
+export interface HomeListOptions {
+  /** Shows only PRs whose title (or `#number`) holds every word. */
+  query: string;
+  /** Refreshes when it changes (the home screen's Refresh). */
+  refreshKey: number;
+  onOpenRepository: () => void;
+  /** How many PRs it lists now (after the filter and Show drafts); null while not loaded. */
+  onCount?: (count: number | null) => void;
+}
+
+// ─── Sections ───────────────────────────────────────────────────────────────
 
 /** A row as a section shows it. */
 interface VisibleRow {
@@ -153,6 +182,7 @@ export function PullRequestList({
   onLoaded,
   onError,
   onFollowedByAssignment,
+  home,
 }: {
   repository: Repository;
   /** On screen: ⌘R refreshes. */
@@ -170,6 +200,11 @@ export function PullRequestList({
   onError: (error: unknown) => void;
   /** Assigning yourself followed a PR (the core already did): reload what's followed. */
   onFollowedByAssignment: (pr: FollowedPr) => void;
+  /**
+   * On the home screen: one section for the repository (its name, how many PRs, when loaded), the
+   * title filter, no toolbar and no "Mine" (the home screen has one Show drafts and Refresh).
+   */
+  home?: HomeListOptions;
 }) {
   const [list, setList] = useState<List | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -245,6 +280,13 @@ export function PullRequestList({
     };
   }, [repository.id, refresh]);
 
+  // The home screen's Refresh.
+  const refreshKey = home?.refreshKey ?? 0;
+  const firstRefreshKey = useRef(refreshKey);
+  useEffect(() => {
+    if (refreshKey !== firstRefreshKey.current) void refresh();
+  }, [refreshKey, refresh]);
+
   // ⌘R refreshes while the list is on screen.
   useEffect(() => {
     if (!active) return;
@@ -297,11 +339,19 @@ export function PullRequestList({
     }
     return pending;
   }, [list, followedNumbers]);
+  const query = home?.query ?? "";
   const sections = useMemo(() => {
     if (!list) return null;
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const draftOk = (row: PullRequestRow) => showDrafts || !row.isDraft;
     return {
-      open: sectionRows(list.stacks, byNumber, draftOk, () => true, showDrafts),
+      open: sectionRows(
+        list.stacks,
+        byNumber,
+        (row) => draftOk(row) && matchesQuery(row, words),
+        (row) => matchesQuery(row, words),
+        showDrafts,
+      ),
       mine: sectionRows(
         list.mine,
         byNumber,
@@ -314,6 +364,9 @@ export function PullRequestList({
   // New revisions and merged/closed state of followed PRs, kept current by the background sync.
   const followedPrs = useFollowedPrsOf(repository.id);
   const loadedAt = list?.loadedAt ?? null;
+  const shownCount = sections && list?.loadedAt ? sections.open.count : null;
+  const onCount = home?.onCount;
+  useEffect(() => onCount?.(shownCount), [onCount, shownCount]);
 
   const renderRows = (rows: SectionRows) => (
     <ul className="divide-y divide-separator">
@@ -361,6 +414,63 @@ export function PullRequestList({
       ))}
     </ul>
   );
+
+  if (home) {
+    // Filtered down to nothing: the repository isn't listed at all.
+    if (query.trim() && shownCount === 0) return null;
+    const status = refreshing
+      ? "Loading…"
+      : loadedAt
+        ? `Loaded ${relativeTime(loadedAt, now)}`
+        : "Not loaded yet";
+    return (
+      <Section
+        id={`home.${repository.id}`}
+        title={repository.fullName}
+        rows={sections?.open ?? { stacks: [], count: 0, hiddenDrafts: 0 }}
+        hint={`Open PRs of ${repository.fullName}`}
+        extra={
+          <>
+            <span
+              className="ml-auto text-xs font-normal text-subtle"
+              title={loadedAt ? absoluteTime(loadedAt) : undefined}
+            >
+              {status}
+            </span>
+            <button
+              type="button"
+              onClick={home.onOpenRepository}
+              className={clsx(
+                "rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10",
+                focusRing,
+              )}
+            >
+              Open repository
+            </button>
+          </>
+        }
+      >
+        {problem && (
+          <div className="border-b border-separator p-2">
+            <ProblemNotice problem={problem} loadedAt={loadedAt} now={now} />
+          </div>
+        )}
+        {list === null || list.loadedAt === null || !sections ? (
+          <Placeholder>
+            {refreshing ? "Loading pull requests…" : "The list hasn't been loaded yet."}
+          </Placeholder>
+        ) : sections.open.stacks.length > 0 ? (
+          renderRows(sections.open)
+        ) : (
+          <Placeholder>
+            {sections.open.hiddenDrafts > 0
+              ? "Only drafts are open. Turn on Show drafts to see them."
+              : "No open PRs."}
+          </Placeholder>
+        )}
+      </Section>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -457,16 +567,20 @@ function Section({
   title,
   rows,
   hint,
+  extra,
   children,
 }: {
-  id: SectionId;
+  /** Names the remembered collapsed state. */
+  id: string;
   title: string;
   rows: SectionRows;
   hint: string;
+  /** After the title, on the heading's line. */
+  extra?: ReactNode;
   children: ReactNode;
 }) {
   const [collapsed, setCollapsed] = useRememberedFlag(collapsedKey(id), false);
-  const headingId = `pr-section-${id}`;
+  const headingId = `pr-section-${id.replace(/\W/g, "-")}`;
   const dimmed = rows.stacks.some((stack) => stack.rows.some((row) => row.dimmed));
   const countHint = [
     `${rows.count} ${rows.count === 1 ? "PR" : "PRs"}`,
@@ -477,7 +591,7 @@ function Section({
     .join(", ");
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId} className="text-sm font-semibold text-muted">
+      <h2 id={headingId} className="flex items-center gap-2 text-sm font-semibold text-muted">
         <button
           type="button"
           aria-expanded={!collapsed}
@@ -504,6 +618,7 @@ function Section({
             </span>
           )}
         </button>
+        {extra}
       </h2>
       {!collapsed && (
         <div id={`${headingId}-rows`}>

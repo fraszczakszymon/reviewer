@@ -40,7 +40,8 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Global", keys: ["⌃", "⌘", "S"], description: "Show / hide the sidebar" },
   { section: "Global", keys: ["Esc"], description: "Dismiss / close Settings or panel" },
 
-  { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request list" },
+  { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request lists (also Home)" },
+  { section: "Repository", keys: ["⌘", "F"], description: "Home: filter PRs by title or #number" },
   { section: "Repository", keys: ["⌘", "⌫"], description: "Remove repository" },
   { section: "Repository", keys: ["↑", "↓"], description: "Move between repositories (sidebar)" },
 

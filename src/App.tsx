@@ -1,5 +1,7 @@
+import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar } from "./components/Sidebar";
+import { HomeView } from "./components/HomeView";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
 import { UsageView } from "./components/llm/UsageView";
@@ -27,7 +29,7 @@ import {
   type RepositoryId,
 } from "./lib/core";
 
-type View = "repositories" | "settings" | "usage";
+type View = "home" | "repositories" | "settings" | "usage";
 
 const INFO_NOTICE_MS = 4000;
 
@@ -38,7 +40,19 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<RepositoryId | null>(
     restored?.repositoryId ?? null,
   );
-  const [view, setView] = useState<View>("repositories");
+  // Home unless a PR reopens from the last quit.
+  const [view, setView] = useState<View>(restored ? "repositories" : "home");
+  /** Where closing Settings or Usage goes back to. */
+  const mainView = useRef<"home" | "repositories">(restored ? "repositories" : "home");
+  if (view === "home" || view === "repositories") mainView.current = view;
+  /** The home screen stays mounted once opened, so its lists don't reload on every visit. */
+  const [homeMounted, setHomeMounted] = useState(!restored);
+  const goHome = useCallback(() => {
+    setSelectedPr(null);
+    setView("home");
+    setHomeMounted(true);
+  }, []);
+  const closeAside = useCallback(() => setView(mainView.current), []);
   const [environment, setEnvironment] = useState<Environment | null>(null);
   const [githubStatus, setGithubStatus] = useState<GitHubStatus | null>(null);
   const [catalog, setCatalog] = useState<Loadable<CatalogOperation[]>>({
@@ -307,7 +321,7 @@ export default function App() {
         void removeRepository(selected);
       } else if (event.key === "Escape") {
         if (notice) setNotice(null);
-        else if (view === "settings" || view === "usage") setView("repositories");
+        else if (view === "settings" || view === "usage") closeAside();
         else if (selectedPr && !isEditable(event.target)) setSelectedPr(null);
       }
     };
@@ -358,7 +372,9 @@ export default function App() {
       <ShortcutsOverlay />
       <Sidebar
         repositories={repositories}
-        selectedId={openPr ? null : selectedId}
+        selectedId={openPr || view === "home" ? null : selectedId}
+        homeOpen={view === "home"}
+        onOpenHome={goHome}
         settingsOpen={view === "settings"}
         usageOpen={view === "usage"}
         adding={adding}
@@ -409,9 +425,34 @@ export default function App() {
               </div>
             );
           })}
-          {view === "usage" ? (
+          {homeMounted && repositories && repositories.length > 0 && (
+            <div className={clsx("absolute inset-0", view !== "home" && "hidden")}>
+              <FollowedPrsContext.Provider value={followed}>
+                <HomeView
+                  repositories={repositories}
+                  active={view === "home"}
+                  banner={banner}
+                  followedNumbersOf={followedNumbersOf}
+                  onFollow={followPr}
+                  onFollowMany={followPrs}
+                  onOpenPr={(repositoryId, number) => selectPr({ repositoryId, number })}
+                  onOpenRepository={selectRepository}
+                  onListLoaded={reloadRepositoriesQuietly}
+                  onError={showError}
+                  onFollowedByAssignment={(pr) => {
+                    reloadFollowedQuietly();
+                    showNotice(
+                      "info",
+                      `Assigned to you and following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
+                    );
+                  }}
+                />
+              </FollowedPrsContext.Provider>
+            </div>
+          )}
+          {view === "home" && repositories && repositories.length > 0 ? null : view === "usage" ? (
             <UsageView
-              onClose={() => setView("repositories")}
+              onClose={closeAside}
               onOpenSettings={() => setView("settings")}
             />
           ) : view === "settings" ? (
@@ -420,7 +461,7 @@ export default function App() {
               environment={environment}
               githubStatus={githubStatus}
               banner={banner}
-              onClose={() => setView("repositories")}
+              onClose={closeAside}
               onOpenUsage={() => setView("usage")}
             />
           ) : openPr ? null : selected ? (

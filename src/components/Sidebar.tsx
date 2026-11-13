@@ -18,6 +18,7 @@ import {
 import { DraftsFooterButton } from "./drafts/DraftsButtons";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter, SyncRailButton } from "./prs/sync";
+import { HomeIcon } from "@primer/octicons-react";
 import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
 import { GearIcon, PlusIcon, RepoIcon } from "./icons";
@@ -26,6 +27,8 @@ import { IconButton, Kbd, focusRing } from "./ui";
 export function Sidebar({
   repositories,
   selectedId,
+  homeOpen,
+  onOpenHome,
   settingsOpen,
   usageOpen = false,
   adding,
@@ -45,6 +48,9 @@ export function Sidebar({
 }: {
   repositories: Repository[] | null;
   selectedId: RepositoryId | null;
+  /** The home screen is showing. */
+  homeOpen: boolean;
+  onOpenHome: () => void;
   settingsOpen: boolean;
   usageOpen?: boolean;
   adding: boolean;
@@ -87,13 +93,18 @@ export function Sidebar({
       <aside className="flex h-full w-[76px] shrink-0 flex-col items-center border-r border-separator bg-sidebar">
         {/* Room for the traffic lights; drags the window. */}
         <div data-tauri-drag-region className="h-11 w-full shrink-0" />
-        <IconButton
-          label="Show sidebar (⌃⌘S)"
-          onClick={() => setCollapsed(false)}
-          className="h-8 w-8"
-        >
-          <SidebarIcon width={16} height={16} />
-        </IconButton>
+        <div className="flex flex-col items-center gap-1">
+          <IconButton
+            label="Show sidebar (⌃⌘S)"
+            onClick={() => setCollapsed(false)}
+            className="h-8 w-8"
+          >
+            <SidebarIcon width={16} height={16} />
+          </IconButton>
+          <RailButton label="Home" current={homeOpen} onClick={onOpenHome}>
+            <HomeIcon size={16} />
+          </RailButton>
+        </div>
         <div data-tauri-drag-region className="w-full flex-1" />
         <div className="flex flex-col items-center gap-1 pb-3">
           <SyncRailButton progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
@@ -119,7 +130,15 @@ export function Sidebar({
       style={{ width }}
     >
       {/* Room for the traffic lights; drags the window. */}
-      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center justify-end pr-2">
+      <div data-tauri-drag-region className="flex h-11 shrink-0 items-center justify-end gap-1 pr-2">
+        <IconButton
+          label="Home: every open PR"
+          aria-current={homeOpen ? "page" : undefined}
+          onClick={onOpenHome}
+          className={clsx(homeOpen && "bg-accent/15 !text-accent")}
+        >
+          <HomeIcon size={14} />
+        </IconButton>
         <IconButton label="Hide sidebar (⌃⌘S)" onClick={() => setCollapsed(true)}>
           <SidebarIcon />
         </IconButton>
@@ -141,7 +160,7 @@ export function Sidebar({
           ) : (
             <RepositoryList
               repositories={repositories}
-              selectedId={settingsOpen || usageOpen ? null : selectedId}
+              selectedId={settingsOpen || usageOpen || homeOpen ? null : selectedId}
               onSelect={onSelect}
               onRemove={onRemove}
               onError={onError}
@@ -153,7 +172,7 @@ export function Sidebar({
           <FollowedPrsSection
             followed={followed}
             repositories={repositories}
-            selected={settingsOpen || usageOpen ? null : selectedPr}
+            selected={settingsOpen || usageOpen || homeOpen ? null : selectedPr}
             onSelect={onSelectPr}
             onFollow={onFollowPr}
           />
