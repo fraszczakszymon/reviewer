@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::attachments::AttachmentLink;
 use crate::catalog::OperationId;
 use crate::error::{Error, Result};
 use crate::types::*;
@@ -39,6 +40,11 @@ pub trait GitHub {
     fn ci_status(&self, prs: &[PrRef]) -> Result<Vec<CiStatus>>;
     /// R12: everyone who can be assigned to the repository's PRs (paginated).
     fn assignable_users(&self, repo: &RepoRef) -> Result<Vec<AssignableUser>>;
+    /// R13: signed links (valid a few minutes) to the images and videos in the bodies of
+    /// `subjects`: node ids of conversation comments, reviews, review comments or PRs. Each key
+    /// once; subjects that no longer resolve are skipped. Asks in chunks of
+    /// [`crate::queries::MAX_NODES`].
+    fn attachment_links(&self, subjects: &[String]) -> Result<Vec<AttachmentLink>>;
 
     /// W1.
     fn start_review(&self, input: &StartReview) -> Result<StartedReview>;

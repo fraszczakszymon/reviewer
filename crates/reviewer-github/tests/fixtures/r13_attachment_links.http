@@ -1,0 +1,51 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4969
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 31
+
+{
+  "data": {
+    "nodes": [
+      {
+        "__typename": "IssueComment",
+        "id": "IC_kwDOsynthC001",
+        "bodyHTML": "<p dir=\"auto\">Synthetic screenshot:<br>\n<a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://private-user-images.githubusercontent.com/1000001/700000001-5e1f0c2a-7b3d-4c8e-9a6f-0d2b4e6a8c10.png?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnMQ&amp;v=4\"><img width=\"310\" height=\"319\" alt=\"image\" src=\"https://private-user-images.githubusercontent.com/1000001/700000001-5e1f0c2a-7b3d-4c8e-9a6f-0d2b4e6a8c10.png?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnMQ&amp;v=4\" content-type-secured-asset=\"image/png\" style=\"max-width: 100%;\"></a></p>"
+      },
+      {
+        "__typename": "PullRequestReview",
+        "id": "PRR_kwDOsynthR002",
+        "bodyHTML": "<p dir=\"auto\">Synthetic recording:</p>\n<details open=\"\" class=\"details-reset border rounded-2\">\n  <summary class=\"px-3 py-2\">\n    <span aria-label=\"Video description synthetic-recording.mov\" class=\"m-1\">synthetic-recording.mov</span>\n    <span class=\"dropdown-caret\"></span>\n  </summary>\n\n  <video src=\"https://private-user-images.githubusercontent.com/1000001/700000002-9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a.mov?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnMg\" data-canonical-src=\"https://private-user-images.githubusercontent.com/1000001/700000002-9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a.mov?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnMg\" controls=\"controls\" muted=\"muted\" class=\"d-block rounded-bottom-2 border-top width-fit\" style=\"max-height:640px; min-height: 200px\">\n\n  </video>\n</details>\n\n<p dir=\"auto\">Same screenshot again: <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://private-user-images.githubusercontent.com/1000001/700000001-5e1f0c2a-7b3d-4c8e-9a6f-0d2b4e6a8c10.png?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnMw\"><img src=\"https://private-user-images.githubusercontent.com/1000001/700000001-5e1f0c2a-7b3d-4c8e-9a6f-0d2b4e6a8c10.png?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnMw\" alt=\"again\" style=\"max-width: 100%;\"></a> and a badge: <a target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://camo.githubusercontent.com/0000synthetic\"><img src=\"https://camo.githubusercontent.com/0000synthetic\" alt=\"badge\" style=\"max-width: 100%;\"></a></p>"
+      },
+      null,
+      {
+        "__typename": "PullRequestReviewComment",
+        "id": "PRRC_kwDOsynthT004",
+        "bodyHTML": "<p dir=\"auto\">Synthetic review comment without attachments.</p>"
+      },
+      {
+        "__typename": "PullRequest",
+        "id": "PR_kwDOsynthP101",
+        "bodyHTML": "<p dir=\"auto\"><a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://private-user-images.githubusercontent.com/1000001/700000003-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.svg?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnNA\"><img src=\"https://private-user-images.githubusercontent.com/1000001/700000003-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee.svg?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnNA\" alt=\"diagram\" style=\"max-width: 100%;\"></a></p>"
+      }
+    ]
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": [
+        "nodes",
+        2
+      ],
+      "locations": [
+        {
+          "line": 3,
+          "column": 3
+        }
+      ],
+      "message": "Could not resolve to a node with the global id of 'IC_kwDOsynthGONE'"
+    }
+  ]
+}

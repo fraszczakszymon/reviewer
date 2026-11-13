@@ -664,6 +664,110 @@ fn r12_assignable_users_follow_cursors() {
     assert!(users[0].avatar_url.as_deref().unwrap().contains("s=64"));
 }
 
+const R13_GONE: &str = "Could not resolve to a node with the global id of 'IC_kwDOsynthGONE'";
+
+fn r13_subjects() -> Vec<String> {
+    [
+        "IC_kwDOsynthC001",
+        "PRR_kwDOsynthR002",
+        "IC_kwDOsynthGONE",
+        "PRRC_kwDOsynthT004",
+        "PR_kwDOsynthP101",
+    ]
+    .map(String::from)
+    .into()
+}
+
+#[test]
+fn r13_signed_links_from_rendered_bodies_skipping_deleted_subjects() {
+    let mut gh = FakeGh::new();
+    gh.failed("r13_attachment_links.http", R13_GONE);
+    let subjects = r13_subjects();
+    let links = gh.client().attachment_links(&subjects).unwrap();
+    assert_eq!(gh.calls(), 1);
+    assert_eq!(gh.variables(1), json!({ "ids": subjects }));
+    let query = gh.body(1)["query"].as_str().unwrap().to_owned();
+    for fragment in [
+        "nodes(ids: $ids)",
+        "... on IssueComment { id bodyHTML }",
+        "... on PullRequestReview { id bodyHTML }",
+        "... on PullRequestReviewComment { id bodyHTML }",
+        "... on PullRequest { id bodyHTML }",
+    ] {
+        assert!(query.contains(fragment), "{fragment}");
+    }
+
+    // One link per key: the screenshot shown twice comes once, from where it was first seen; the
+    // badge on another host is no attachment.
+    let found: Vec<_> = links
+        .iter()
+        .map(|l| {
+            (
+                l.subject.as_str(),
+                l.key.as_str(),
+                l.kind,
+                l.extension.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "IC_kwDOsynthC001",
+                "5e1f0c2a-7b3d-4c8e-9a6f-0d2b4e6a8c10",
+                AttachmentKind::Image,
+                "png"
+            ),
+            (
+                "PRR_kwDOsynthR002",
+                "9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a",
+                AttachmentKind::Video,
+                "mov"
+            ),
+            (
+                "PR_kwDOsynthP101",
+                "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                AttachmentKind::Image,
+                "svg"
+            ),
+        ]
+    );
+    // Attribute escapes are undone, so the signature reaches the host intact.
+    assert_eq!(
+        links[0].url,
+        "https://private-user-images.githubusercontent.com/1000001/700000001-5e1f0c2a-7b3d-4c8e-9a6f-0d2b4e6a8c10.png?jwt=eyJzeW50aGV0aWMiOnRydWV9.c3ludGg.c2lnMQ&v=4"
+    );
+}
+
+#[test]
+fn r13_asks_in_chunks_of_fifty_and_never_for_nothing() {
+    let mut gh = FakeGh::new();
+    assert!(gh.client().attachment_links(&[]).unwrap().is_empty());
+    assert_eq!(gh.calls(), 0);
+
+    gh.failed("r13_attachment_links.http", R13_GONE)
+        .failed("r13_attachment_links.http", R13_GONE);
+    let mut subjects = r13_subjects();
+    subjects.extend((subjects.len()..51).map(|i| format!("IC_kwDOsynthX{i:03}")));
+    let links = gh.client().attachment_links(&subjects).unwrap();
+    assert_eq!(gh.calls(), 2);
+    assert_eq!(gh.variables(1)["ids"].as_array().unwrap().len(), 50);
+    assert_eq!(gh.variables(2)["ids"], json!(["IC_kwDOsynthX050"]));
+    // Both answers hold the same links; each key still comes once.
+    assert_eq!(links.len(), 3);
+}
+
+#[test]
+fn r13_fails_when_the_query_itself_is_refused() {
+    let mut gh = FakeGh::new();
+    gh.failed("err_graphql_forbidden.http", "Resource not accessible");
+    assert!(matches!(
+        gh.client().attachment_links(&r13_subjects()),
+        Err(Error::Forbidden { .. })
+    ));
+}
+
 // -- writes --------------------------------------------------------------------------------------
 
 type Log = Arc<Mutex<Vec<(OperationId, std::result::Result<String, String>)>>>;

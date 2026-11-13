@@ -162,7 +162,7 @@ fn test_connection_runs_every_read_and_never_a_write() {
     assert_eq!(
         operations,
         [
-            "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12"
+            "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"
         ]
     );
     assert!(test.all_passed, "{test:?}");
@@ -200,5 +200,5 @@ fn test_connection_names_the_missing_permission() {
         failed[1].missing_permission.as_deref(),
         Some("Checks: read, Commit statuses: read")
     );
-    assert_eq!(test.checks.iter().filter(|c| c.passed).count(), 10);
+    assert_eq!(test.checks.iter().filter(|c| c.passed).count(), 11);
 }
