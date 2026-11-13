@@ -9,7 +9,7 @@ use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
 use reviewer_core::{Assignable, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
-use reviewer_core::{Avatar, AvatarSource};
+use reviewer_core::{Avatar, AvatarSource, SyncReport};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
     DiffView, Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, MatchScope,
@@ -396,6 +396,16 @@ pub async fn diff_full_file(
 #[tauri::command]
 pub fn sync_now(app: AppHandle) -> SyncProgress {
     app.state::<SyncWorker>().request()
+}
+
+/// Brings one followed PR up to date now (after publishing a review).
+#[tauri::command]
+pub async fn sync_followed_pull_request(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<SyncReport, ErrorMessage> {
+    with_core(app, move |core| core.sync_followed_pull_request(repository_id, number)).await
 }
 
 /// Whether a sync is running, and the last one's result.

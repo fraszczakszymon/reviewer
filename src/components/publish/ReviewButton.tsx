@@ -7,7 +7,7 @@
  */
 import clsx from "clsx";
 import { CodeReviewIcon } from "@primer/octicons-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { core, type FollowedPr, type MoveReport, type PublishedReview } from "../../lib/core";
 import { CloseIcon } from "../icons";
 import { openDraftTriage } from "../triage/store";
@@ -24,6 +24,7 @@ export function useReviewDialog({
   draftCount,
   active,
   onMoved,
+  onSynced,
 }: {
   pr: FollowedPr;
   /** Drafts plus queued outbox items (ticket 18); null while loading. */
@@ -32,9 +33,14 @@ export function useReviewDialog({
   active: boolean;
   /** The review moved to another revision from the dialog. */
   onMoved: (report: MoveReport) => void;
+  /** The PR was synced after publishing: reload what shows it (its threads, discussions, review
+   * status). */
+  onSynced?: () => void;
 }): { button: ReactNode; element: ReactNode } {
   const [open, setOpen] = useState(false);
   const [published, setPublished] = useState<PublishedReview | null>(null);
+  const onSyncedRef = useRef(onSynced);
+  onSyncedRef.current = onSynced;
   const offline = useOffline();
   const close = useCallback(() => setOpen(false), []);
   // Your pending review on github.com, adopted (ticket 19): marked next to the button.
@@ -106,6 +112,10 @@ export function useReviewDialog({
           onPublished={(review) => {
             setOpen(false);
             setPublished(review);
+            // What was published shows here at once: the PR is read again from GitHub.
+            core
+              .syncFollowedPullRequest(review.repositoryId, review.number)
+              .then(() => onSyncedRef.current?.(), () => onSyncedRef.current?.());
           }}
           onMoved={(report) => {
             onMoved(report);

@@ -44,6 +44,7 @@ export function FollowedPrView({
   stackLinks,
   onRevisionMoved,
   onSeen,
+  onSynced,
 }: {
   pr: FollowedPr;
   repository: Repository | null;
@@ -59,6 +60,8 @@ export function FollowedPrView({
   onRevisionMoved?: () => void;
   /** Opening the PR cleared its "new replies" badge (ticket 14): reload the followed PRs. */
   onSeen?: () => void;
+  /** The PR was synced on its own (after publishing a review): reload the followed PRs. */
+  onSynced?: () => void;
 }) {
   // After a move, show the PR as the move left it until the host's copy catches up.
   const [moved, setMoved] = useState<FollowedPr | null>(null);
@@ -130,6 +133,7 @@ export function FollowedPrView({
       setMoved(report.pullRequest);
       onRevisionMoved?.();
     },
+    onSynced,
   });
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions.

@@ -1466,6 +1466,9 @@ export const core = {
     call<DiffLine[][]>("diff_full_file", { repository, request }),
   /** Wakes the background sync and returns at once; results arrive via `onSyncProgress`. */
   syncNow: () => call<SyncProgress>("sync_now"),
+  /** Brings one followed PR up to date now (after publishing a review). */
+  syncFollowedPullRequest: (repositoryId: RepositoryId, number: number) =>
+    call<SyncReport>("sync_followed_pull_request", { repositoryId, number }),
   syncProgress: () => call<SyncProgress>("sync_progress"),
   /** Null when the PR is on its newest revision. Works offline. */
   newerRevision: (repositoryId: RepositoryId, number: number) =>

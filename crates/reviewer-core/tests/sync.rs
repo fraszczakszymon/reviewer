@@ -634,3 +634,36 @@ fn prs_synced_before_the_review_status_was_read_get_it_once() {
     assert_online(&sync(&core));
     assert_eq!(s.github.read_operations(), [OperationId::R5]);
 }
+
+#[test]
+fn one_pr_syncs_on_its_own_even_when_the_poll_shows_nothing_new() {
+    let s = Scenario::new();
+    let pr = feature_pr(&s);
+    s.fx.create_branch("other", "main");
+    s.fx.commit("other", "other work", vec![write("other.txt", "other\n")]);
+    let other = s.fx.open_pr("other", "main");
+    s.publish_with(other, |new| new.title("Other").author("bob"));
+    let (core, id) = s.core_with_repository();
+    core.follow_pull_request(id, pr).unwrap();
+    core.follow_pull_request(id, other).unwrap();
+
+    // A review lands (as after publishing one): this PR is read again, the other isn't polled.
+    s.github
+        .add_review(&s.repo.pr(pr), "carol", ReviewState::Approved, "Looks good");
+    s.github.clear_log();
+    let report = core.sync_followed_pull_request(id, pr).unwrap();
+    assert_online(&report);
+    assert_eq!(report.checked, 1);
+    assert_eq!(report.updated, [updated(id, pr, PrState::Open, None)]);
+    assert_eq!(s.github.reads()[0].target, format!("acme/widgets#{pr}"));
+    assert_eq!(
+        core.followed_pull_request(id, pr).unwrap().review_status,
+        Some(ReviewStatus::Approved)
+    );
+
+    // Nothing new on GitHub: read again all the same (its `updatedAt` can lag a write).
+    s.github.clear_log();
+    let report = core.sync_followed_pull_request(id, pr).unwrap();
+    assert_eq!(report.updated, [updated(id, pr, PrState::Open, None)]);
+    assert!(s.github.read_operations().contains(&OperationId::R6));
+}

@@ -123,6 +123,23 @@ impl Core {
     /// [`Core::sync_followed_pull_requests`] as if the clock said `now`: it decides which merged
     /// or closed PRs are old enough to lose their refs, and is stored as the sync time.
     pub fn sync_followed_pull_requests_at(&self, now: SystemTime) -> Result<SyncReport> {
+        self.sync_at(now, None)
+    }
+
+    /// Brings one followed PR up to date now, whether or not the poll shows it changed (GitHub's
+    /// `updatedAt` can lag a write): after publishing a review, so its threads, conversation and
+    /// review status show at once. Polls only this PR (R5), then reads it as a changed PR is
+    /// read; nothing else is synced and no refs are deleted.
+    pub fn sync_followed_pull_request(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+    ) -> Result<SyncReport> {
+        self.sync_at(SystemTime::now(), Some((repository_id, number)))
+    }
+
+    /// Every followed PR, or (`only`) one, always read in full.
+    fn sync_at(&self, now: SystemTime, only: Option<(RepositoryId, u64)>) -> Result<SyncReport> {
         let _sync = self
             .sync_lock
             .lock()
@@ -139,7 +156,10 @@ impl Core {
             refs_deleted: Vec::new(),
         };
 
-        let targets = self.store.with(|conn| store::targets(conn))?;
+        let mut targets = self.store.with(|conn| store::targets(conn))?;
+        if let Some((repository_id, number)) = only {
+            targets.retain(|target| target.repository_id == repository_id && target.number == number);
+        }
         if !targets.is_empty() {
             let prs: Vec<_> = targets.iter().map(Target::pr_ref).collect();
             let polls = match self.github.poll_pull_requests(&prs) {
@@ -176,7 +196,7 @@ impl Core {
                     ));
                     continue;
                 };
-                if target.seen.matches(&snapshot) {
+                if only.is_none() && target.seen.matches(&snapshot) {
                     unchanged.push(target.followed_pr_id);
                     // PRs synced before the review status was read get it now (R6, once).
                     if !target.review_status_known
@@ -232,7 +252,9 @@ impl Core {
             }
             self.store
                 .with(|conn| store::mark_synced(conn, &unchanged, &now))?;
-            report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
+            if only.is_none() {
+                report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
+            }
         }
         report.last_synced_at = self.store.with(|conn| store::last_synced_at(conn))?;
         Ok(report)
