@@ -706,3 +706,14 @@ impl CiWire {
         }
     }
 }
+
+// R13 -------------------------------------------------------------------------------------------
+
+/// A node R13 asked for. Both fields are missing for a node of a type the query doesn't name.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RenderedBody {
+    pub id: Option<String>,
+    #[serde(rename = "bodyHTML")]
+    pub body_html: Option<String>,
+}

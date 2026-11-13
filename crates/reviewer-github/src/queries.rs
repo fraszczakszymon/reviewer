@@ -311,6 +311,22 @@ query AssignableUsers($owner: String!, $name: String!, $after: String) {
   }
 }";
 
+/// Node ids per R13 query. More subjects are split into several queries of this size.
+pub const MAX_NODES: usize = 50;
+
+/// R13: the rendered bodies of comments, reviews, review comments and PRs, by node id. GitHub
+/// rewrites each attachment in them to a signed link (see [`crate::attachments`]).
+pub const ATTACHMENT_LINKS: &str = "
+query AttachmentLinks($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    __typename
+    ... on IssueComment { id bodyHTML }
+    ... on PullRequestReview { id bodyHTML }
+    ... on PullRequestReviewComment { id bodyHTML }
+    ... on PullRequest { id bodyHTML }
+  }
+}";
+
 pub const ADD_ASSIGNEES: &str = "
 mutation AddAssignees($input: AddAssigneesToAssignableInput!) {
   addAssigneesToAssignable(input: $input) {

@@ -1,0 +1,495 @@
+//! Attachments (R13): images and videos in a followed PR's description, reviews, conversation
+//! and thread comments are downloaded by the sync, through a stub fetcher serving the fake
+//! GitHub's uploads (no network), kept on disk, and read offline. Too-large files are recorded
+//! and never downloaded again; offline downloads are retried on the next sync, failed ones a day
+//! later; none of it ever fails the sync.
+
+mod support;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use reviewer_core::{
+    AttachmentFetchError, AttachmentFetcher, AttachmentKind, AttachmentStatus, CachedAttachment,
+    Core, RepositoryId, SyncReport, SyncStatus,
+};
+use reviewer_github::fake::{FakeGitHub, NewThread};
+use reviewer_github::{Error as GitHubError, OperationId, PrRef, ReviewState};
+use reviewer_testkit::write;
+use support::scenario::Scenario;
+
+const SCREENSHOT: &str = "5e1f0c2a-7b3d-4c8e-9a6f-0d2b4e6a8c10";
+const DIAGRAM: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const RECORDING: &str = "9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a";
+const PHOTO: &str = "11111111-2222-4333-8444-555555555555";
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nsynthetic png";
+const JPEG: &[u8] = b"\xFF\xD8\xFF\xE0synthetic jpeg";
+const MP4: &[u8] = b"\0\0\0\x18ftypmp42synthetic mp4";
+
+/// Serves the fake GitHub's uploads from the signed links R13 handed out, as
+/// `private-user-images.githubusercontent.com` would; records every link it was asked for.
+struct StubFetcher {
+    github: FakeGitHub,
+    offline: Mutex<bool>,
+    /// Keys whose host answers with an error (an expired link, say).
+    broken: Mutex<Vec<String>>,
+    /// Sizes the host reports for keys, instead of the actual bytes' (a huge video).
+    sizes: Mutex<HashMap<String, u64>>,
+    requested: Mutex<Vec<String>>,
+}
+
+impl StubFetcher {
+    fn new(github: &FakeGitHub) -> Arc<Self> {
+        Arc::new(StubFetcher {
+            github: github.clone(),
+            offline: Mutex::new(false),
+            broken: Mutex::default(),
+            sizes: Mutex::default(),
+            requested: Mutex::default(),
+        })
+    }
+
+    fn set_offline(&self, offline: bool) {
+        *self.offline.lock().unwrap() = offline;
+    }
+
+    /// The keys of the links fetched since the last call, sorted.
+    fn take_requests(&self) -> Vec<String> {
+        let mut keys: Vec<String> = std::mem::take(&mut *self.requested.lock().unwrap())
+            .iter()
+            .map(|url| {
+                assert!(
+                    url.starts_with("https://private-user-images.githubusercontent.com/"),
+                    "{url}"
+                );
+                [SCREENSHOT, DIAGRAM, RECORDING, PHOTO]
+                    .into_iter()
+                    .find(|key| url.contains(key))
+                    .expect("a known attachment")
+                    .to_owned()
+            })
+            .collect();
+        keys.sort();
+        keys
+    }
+}
+
+impl AttachmentFetcher for StubFetcher {
+    fn fetch(
+        &self,
+        url: &str,
+        _kind: AttachmentKind,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, AttachmentFetchError> {
+        self.requested.lock().unwrap().push(url.to_owned());
+        if *self.offline.lock().unwrap() {
+            return Err(AttachmentFetchError::Offline(
+                "could not resolve host".into(),
+            ));
+        }
+        if self
+            .broken
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|key| url.contains(key))
+        {
+            return Err(AttachmentFetchError::Failed("HTTP 403 Forbidden".into()));
+        }
+        let declared = self
+            .sizes
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(key, _)| url.contains(key.as_str()))
+            .map(|(_, size)| *size);
+        if let Some(size) = declared.filter(|size| *size > max_bytes) {
+            return Err(AttachmentFetchError::TooLarge { bytes: Some(size) });
+        }
+        self.github
+            .attachment_file(url)
+            .ok_or_else(|| AttachmentFetchError::Failed("HTTP 404 Not Found".into()))
+    }
+}
+
+fn asset(key: &str) -> String {
+    format!("https://github.com/user-attachments/assets/{key}")
+}
+
+/// 2026-01-01T00:00:00Z plus `hours`.
+fn hour(hours: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_767_225_600 + hours * 3600)
+}
+
+struct Setup {
+    s: Scenario,
+    core: Core,
+    id: RepositoryId,
+    pr: PrRef,
+    fetcher: Arc<StubFetcher>,
+}
+
+/// PR #1, followed, with `place` adding its comments (on the fake GitHub, before following).
+fn setup(place: impl FnOnce(&FakeGitHub, &PrRef)) -> Setup {
+    let s = Scenario::new();
+    s.fx.create_branch("fix", "main");
+    s.fx.commit("fix", "fix", vec![write("fix.txt", "fix\n")]);
+    assert_eq!(s.fx.open_pr("fix", "main"), 1);
+    let pr = s.publish_with(1, |pr| pr.title("Fix").author("dave"));
+    place(&s.github, &pr);
+    let fetcher = StubFetcher::new(&s.github);
+    let core = s.open_core_with(|config| config.attachment_fetcher(fetcher.clone()));
+    let id = s.register(&core).id;
+    core.follow_pull_request(id, 1).unwrap();
+    s.github.clear_log();
+    Setup {
+        s,
+        core,
+        id,
+        pr,
+        fetcher,
+    }
+}
+
+fn sync_at(core: &Core, at: SystemTime) -> SyncReport {
+    let report = core.sync_followed_pull_requests_at(at).expect("sync");
+    assert_eq!(report.status, SyncStatus::Online, "{report:?}");
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    report
+}
+
+fn cached(core: &Core, keys: &[&str]) -> Vec<CachedAttachment> {
+    let keys: Vec<String> = keys.iter().map(|key| key.to_string()).collect();
+    core.cached_attachments(&keys).unwrap()
+}
+
+fn statuses(core: &Core, keys: &[&str]) -> Vec<(String, AttachmentStatus)> {
+    cached(core, keys)
+        .into_iter()
+        .map(|a| (a.key, a.status))
+        .collect()
+}
+
+fn r13_reads(github: &FakeGitHub) -> usize {
+    github
+        .read_operations()
+        .iter()
+        .filter(|op| **op == OperationId::R13)
+        .count()
+}
+
+#[test]
+fn the_sync_downloads_attachments_from_every_kind_of_comment_and_they_read_offline() {
+    let t = setup(|gh, pr| {
+        gh.add_attachment(SCREENSHOT, "png", PNG);
+        gh.add_attachment(DIAGRAM, "jpg", JPEG);
+        gh.add_attachment(RECORDING, "mp4", MP4);
+        gh.add_attachment(PHOTO, "png", PNG);
+        gh.set_body(
+            pr,
+            &format!(
+                "Fixes it.\n\n<img width=\"310\" alt=\"image\" src=\"{}\" />",
+                asset(SCREENSHOT)
+            ),
+        );
+        gh.add_review(
+            pr,
+            "bob",
+            ReviewState::Commented,
+            &format!("Looks like this for me:\n\n![diagram]({})", asset(DIAGRAM)),
+        );
+        // A video is a bare link on its own line.
+        gh.add_conversation_comment(
+            pr,
+            "alice",
+            &format!("Recording:\n\n{}\n", asset(RECORDING)),
+        );
+        gh.add_thread(
+            pr,
+            NewThread::file(
+                "fix.txt",
+                &format!("Like this?\n\n![photo]({})", asset(PHOTO)),
+            )
+            .by("carol"),
+        );
+        // The same screenshot again is the same file.
+        gh.add_conversation_comment(pr, "dave", &format!("![again]({})", asset(SCREENSHOT)));
+    });
+    let all = [SCREENSHOT, DIAGRAM, RECORDING, PHOTO];
+    // Following doesn't download anything; the sync does.
+    assert!(cached(&t.core, &all).is_empty());
+
+    sync_at(&t.core, hour(0));
+    assert_eq!(r13_reads(&t.s.github), 1);
+    let mut expected = all.map(str::to_owned).to_vec();
+    expected.sort();
+    assert_eq!(t.fetcher.take_requests(), expected);
+
+    let found = cached(
+        &t.core,
+        &[&SCREENSHOT.to_uppercase(), DIAGRAM, RECORDING, PHOTO],
+    );
+    let summary: Vec<_> = found
+        .iter()
+        .map(|a| {
+            (
+                a.key.as_str(),
+                a.status,
+                a.kind,
+                a.content_type.as_deref(),
+                a.bytes,
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (
+                SCREENSHOT,
+                AttachmentStatus::Stored,
+                Some(AttachmentKind::Image),
+                Some("image/png"),
+                Some(PNG.len() as u64)
+            ),
+            (
+                DIAGRAM,
+                AttachmentStatus::Stored,
+                Some(AttachmentKind::Image),
+                Some("image/jpeg"),
+                Some(JPEG.len() as u64)
+            ),
+            (
+                RECORDING,
+                AttachmentStatus::Stored,
+                Some(AttachmentKind::Video),
+                Some("video/mp4"),
+                Some(MP4.len() as u64)
+            ),
+            (
+                PHOTO,
+                AttachmentStatus::Stored,
+                Some(AttachmentKind::Image),
+                Some("image/png"),
+                Some(PNG.len() as u64)
+            ),
+        ]
+    );
+    // The files are on disk, absolute, named by key.
+    for (attachment, bytes) in found.iter().zip([PNG, JPEG, MP4, PNG]) {
+        let path = std::path::Path::new(attachment.path.as_deref().unwrap());
+        assert!(path.is_absolute());
+        assert!(path.ends_with(format!(
+            "attachments/{}.{}",
+            attachment.key,
+            match attachment.kind {
+                Some(AttachmentKind::Video) => "mp4",
+                _ if attachment.content_type.as_deref() == Some("image/jpeg") => "jpg",
+                _ => "png",
+            }
+        )));
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
+    }
+
+    // Stored attachments aren't asked about again.
+    t.s.github.clear_log();
+    sync_at(&t.core, hour(1));
+    assert_eq!(r13_reads(&t.s.github), 0);
+    assert!(t.fetcher.take_requests().is_empty());
+
+    // Offline, they're all still there; the sync reports offline and changes nothing.
+    t.s.set_offline(true);
+    let report = t.core.sync_followed_pull_requests_at(hour(2)).unwrap();
+    assert_eq!(report.status, SyncStatus::Offline);
+    assert_eq!(cached(&t.core, &all).len(), 4);
+    // Keys nobody linked are unknown.
+    assert!(cached(&t.core, &["00000000-0000-4000-8000-000000000000"]).is_empty());
+}
+
+#[test]
+fn a_new_comment_with_an_attachment_is_downloaded_with_the_sync_that_brings_it() {
+    let t = setup(|gh, _| gh.add_attachment(SCREENSHOT, "png", PNG));
+    sync_at(&t.core, hour(0));
+    assert_eq!(r13_reads(&t.s.github), 0);
+
+    t.s.github
+        .add_conversation_comment(&t.pr, "alice", &format!("![shot]({})", asset(SCREENSHOT)));
+    sync_at(&t.core, hour(1));
+    assert_eq!(t.fetcher.take_requests(), [SCREENSHOT]);
+    assert_eq!(
+        statuses(&t.core, &[SCREENSHOT]),
+        [(SCREENSHOT.to_owned(), AttachmentStatus::Stored)]
+    );
+    // The PR's conversation still shows the comment, with its markdown as written.
+    let conversation = t.core.conversation(t.id, 1).unwrap();
+    assert!(
+        conversation
+            .items
+            .iter()
+            .any(|item| item.body.contains(&asset(SCREENSHOT)))
+    );
+}
+
+#[test]
+fn a_video_too_large_is_recorded_and_never_downloaded_again() {
+    const EIGHTY_MB: u64 = 80 * 1024 * 1024;
+    let t = setup(|gh, pr| {
+        gh.add_attachment(RECORDING, "mov", MP4);
+        gh.add_conversation_comment(pr, "alice", &format!("{}\n", asset(RECORDING)));
+    });
+    t.fetcher
+        .sizes
+        .lock()
+        .unwrap()
+        .insert(RECORDING.to_owned(), EIGHTY_MB);
+
+    sync_at(&t.core, hour(0));
+    assert_eq!(t.fetcher.take_requests(), [RECORDING]);
+    let found = cached(&t.core, &[RECORDING]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].status, AttachmentStatus::TooLarge);
+    assert_eq!(found[0].kind, Some(AttachmentKind::Video));
+    assert_eq!(found[0].bytes, Some(EIGHTY_MB));
+    assert_eq!(found[0].path, None);
+
+    // Not even days later.
+    t.s.github.clear_log();
+    sync_at(&t.core, hour(24 * 7));
+    assert_eq!(r13_reads(&t.s.github), 0);
+    assert!(t.fetcher.take_requests().is_empty());
+}
+
+#[test]
+fn a_download_that_found_the_host_offline_is_tried_on_the_next_sync() {
+    let t = setup(|gh, pr| {
+        gh.add_attachment(SCREENSHOT, "png", PNG);
+        gh.add_attachment(PHOTO, "png", PNG);
+        gh.add_conversation_comment(
+            pr,
+            "alice",
+            &format!("![a]({})\n![b]({})", asset(SCREENSHOT), asset(PHOTO)),
+        );
+    });
+    t.fetcher.set_offline(true);
+    sync_at(&t.core, hour(0));
+    assert_eq!(r13_reads(&t.s.github), 1);
+    assert!(!t.fetcher.take_requests().is_empty());
+    // Nothing recorded: not even a failure.
+    assert!(cached(&t.core, &[SCREENSHOT, PHOTO]).is_empty());
+
+    // Back online a few minutes later: fresh links, downloaded.
+    t.fetcher.set_offline(false);
+    sync_at(&t.core, hour(0) + Duration::from_secs(180));
+    assert_eq!(r13_reads(&t.s.github), 2);
+    assert_eq!(t.fetcher.take_requests(), [PHOTO, SCREENSHOT]);
+    assert_eq!(cached(&t.core, &[SCREENSHOT, PHOTO]).len(), 2);
+}
+
+#[test]
+fn failures_are_recorded_tried_again_a_day_later_and_never_fail_the_sync() {
+    const NEVER_UPLOADED: &str = "00000000-0000-4000-8000-000000000000";
+    let t = setup(|gh, pr| {
+        gh.add_attachment(SCREENSHOT, "png", PNG);
+        gh.add_attachment(PHOTO, "png", b"<!DOCTYPE html> not a png");
+        gh.add_conversation_comment(
+            pr,
+            "alice",
+            &format!(
+                "![shot]({})\n![photo]({})\n![gone]({})",
+                asset(SCREENSHOT),
+                asset(PHOTO),
+                asset(NEVER_UPLOADED)
+            ),
+        );
+    });
+    t.fetcher.broken.lock().unwrap().push(SCREENSHOT.to_owned());
+
+    // An expired link, a file that isn't what it says, and a link GitHub doesn't render as an
+    // attachment: all recorded as failed, and the sync is fine.
+    sync_at(&t.core, hour(0));
+    assert_eq!(t.fetcher.take_requests(), [PHOTO, SCREENSHOT]);
+    let failed = |key: &str| (key.to_owned(), AttachmentStatus::Failed);
+    assert_eq!(
+        statuses(&t.core, &[SCREENSHOT, PHOTO, NEVER_UPLOADED]),
+        [failed(SCREENSHOT), failed(PHOTO), failed(NEVER_UPLOADED)]
+    );
+    assert!(cached(&t.core, &[PHOTO])[0].path.is_none());
+
+    // Not again the same day.
+    t.s.github.clear_log();
+    sync_at(&t.core, hour(23));
+    assert_eq!(r13_reads(&t.s.github), 0);
+    assert!(t.fetcher.take_requests().is_empty());
+
+    // A day later they're tried again, and the screenshot's link works now.
+    t.fetcher.broken.lock().unwrap().clear();
+    sync_at(&t.core, hour(25));
+    assert_eq!(r13_reads(&t.s.github), 1);
+    assert_eq!(t.fetcher.take_requests(), [PHOTO, SCREENSHOT]);
+    assert_eq!(
+        statuses(&t.core, &[SCREENSHOT, PHOTO, NEVER_UPLOADED]),
+        [
+            (SCREENSHOT.to_owned(), AttachmentStatus::Stored),
+            failed(PHOTO),
+            failed(NEVER_UPLOADED)
+        ]
+    );
+}
+
+#[test]
+fn github_refusing_the_links_is_recorded_while_github_being_unreachable_is_not() {
+    let t = setup(|gh, pr| {
+        gh.add_attachment(SCREENSHOT, "png", PNG);
+        gh.add_conversation_comment(pr, "alice", &format!("![shot]({})", asset(SCREENSHOT)));
+    });
+    // Rate limited (or offline, or GitHub having trouble): asked again on the next sync.
+    t.s.github.fail_next(
+        OperationId::R13,
+        GitHubError::RateLimited {
+            message: "API rate limit exceeded".into(),
+            retry_after_secs: None,
+            reset_at: None,
+        },
+    );
+    sync_at(&t.core, hour(0));
+    assert!(cached(&t.core, &[SCREENSHOT]).is_empty());
+    assert!(t.fetcher.take_requests().is_empty());
+
+    // Refused: recorded, and asked again a day later.
+    t.s.github.fail_next(
+        OperationId::R13,
+        GitHubError::Forbidden {
+            message: "Resource not accessible".into(),
+            accepted_permissions: None,
+        },
+    );
+    sync_at(&t.core, hour(1));
+    assert_eq!(
+        statuses(&t.core, &[SCREENSHOT]),
+        [(SCREENSHOT.to_owned(), AttachmentStatus::Failed)]
+    );
+    sync_at(&t.core, hour(26));
+    assert_eq!(
+        statuses(&t.core, &[SCREENSHOT]),
+        [(SCREENSHOT.to_owned(), AttachmentStatus::Stored)]
+    );
+    assert_eq!(t.s.github.write_operations(), []);
+}
+
+#[test]
+fn a_stored_file_that_went_missing_is_downloaded_again() {
+    let t = setup(|gh, pr| {
+        gh.add_attachment(SCREENSHOT, "png", PNG);
+        gh.add_conversation_comment(pr, "alice", &format!("![shot]({})", asset(SCREENSHOT)));
+    });
+    sync_at(&t.core, hour(0));
+    let path = cached(&t.core, &[SCREENSHOT])[0].path.clone().unwrap();
+    t.fetcher.take_requests();
+
+    std::fs::remove_file(&path).unwrap();
+    assert!(cached(&t.core, &[SCREENSHOT]).is_empty());
+    sync_at(&t.core, hour(1));
+    assert_eq!(t.fetcher.take_requests(), [SCREENSHOT]);
+    assert_eq!(std::fs::read(&path).unwrap(), PNG);
+}

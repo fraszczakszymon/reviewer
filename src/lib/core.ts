@@ -6,7 +6,7 @@
  * keep them in sync when a command changes. A failed command rejects with a `CoreError` whose
  * `message` is written for the user.
  */
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 
@@ -233,6 +233,30 @@ export interface Avatar {
   login: string;
   /** `data:image/png;base64,…`. */
   dataUrl: string;
+}
+
+// Attachments (images and videos in comments, downloaded by the sync, R13).
+
+export type AttachmentKind = "image" | "video";
+
+/** `tooLarge`: never downloaded (images over 10 MB, videos over 50 MB); `failed`: tried again a
+ * day later. */
+export type AttachmentStatus = "stored" | "tooLarge" | "failed";
+
+/** What this Mac has of one attachment, by key (the asset's uuid, lower-cased). */
+export interface CachedAttachment {
+  key: string;
+  status: AttachmentStatus;
+  /** Null when GitHub never gave a link for it. */
+  kind: AttachmentKind | null;
+  /** Stored: `image/png`, `video/mp4`, … */
+  contentType: string | null;
+  /** Stored: the file, as an absolute path; show it with `localFileUrl`. */
+  path: string | null;
+  /** Stored: the file's size. Too large: its size, when the host said. */
+  bytes: number | null;
+  /** When it was downloaded or last tried (RFC 3339 UTC). */
+  fetchedAt: string;
 }
 
 // Conversation (the panel over a followed PR).
@@ -1445,7 +1469,7 @@ export const core = {
   deleteGithubToken: () => call<GitHubAccessStatus>("delete_github_token"),
   setGithubReadOnly: (readOnly: boolean) =>
     call<GitHubAccessStatus>("set_github_read_only", { readOnly }),
-  /** Runs every read operation (R1-R11) against one PR. Never writes. */
+  /** Runs every read operation (R1-R13) against one PR. Never writes. */
   testGithubConnection: (repositoryId: RepositoryId, number: number) =>
     call<ConnectionTest>("test_github_connection", { repositoryId, number }),
   refreshRepositoryDetails: () => call<Repository[]>("refresh_repository_details"),
@@ -1476,6 +1500,9 @@ export const core = {
   diskUsage: () => call<DiskUsage>("disk_usage"),
   /** Rewrites the database without its free space; then measures again. */
   compactDatabase: () => call<DiskUsage>("compact_database"),
+  /** What this Mac has of these attachments (works offline); keys never seen are left out. */
+  cachedAttachments: (keys: string[]) =>
+    call<CachedAttachment[]>("cached_attachments", { keys }),
   followPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<FollowedPr>("follow_pull_request", { repositoryId, number }),
   unfollowPullRequest: (repositoryId: RepositoryId, number: number) =>
@@ -1743,6 +1770,13 @@ export const core = {
   findInRevision: (repository: RepositoryId, request: FindRequest) =>
     call<FindResult>("find_in_revision", { repository, request }),
 };
+
+/** A file on this Mac (a cached attachment) as a URL the webview loads: the asset protocol,
+ * which only serves the attachments folder (see `tauri.conf.json`) and answers range requests,
+ * so videos seek. */
+export function localFileUrl(path: string): string {
+  return convertFileSrc(path);
+}
 
 // ─── Events ─────────────────────────────────────────────────────────────────
 

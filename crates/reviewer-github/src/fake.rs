@@ -22,13 +22,19 @@
 //! - Pending reviews and their comments are visible only to the viewer.
 //! - Every review comment belongs to a review: threads and replies scripted for other users,
 //!   and W6 replies, each create a submitted `COMMENTED` review with an empty body, as GitHub does.
+//! - Attachments (R13): [`FakeGitHub::add_attachment`] uploads an image or video. R13 then hands
+//!   out a signed link to it, with a fresh `jwt` on every read, for any subject whose body links
+//!   it (`https://github.com/user-attachments/assets/<uuid>`); [`FakeGitHub::attachment_file`]
+//!   serves such a link's bytes, as `private-user-images.githubusercontent.com` would.
 //! - Scripting helpers (`push`, `add_thread`, `merge`, …) act as "someone else" and are not
 //!   recorded as writes or reads, and injected failures don't apply to them. They panic on
 //!   unknown repositories, PRs or threads, since that is a mistake in the test's setup.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::api::{GitHub, WriteObserver, WriteRequest};
+use crate::attachments::{ATTACHMENT_HOST, AttachmentKind, AttachmentLink, attachment_keys};
 use crate::catalog::OperationId;
 use crate::client::validate_write;
 use crate::error::{Error, Result};
@@ -234,6 +240,17 @@ struct State {
     failures: Vec<Failure>,
     offline: bool,
     observer: Option<Arc<dyn WriteObserver>>,
+    /// Uploaded attachments by key (the uuid, lower-cased).
+    attachments: HashMap<String, Attachment>,
+}
+
+/// An image or video uploaded to GitHub (R13).
+struct Attachment {
+    /// The number in the signed link's file name (`<number>-<uuid>.<extension>`).
+    number: u64,
+    extension: String,
+    kind: AttachmentKind,
+    bytes: Vec<u8>,
 }
 
 struct Repo {
@@ -429,6 +446,18 @@ impl State {
             }
         }
         Err(not_found(id))
+    }
+
+    /// The markdown body of a PR, review, thread comment or conversation comment, by node id.
+    fn body_of(&self, id: &str) -> Option<&str> {
+        if let Ok(at) = self.find_pr_by_id(id) {
+            return Some(&self.pr(at).body);
+        }
+        Some(match self.find_subject(id).ok()? {
+            SubjectAt::Review(at, i) => &self.pr(at).reviews[i].body,
+            SubjectAt::Comment(at, i) => &self.pr(at).comments[i].body,
+            SubjectAt::ThreadComment(at, t, i) => &self.pr(at).threads[t].comments[i].body,
+        })
     }
 
     fn subject_reactions(&mut self, at: SubjectAt) -> &mut Vec<Reaction> {
@@ -1095,6 +1124,35 @@ impl FakeGitHub {
         })
     }
 
+    /// Someone uploads an image or video (`extension`: `png`, `mp4`, …) as `uuid`; link it from a
+    /// body as `https://github.com/user-attachments/assets/<uuid>`. Panics on an extension that
+    /// isn't an image or video (a test setup mistake).
+    pub fn add_attachment(&self, uuid: &str, extension: &str, bytes: &[u8]) {
+        let kind = AttachmentKind::of_extension(extension).expect("an image or video extension");
+        let mut st = self.lock();
+        let number = 700_000 + st.attachments.len() as u64;
+        st.attachments.insert(
+            uuid.to_ascii_lowercase(),
+            Attachment {
+                number,
+                extension: extension.to_ascii_lowercase(),
+                kind,
+                bytes: bytes.to_vec(),
+            },
+        );
+    }
+
+    /// The bytes behind a signed link R13 handed out, as its host serves them (`None` for any
+    /// other URL). Not an API call: not recorded, and served offline too (the caller decides).
+    pub fn attachment_file(&self, url: &str) -> Option<Vec<u8>> {
+        let st = self.lock();
+        let path = url.strip_prefix(&format!("https://{ATTACHMENT_HOST}/"))?;
+        let file = path.split('?').next()?.rsplit('/').next()?;
+        let (stem, _) = file.rsplit_once('.')?;
+        let (_, key) = stem.split_once('-')?;
+        st.attachments.get(key).map(|a| a.bytes.clone())
+    }
+
     // -- failure injection -----------------------------------------------------------------------
 
     /// The `n`th write from now (1 = the next one) fails with `error` and changes nothing.
@@ -1678,6 +1736,38 @@ impl GitHub for FakeGitHub {
             let mut users = st.repos[r].assignable.clone();
             users.sort_by(|a, b| a.login.cmp(&b.login));
             Ok(users)
+        })
+    }
+
+    fn attachment_links(&self, subjects: &[String]) -> Result<Vec<AttachmentLink>> {
+        self.read(OperationId::R13, subjects.join(","), |st| {
+            // A fresh signature on every read, as GitHub's links expire within minutes.
+            let jwt = st.reads.len();
+            let mut links: Vec<AttachmentLink> = Vec::new();
+            for subject in subjects {
+                let Some(body) = st.body_of(subject) else {
+                    continue;
+                };
+                for key in attachment_keys(body) {
+                    let Some(a) = st.attachments.get(&key) else {
+                        continue;
+                    };
+                    if links.iter().any(|link| link.key == key) {
+                        continue;
+                    }
+                    links.push(AttachmentLink {
+                        subject: subject.clone(),
+                        url: format!(
+                            "https://{ATTACHMENT_HOST}/1000001/{}-{key}.{}?jwt=fake.{jwt}",
+                            a.number, a.extension
+                        ),
+                        key,
+                        kind: a.kind,
+                        extension: a.extension.clone(),
+                    });
+                }
+            }
+            Ok(links)
         })
     }
 

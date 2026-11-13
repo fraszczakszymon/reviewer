@@ -617,3 +617,69 @@ fn assignees_are_set_by_user_id_at_most_ten() {
     ));
     assert_eq!(gh.write_operations().len(), 15);
 }
+
+#[test]
+fn attachment_links_point_at_uploaded_files_in_the_bodies_asked_about() {
+    const SHOT: &str = "5E1F0C2A-7B3D-4C8E-9A6F-0D2B4E6A8C10";
+    const CLIP: &str = "9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a";
+    const MISSING: &str = "00000000-0000-4000-8000-000000000000";
+    let (gh, pr) = setup();
+    gh.add_attachment(SHOT, "png", b"\x89PNG fake");
+    gh.add_attachment(CLIP, "mp4", b"fake mp4");
+    gh.set_body(
+        &pr,
+        &format!("<img src=\"https://github.com/user-attachments/assets/{SHOT}\" />"),
+    );
+    let comment = gh.add_conversation_comment(
+        &pr,
+        "alice",
+        &format!(
+            "https://github.com/user-attachments/assets/{CLIP}\n\n\
+             ![again](https://github.com/user-attachments/assets/{SHOT})\n\
+             ![never uploaded](https://github.com/user-attachments/assets/{MISSING})"
+        ),
+    );
+    let thread = gh.add_thread(&pr, NewThread::line("a.rs", 1, "No pictures here"));
+
+    let subjects = vec![
+        gh.pull_request_id(&pr),
+        comment.clone(),
+        thread.comment_id,
+        "IC_deleted".to_owned(),
+    ];
+    let links = gh.attachment_links(&subjects).unwrap();
+    let found: Vec<_> = links
+        .iter()
+        .map(|l| (l.subject.clone(), l.key.clone(), l.kind))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                gh.pull_request_id(&pr),
+                SHOT.to_lowercase(),
+                AttachmentKind::Image
+            ),
+            (comment, CLIP.to_owned(), AttachmentKind::Video),
+        ]
+    );
+    // The links work, until the next read hands out new ones.
+    assert!(links.iter().all(|l| {
+        l.url
+            .starts_with("https://private-user-images.githubusercontent.com/")
+    }));
+    assert_eq!(
+        gh.attachment_file(&links[1].url).as_deref(),
+        Some(&b"fake mp4"[..])
+    );
+    assert_eq!(gh.attachment_file("https://example.com/x.png"), None);
+    let again = gh.attachment_links(&subjects).unwrap();
+    assert_ne!(again[0].url, links[0].url);
+    assert_eq!(gh.read_operations(), [R13, R13]);
+
+    gh.set_offline(true);
+    assert!(matches!(
+        gh.attachment_links(&subjects),
+        Err(Error::Offline { .. })
+    ));
+}

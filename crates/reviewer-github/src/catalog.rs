@@ -13,7 +13,7 @@ pub enum Access {
 #[rustfmt::skip]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum OperationId {
-    R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12,
+    R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13,
     W1, W2, W3, W4, W5, W6, W7, W8, W9, W10,
 }
 
@@ -78,6 +78,8 @@ pub const OPERATIONS: &[Operation] = &[
         "pr<i>: repository(owner, name) { pullRequest(number) { statusCheckRollup { state contexts { counts by state } } } }"),
     op(R12, Read, "People who can be assigned to the repository's PRs (login, name, avatar)", "assigning someone from the PR list", "GraphQL repository.assignableUsers, paginated", "Metadata: read",
         "repository(owner, name) { assignableUsers(first: 100, after) { nodes { id login name avatarUrl(size: 64) } pageInfo } }"),
+    op(R13, Read, "Attachment links of comments (images and videos, as short-lived signed links); each file is then downloaded from its signed link, without credentials", "sync, for comments whose attachments aren't on this Mac yet", "GraphQL nodes(ids) { bodyHTML }", "Pull requests: read, or Issues: read",
+        "nodes(ids: [...]) { ... on IssueComment { id bodyHTML } ... on PullRequestReview { id bodyHTML } ... on PullRequestReviewComment { id bodyHTML } ... on PullRequest { id bodyHTML } }"),
     op(W1, Write, "Start a pending review at the pinned head", "publish", "addPullRequestReview(commitOID)", "Pull requests: write",
         "addPullRequestReview(input: { pullRequestId, commitOID })"),
     op(W2, Write, "Add a line, multi-line or file-level thread", "publish", "addPullRequestReviewThread(subjectType, pullRequestReviewId)", "Pull requests: write",
@@ -116,8 +118,8 @@ mod tests {
         assert_eq!(
             ids,
             vec![
-                R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, W1, W2, W3, W4, W5, W6, W7, W8,
-                W9, W10
+                R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, W1, W2, W3, W4, W5, W6, W7,
+                W8, W9, W10
             ]
         );
         for o in OPERATIONS {

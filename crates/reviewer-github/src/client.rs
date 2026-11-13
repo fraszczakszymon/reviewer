@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::api::{GitHub, WriteObserver, WriteRequest};
+use crate::attachments::{self, AttachmentLink};
 use crate::catalog::{self, Access, OperationId};
 use crate::error::{Error, GraphQlError, Result};
 use crate::gh::GhTransport;
@@ -234,6 +235,12 @@ impl<T: Transport> Client<T> {
 fn is_per_alias(e: &GraphQlError) -> bool {
     (e.is_kind("NOT_FOUND") || e.is_kind("FORBIDDEN"))
         && e.path.first().is_some_and(|p| p.starts_with("pr"))
+}
+
+/// An R13 subject that no longer resolves (deleted, or hidden from the account): its node is null.
+fn is_missing_node(e: &GraphQlError) -> bool {
+    (e.is_kind("NOT_FOUND") || e.is_kind("FORBIDDEN"))
+        && e.path.first().is_some_and(|p| p == "nodes")
 }
 
 /// Walks `path` into `data`; a null on the way means the object did not resolve.
@@ -645,6 +652,39 @@ impl<T: Transport> GitHub for Client<T> {
             None,
         )?;
         decode_all::<wire::AssignableUserWire, _>("assignable user", raw)
+    }
+
+    fn attachment_links(&self, subjects: &[String]) -> Result<Vec<AttachmentLink>> {
+        let op = OperationId::R13;
+        let mut links: Vec<AttachmentLink> = Vec::new();
+        for chunk in subjects.chunks(queries::MAX_NODES) {
+            let vars = json!({ "ids": chunk });
+            let data = match self.request(op, Access::Read, queries::ATTACHMENT_LINKS, &vars) {
+                Ok(data) => data,
+                Err(Error::GraphQl {
+                    errors,
+                    data: Some(data),
+                }) if errors.iter().all(is_missing_node) => data,
+                Err(Error::GraphQl { errors, data }) => {
+                    return Err(classify_graphql_errors(errors, data));
+                }
+                Err(e) => return Err(e),
+            };
+            let nodes: Vec<Option<wire::RenderedBody>> =
+                decode("R13", take_path(data, &["nodes"], op)?)?;
+            // Nodes of other types come back without the fields asked for.
+            for node in nodes.into_iter().flatten() {
+                let (Some(id), Some(html)) = (node.id, node.body_html) else {
+                    continue;
+                };
+                for link in attachments::links_in_html(&id, &html) {
+                    if !links.iter().any(|known| known.key == link.key) {
+                        links.push(link);
+                    }
+                }
+            }
+        }
+        Ok(links)
     }
 
     fn set_assigned(&self, input: &SetAssigned) -> Result<Assignment> {

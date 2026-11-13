@@ -97,6 +97,17 @@ esac
         core
     }
 
+    /// Opens the core as [`Scenario::open_core`] does, with `customize` adding to its config
+    /// (e.g. a stub attachment fetcher).
+    pub fn open_core_with(&self, customize: impl FnOnce(CoreConfig) -> CoreConfig) -> Core {
+        let config = CoreConfig::new(self.data.path())
+            .tools(self.tools())
+            .github(Arc::new(self.github.clone()));
+        let core = Core::open(customize(config)).expect("open core");
+        self.github.set_write_observer(core.audit_observer());
+        core
+    }
+
     /// Opens the core with an LLM provider, as the app does once an Anthropic key is set. Tests
     /// pass a `FakeProvider`: they never reach the real API.
     pub fn open_core_with_llm(&self, llm: SharedLlm) -> Core {

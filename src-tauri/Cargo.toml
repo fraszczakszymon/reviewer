@@ -15,7 +15,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 reviewer-core.workspace = true
 serde.workspace = true
-tauri = { version = "2", features = [] }
+# `protocol-asset`: attachment files reach the webview as `asset:` URLs (scoped in tauri.conf.json).
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
 reviewer-llm.workspace = true
 reviewer-github.workspace = true

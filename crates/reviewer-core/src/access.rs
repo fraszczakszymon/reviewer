@@ -10,7 +10,7 @@
 //! `read_only`; then publishing and "Send now" are refused with [`CoreError::ReadOnly`] before
 //! anything is sent. Drafts and outbox items are still saved and queued.
 //!
-//! **Test connection** ([`Core::test_github_connection`]) runs every *read* operation (R1–R12)
+//! **Test connection** ([`Core::test_github_connection`]) runs every *read* operation (R1–R13)
 //! and reports pass or fail for each, naming the permission a failed one needs. It never writes:
 //! write permission can't be probed without writing, so it is learned on the first write.
 
@@ -19,12 +19,12 @@ use std::sync::{Arc, RwLock};
 
 use reviewer_github::catalog::{self, OPERATIONS, OperationId};
 use reviewer_github::{
-    AddPrComment, AddReviewReply, AddReviewThread, AssignableUser, Assignment, CiStatus,
-    ConversationComment, CreatedComment, CreatedThread, DeleteReview, Error as GitHubError, GitHub,
-    PendingReview, PrPoll, PrRef, PullRequestDetails, PullRequestSummary, Reactions, ReplyNow,
-    RepoRef, RepositoryInfo, Review, ReviewThread, SearchFilter, SetAssigned, SetReaction,
-    SetThreadResolved, StartReview, StartedReview, SubmitReview, SubmittedReview, ThreadResolution,
-    Viewer,
+    AddPrComment, AddReviewReply, AddReviewThread, AssignableUser, Assignment, AttachmentLink,
+    CiStatus, ConversationComment, CreatedComment, CreatedThread, DeleteReview,
+    Error as GitHubError, GitHub, PendingReview, PrPoll, PrRef, PullRequestDetails,
+    PullRequestSummary, Reactions, ReplyNow, RepoRef, RepositoryInfo, Review, ReviewThread,
+    SearchFilter, SetAssigned, SetReaction, SetThreadResolved, StartReview, StartedReview,
+    SubmitReview, SubmittedReview, ThreadResolution, Viewer,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -67,7 +67,7 @@ pub struct GitHubAccess {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionCheck {
-    /// `R1`…`R12`.
+    /// `R1`…`R13`.
     pub operation: String,
     pub name: String,
     pub passed: bool,
@@ -192,6 +192,9 @@ impl GitHub for GitHubSlot {
     fn assignable_users(&self, repo: &RepoRef) -> GhResult<Vec<AssignableUser>> {
         self.current().assignable_users(repo)
     }
+    fn attachment_links(&self, subjects: &[String]) -> GhResult<Vec<AttachmentLink>> {
+        self.current().attachment_links(subjects)
+    }
 
     fn start_review(&self, input: &StartReview) -> GhResult<StartedReview> {
         self.note(self.current().start_review(input))
@@ -277,7 +280,7 @@ impl Core {
         }
     }
 
-    /// "Test connection": runs every read operation (R1–R12) against `repository_id` and one of
+    /// "Test connection": runs every read operation (R1–R13) against `repository_id` and one of
     /// its PRs, and reports pass or fail for each. Never runs a write.
     pub fn test_github_connection(
         &self,
@@ -306,7 +309,13 @@ impl Core {
                 .poll_pull_requests(std::slice::from_ref(&pr))
                 .map(drop),
         );
-        run(OperationId::R6, github.pull_request_details(&pr).map(drop));
+        let details = github.pull_request_details(&pr);
+        // R13 asks about the PR's own description, by the node id R6 reports.
+        let pr_id = match &details {
+            Ok(details) => Ok(details.summary.id.clone()),
+            Err(error) => Err(error.clone()),
+        };
+        run(OperationId::R6, details.map(drop));
         run(OperationId::R7, github.review_threads(&pr).map(drop));
         run(OperationId::R8, github.reviews(&pr).map(drop));
         run(OperationId::R9, github.conversation_comments(&pr).map(drop));
@@ -316,6 +325,10 @@ impl Core {
             github.ci_status(std::slice::from_ref(&pr)).map(drop),
         );
         run(OperationId::R12, github.assignable_users(&repo).map(drop));
+        run(
+            OperationId::R13,
+            pr_id.and_then(|id| github.attachment_links(&[id]).map(drop)),
+        );
 
         Ok(ConnectionTest {
             repository: repository.full_name,

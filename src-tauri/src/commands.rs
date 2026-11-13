@@ -10,7 +10,7 @@ use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
 use reviewer_core::{Assignable, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
-use reviewer_core::{Avatar, AvatarSource, SyncReport};
+use reviewer_core::{Avatar, AvatarSource, CachedAttachment, SyncReport};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
     DiffView, Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, MatchScope,
@@ -230,6 +230,16 @@ pub async fn disk_usage(app: AppHandle) -> Result<DiskUsage, ErrorMessage> {
 #[tauri::command]
 pub async fn compact_database(app: AppHandle) -> Result<DiskUsage, ErrorMessage> {
     with_core(app, move |core| core.compact_database()).await
+}
+
+/// What this Mac has of attachments (images and videos in comments), by key. The files are
+/// served to the webview by the asset protocol, scoped to the attachments folder.
+#[tauri::command]
+pub async fn cached_attachments(
+    app: AppHandle,
+    keys: Vec<String>,
+) -> Result<Vec<CachedAttachment>, ErrorMessage> {
+    with_core(app, move |core| core.cached_attachments(&keys)).await
 }
 
 // ─── Followed PRs ───────────────────────────────────────────────────────────

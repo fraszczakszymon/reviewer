@@ -60,6 +60,7 @@ pub fn run() {
             commands::download_avatars,
             commands::disk_usage,
             commands::compact_database,
+            commands::cached_attachments,
             commands::follow_pull_request,
             commands::unfollow_pull_request,
             commands::list_followed_pull_requests,
