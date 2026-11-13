@@ -17,6 +17,8 @@
 //!   [`diff_of_diffs`].
 //! - **Blob reads** ([`Repo::read_file`], [`Repo::read_lines`]) with gix,
 //!   offline, and a commit's file list ([`Repo::list_files`]).
+//! - **Finding a phrase** in a commit's files ([`Repo::grep`]), with
+//!   `git grep` on the tree, for the viewer's ⌘F across a PR.
 //! - **Noise files** ([`NoiseRules`], [`Repo::classify_noise`]).
 //! - **Worktrees** for the editor launcher ([`Repo::worktrees`],
 //!   [`Repo::add_managed_worktree`] …).
@@ -30,6 +32,7 @@ mod command;
 mod commits;
 mod diff;
 mod error;
+mod grep;
 mod noise;
 mod oid;
 mod repo;
@@ -48,6 +51,7 @@ pub use diff::{
     Diff, DiffDelta, DiffLine, DiffOptions, DisplayHunk, FileDiff, FileStatus, LineKind,
 };
 pub use error::{Error, Result};
+pub use grep::{Grep, GrepFile, GrepLine, GrepOptions, count_occurrences};
 pub use noise::{
     DEFAULT_NOISE_PATTERNS, NoiseAttributes, NoiseReason, NoiseRules, glob_match, is_migration,
 };
