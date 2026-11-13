@@ -58,6 +58,7 @@ pub fn run() {
             commands::refresh_pull_request_list,
             commands::cached_avatars,
             commands::download_avatars,
+            commands::cached_attachments,
             commands::follow_pull_request,
             commands::unfollow_pull_request,
             commands::list_followed_pull_requests,
