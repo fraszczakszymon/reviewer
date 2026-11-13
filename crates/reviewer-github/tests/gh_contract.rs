@@ -925,6 +925,74 @@ fn w9_assign_and_unassign() {
     assert_eq!(ops, [OperationId::W9, OperationId::W9]);
 }
 
+/// Synthetic: reacting 👍 to a conversation comment, then taking it back.
+#[test]
+fn w10_react_and_take_back() {
+    let mut gh = FakeGh::new();
+    gh.ok("w10_add_reaction.http")
+        .ok("w10_remove_reaction.http");
+    let (client, log) = observed(&gh);
+    let input = |reacted| SetReaction {
+        subject_id: "IC_kwDOsynthC001".into(),
+        content: ReactionContent::ThumbsUp,
+        reacted,
+    };
+
+    let added = client.set_reaction(&input(true)).unwrap();
+    assert_eq!(added.subject_id, "IC_kwDOsynthC001");
+    // Kinds nobody left are dropped.
+    assert_eq!(
+        added.reactions,
+        [
+            Reaction {
+                content: ReactionContent::ThumbsUp,
+                count: 2,
+                viewer_reacted: true
+            },
+            Reaction {
+                content: ReactionContent::Heart,
+                count: 1,
+                viewer_reacted: false
+            },
+        ]
+    );
+    assert!(
+        gh.body(1)["query"]
+            .as_str()
+            .unwrap()
+            .contains("addReaction")
+    );
+    assert_eq!(
+        gh.variables(1),
+        json!({"input": {"subjectId": "IC_kwDOsynthC001", "content": "THUMBS_UP"}})
+    );
+
+    let removed = client.set_reaction(&input(false)).unwrap();
+    assert!(
+        gh.body(2)["query"]
+            .as_str()
+            .unwrap()
+            .contains("removeReaction")
+    );
+    assert_eq!(removed.reactions[0].count, 1);
+    assert!(!removed.reactions[0].viewer_reacted);
+
+    let ops: Vec<_> = log.lock().unwrap().iter().map(|(op, _)| *op).collect();
+    assert_eq!(ops, [OperationId::W10, OperationId::W10]);
+}
+
+#[test]
+fn comment_reads_ask_for_reactions() {
+    for query in [
+        queries::REVIEW_THREADS,
+        queries::THREAD_COMMENTS,
+        queries::REVIEWS,
+        queries::CONVERSATION_COMMENTS,
+    ] {
+        assert!(query.contains("reactionGroups"), "{query}");
+    }
+}
+
 #[test]
 fn rejected_mutation_is_reported_to_caller_and_hook() {
     let mut gh = FakeGh::new();

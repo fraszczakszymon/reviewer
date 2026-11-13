@@ -46,6 +46,8 @@ pub struct ConversationItem {
     /// Created time (description, comments) or submitted time (reviews), RFC 3339 UTC.
     pub at: String,
     pub url: String,
+    /// Reactions people left (none on the description).
+    pub reactions: Vec<crate::reactions::Reaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

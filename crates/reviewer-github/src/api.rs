@@ -58,6 +58,8 @@ pub trait GitHub {
     fn add_pr_comment(&self, input: &AddPrComment) -> Result<CreatedComment>;
     /// W9.
     fn set_assigned(&self, input: &SetAssigned) -> Result<Assignment>;
+    /// W10.
+    fn set_reaction(&self, input: &SetReaction) -> Result<Reactions>;
 }
 
 /// A write, as passed to the [`WriteObserver`] and recorded by the fake.
@@ -72,6 +74,7 @@ pub enum WriteRequest {
     SetThreadResolved(SetThreadResolved),
     AddPrComment(AddPrComment),
     SetAssigned(SetAssigned),
+    SetReaction(SetReaction),
 }
 
 impl WriteRequest {
@@ -86,6 +89,7 @@ impl WriteRequest {
             WriteRequest::SetThreadResolved(_) => OperationId::W7,
             WriteRequest::AddPrComment(_) => OperationId::W8,
             WriteRequest::SetAssigned(_) => OperationId::W9,
+            WriteRequest::SetReaction(_) => OperationId::W10,
         }
     }
 }

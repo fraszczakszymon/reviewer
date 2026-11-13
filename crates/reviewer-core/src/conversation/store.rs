@@ -66,8 +66,9 @@ pub(crate) fn save(
         let (author, bot) = login(&review.author);
         tx.execute(
             "INSERT OR REPLACE INTO conversation_reviews
-                 (followed_pr_id, id, author_login, author_is_bot, state, body, at, url)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (followed_pr_id, id, author_login, author_is_bot, state, body, at, url,
+                  reactions)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 followed_pr_id,
                 review.id,
@@ -77,6 +78,7 @@ pub(crate) fn save(
                 review.body,
                 review.submitted_at.as_ref().unwrap_or(&review.created_at),
                 review.url,
+                reactions_json(&review.reactions)?,
             ],
         )?;
     }
@@ -84,8 +86,8 @@ pub(crate) fn save(
         let (author, bot) = login(&comment.author);
         tx.execute(
             "INSERT OR REPLACE INTO conversation_comments
-                 (followed_pr_id, id, author_login, author_is_bot, body, at, url)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                 (followed_pr_id, id, author_login, author_is_bot, body, at, url, reactions)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 followed_pr_id,
                 comment.id,
@@ -93,7 +95,8 @@ pub(crate) fn save(
                 bot,
                 comment.body,
                 comment.created_at,
-                comment.url
+                comment.url,
+                reactions_json(&comment.reactions)?,
             ],
         )?;
     }
@@ -131,6 +134,7 @@ pub(super) fn load(
                     body: row.get(0)?,
                     at: row.get(3)?,
                     url: row.get(4)?,
+                    reactions: Vec::new(),
                 })
             },
         )
@@ -139,7 +143,7 @@ pub(super) fn load(
         .collect::<Vec<_>>();
 
     let mut stmt = conn.prepare(
-        "SELECT id, author_login, author_is_bot, state, body, at, url
+        "SELECT id, author_login, author_is_bot, state, body, at, url, reactions
            FROM conversation_reviews WHERE followed_pr_id = ?1",
     )?;
     let reviews = stmt.query_map([followed_pr_id], |row| {
@@ -152,13 +156,14 @@ pub(super) fn load(
             body: row.get(4)?,
             at: row.get(5)?,
             url: row.get(6)?,
+            reactions: crate::reactions::from_column(row.get(7)?),
         })
     })?;
     for review in reviews {
         items.push(review?);
     }
     let mut stmt = conn.prepare(
-        "SELECT id, author_login, author_is_bot, body, at, url
+        "SELECT id, author_login, author_is_bot, body, at, url, reactions
            FROM conversation_comments WHERE followed_pr_id = ?1",
     )?;
     let comments = stmt.query_map([followed_pr_id], |row| {
@@ -171,6 +176,7 @@ pub(super) fn load(
             body: row.get(3)?,
             at: row.get(4)?,
             url: row.get(5)?,
+            reactions: crate::reactions::from_column(row.get(6)?),
         })
     })?;
     for comment in comments {
@@ -184,4 +190,9 @@ pub(super) fn load(
         )
         .optional()?;
     Ok(Some((items, fetched_at)))
+}
+
+fn reactions_json(reactions: &[reviewer_github::Reaction]) -> rusqlite::Result<String> {
+    serde_json::to_string(reactions)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
 }

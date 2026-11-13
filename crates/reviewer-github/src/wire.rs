@@ -444,6 +444,7 @@ pub(crate) struct Comment {
     original_commit: Option<Oid>,
     reply_to: Option<Id>,
     pull_request_review: Option<Id>,
+    reaction_groups: Option<Vec<ReactionGroupWire>>,
 }
 
 impl From<Comment> for ReviewComment {
@@ -468,6 +469,47 @@ impl From<Comment> for ReviewComment {
             diff_hunk: c.diff_hunk,
             outdated: c.outdated,
             is_minimized: c.is_minimized,
+            reactions: reactions(c.reaction_groups),
+        }
+    }
+}
+
+/// One of a subject's `reactionGroups` (GitHub lists every kind, most with nobody).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReactionGroupWire {
+    content: ReactionContent,
+    viewer_has_reacted: bool,
+    reactors: Count,
+}
+
+/// The kinds someone left, in GitHub's order.
+pub(crate) fn reactions(groups: Option<Vec<ReactionGroupWire>>) -> Vec<Reaction> {
+    groups
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|group| group.reactors.total_count > 0 || group.viewer_has_reacted)
+        .map(|group| Reaction {
+            content: group.content,
+            count: group.reactors.total_count,
+            viewer_reacted: group.viewer_has_reacted,
+        })
+        .collect()
+}
+
+/// W10's answer: the subject and its reactions afterwards.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReactionSubjectWire {
+    id: String,
+    reaction_groups: Option<Vec<ReactionGroupWire>>,
+}
+
+impl From<ReactionSubjectWire> for Reactions {
+    fn from(subject: ReactionSubjectWire) -> Self {
+        Reactions {
+            subject_id: subject.id,
+            reactions: reactions(subject.reaction_groups),
         }
     }
 }
@@ -533,6 +575,7 @@ pub(crate) struct ReviewWire {
     url: String,
     is_minimized: bool,
     commit: Option<Oid>,
+    reaction_groups: Option<Vec<ReactionGroupWire>>,
 }
 
 impl From<ReviewWire> for Review {
@@ -548,6 +591,7 @@ impl From<ReviewWire> for Review {
             commit_oid: r.commit.map(|c| c.oid),
             url: r.url,
             is_minimized: r.is_minimized,
+            reactions: reactions(r.reaction_groups),
         }
     }
 }
@@ -562,6 +606,7 @@ pub(crate) struct IssueCommentWire {
     updated_at: String,
     url: String,
     is_minimized: bool,
+    reaction_groups: Option<Vec<ReactionGroupWire>>,
 }
 
 impl From<IssueCommentWire> for ConversationComment {
@@ -574,6 +619,7 @@ impl From<IssueCommentWire> for ConversationComment {
             updated_at: c.updated_at,
             url: c.url,
             is_minimized: c.is_minimized,
+            reactions: reactions(c.reaction_groups),
         }
     }
 }

@@ -52,6 +52,7 @@ pub mod ordering;
 pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
+pub mod reactions;
 pub mod registry;
 pub mod repo_settings;
 pub mod review_state;
@@ -106,12 +107,14 @@ pub use pull_requests::{
     CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList,
     PullRequestRow,
 };
+pub use reactions::Reaction;
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use repo_settings::{NoiseFile, NoiseSettings, NoiseSource};
 pub use review_state::{
     AppliedBlock, AppliedSource, AppliedState, BlockId, DiffOfDiffsChange, DiffOfDiffsLine,
     FileProgress, MatchScope, ReopenedBlock, ReviewProgress, ReviewState,
 };
+pub use reviewer_github::ReactionContent;
 pub use reviewer_github::catalog::{Access, OperationId};
 pub use sync::{
     FollowedPrId, NewerRevision, REFS_KEPT_DAYS, SyncProblem, SyncReport, SyncStatus, SyncedPr,

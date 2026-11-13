@@ -264,6 +264,12 @@ pub(crate) fn summarize(request: &WriteRequest) -> String {
                 &i.login
             }
         ),
+        WriteRequest::SetReaction(i) => format!(
+            "{} {} on {}",
+            if i.reacted { "react" } else { "take back" },
+            reaction_name(i.content),
+            i.subject_id
+        ),
     }
 }
 
@@ -287,6 +293,21 @@ fn excerpt(text: &str) -> String {
         format!("{head}…")
     } else {
         head
+    }
+}
+
+/// A reaction as the audit log names it.
+fn reaction_name(content: reviewer_github::ReactionContent) -> &'static str {
+    use reviewer_github::ReactionContent::*;
+    match content {
+        ThumbsUp => "👍",
+        ThumbsDown => "👎",
+        Laugh => "😄",
+        Hooray => "🎉",
+        Confused => "😕",
+        Heart => "❤️",
+        Rocket => "🚀",
+        Eyes => "👀",
     }
 }
 

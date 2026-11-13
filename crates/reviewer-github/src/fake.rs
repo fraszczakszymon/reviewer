@@ -293,6 +293,47 @@ fn review_status(reviews: &[Review]) -> ReviewStatus {
     ReviewStatus::from_github(None, latest.into_iter().map(|(_, state)| state))
 }
 
+/// Adds one reaction of `content` (yours with `viewer`) to a subject's, or (`add` false) takes one
+/// back; kinds nobody's left disappear.
+fn react(reactions: &mut Vec<Reaction>, content: ReactionContent, add: bool, viewer: bool) {
+    let at = reactions.iter().position(|r| r.content == content);
+    match (at, add) {
+        (Some(at), true) => {
+            let reaction = &mut reactions[at];
+            if !(viewer && reaction.viewer_reacted) {
+                reaction.count += 1;
+                reaction.viewer_reacted |= viewer;
+            }
+        }
+        (None, true) => reactions.push(Reaction {
+            content,
+            count: 1,
+            viewer_reacted: viewer,
+        }),
+        (Some(at), false) => {
+            let reaction = &mut reactions[at];
+            if !viewer || reaction.viewer_reacted {
+                reaction.count = reaction.count.saturating_sub(1);
+                if viewer {
+                    reaction.viewer_reacted = false;
+                }
+            }
+            if reaction.count == 0 {
+                reactions.remove(at);
+            }
+        }
+        (None, false) => {}
+    }
+}
+
+/// A reaction's subject inside `State`: a review, a thread comment or a conversation comment.
+#[derive(Clone, Copy)]
+enum SubjectAt {
+    Review(At, usize),
+    ThreadComment(At, usize, usize),
+    Comment(At, usize),
+}
+
 /// Where a PR lives inside `State`.
 #[derive(Clone, Copy)]
 struct At {
@@ -360,6 +401,37 @@ impl State {
                 ),
             })?;
         Ok(At { repo, pr: idx })
+    }
+
+    /// The review, thread comment or conversation comment with node id `id`.
+    fn find_subject(&self, id: &str) -> Result<SubjectAt> {
+        for (r, repo) in self.repos.iter().enumerate() {
+            for (p, pr) in repo.prs.iter().enumerate() {
+                let at = At { repo: r, pr: p };
+                if let Some(i) = pr.reviews.iter().position(|x| x.id == id) {
+                    return Ok(SubjectAt::Review(at, i));
+                }
+                if let Some(i) = pr.comments.iter().position(|x| x.id == id) {
+                    return Ok(SubjectAt::Comment(at, i));
+                }
+                for (t, thread) in pr.threads.iter().enumerate() {
+                    if let Some(i) = thread.comments.iter().position(|x| x.id == id) {
+                        return Ok(SubjectAt::ThreadComment(at, t, i));
+                    }
+                }
+            }
+        }
+        Err(not_found(id))
+    }
+
+    fn subject_reactions(&mut self, at: SubjectAt) -> &mut Vec<Reaction> {
+        match at {
+            SubjectAt::Review(at, i) => &mut self.pr_mut(at).reviews[i].reactions,
+            SubjectAt::Comment(at, i) => &mut self.pr_mut(at).comments[i].reactions,
+            SubjectAt::ThreadComment(at, t, i) => {
+                &mut self.pr_mut(at).threads[t].comments[i].reactions
+            }
+        }
     }
 
     fn find_pr_by_id(&self, id: &str) -> Result<At> {
@@ -525,6 +597,7 @@ impl State {
             commit_oid,
             url,
             is_minimized: false,
+            reactions: Vec::new(),
         });
         id
     }
@@ -568,6 +641,7 @@ impl State {
             diff_hunk: first.map(|c| c.diff_hunk.clone()).unwrap_or_default(),
             outdated: t.is_outdated,
             is_minimized: false,
+            reactions: Vec::new(),
         };
         self.pr_mut(at).threads[thread].comments.push(comment);
         Ok(id)
@@ -946,6 +1020,15 @@ impl FakeGitHub {
         }
     }
 
+    /// Someone else reacts to a review, thread comment or conversation comment (by node id).
+    pub fn add_reaction(&self, subject_id: &str, content: ReactionContent) {
+        let mut st = self.lock();
+        let at = st
+            .find_subject(subject_id)
+            .expect("no such comment or review");
+        react(st.subject_reactions(at), content, true, false);
+    }
+
     /// Someone submits a review (e.g. a bot's walkthrough). Returns its id.
     pub fn add_review(
         &self,
@@ -998,6 +1081,7 @@ impl FakeGitHub {
                 updated_at: now,
                 url,
                 is_minimized: false,
+                reactions: Vec::new(),
             });
             id
         })
@@ -1623,6 +1707,22 @@ impl GitHub for FakeGitHub {
         )
     }
 
+    fn set_reaction(&self, input: &SetReaction) -> Result<Reactions> {
+        self.write(
+            WriteRequest::SetReaction(input.clone()),
+            |st| {
+                let at = st.find_subject(&input.subject_id)?;
+                let reactions = st.subject_reactions(at);
+                react(reactions, input.content, input.reacted, true);
+                Ok(Reactions {
+                    subject_id: input.subject_id.clone(),
+                    reactions: reactions.clone(),
+                })
+            },
+            |r| r.subject_id.clone(),
+        )
+    }
+
     fn add_pr_comment(&self, input: &AddPrComment) -> Result<CreatedComment> {
         self.write(
             WriteRequest::AddPrComment(input.clone()),
@@ -1640,6 +1740,7 @@ impl GitHub for FakeGitHub {
                     updated_at: now,
                     url: url.clone(),
                     is_minimized: false,
+                    reactions: Vec::new(),
                 });
                 Ok(CreatedComment {
                     comment_id: id,

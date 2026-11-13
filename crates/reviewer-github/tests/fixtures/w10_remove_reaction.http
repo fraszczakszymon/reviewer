@@ -1,0 +1,9 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4969
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 31
+
+{"data":{"removeReaction":{"subject":{"id":"IC_kwDOsynthC001","reactionGroups":[{"content":"THUMBS_UP","viewerHasReacted":false,"reactors":{"totalCount":1}},{"content":"THUMBS_DOWN","viewerHasReacted":false,"reactors":{"totalCount":0}},{"content":"HEART","viewerHasReacted":false,"reactors":{"totalCount":1}}]}}}}

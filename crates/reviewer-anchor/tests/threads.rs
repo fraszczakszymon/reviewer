@@ -60,6 +60,7 @@ fn thread(r: Reported<'_>) -> ReviewThread {
             diff_hunk: r.diff_hunk,
             outdated: r.outdated,
             is_minimized: false,
+            reactions: Vec::new(),
         }],
     }
 }

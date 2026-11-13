@@ -21,9 +21,10 @@ use reviewer_github::catalog::{self, OPERATIONS, OperationId};
 use reviewer_github::{
     AddPrComment, AddReviewReply, AddReviewThread, AssignableUser, Assignment, CiStatus,
     ConversationComment, CreatedComment, CreatedThread, DeleteReview, Error as GitHubError, GitHub,
-    PendingReview, PrPoll, PrRef, PullRequestDetails, PullRequestSummary, ReplyNow, RepoRef,
-    RepositoryInfo, Review, ReviewThread, SearchFilter, SetAssigned, SetThreadResolved,
-    StartReview, StartedReview, SubmitReview, SubmittedReview, ThreadResolution, Viewer,
+    PendingReview, PrPoll, PrRef, PullRequestDetails, PullRequestSummary, Reactions, ReplyNow,
+    RepoRef, RepositoryInfo, Review, ReviewThread, SearchFilter, SetAssigned, SetReaction,
+    SetThreadResolved, StartReview, StartedReview, SubmitReview, SubmittedReview, ThreadResolution,
+    Viewer,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -219,6 +220,9 @@ impl GitHub for GitHubSlot {
 
     fn set_assigned(&self, input: &SetAssigned) -> GhResult<Assignment> {
         self.note(self.current().set_assigned(input))
+    }
+    fn set_reaction(&self, input: &SetReaction) -> GhResult<Reactions> {
+        self.note(self.current().set_reaction(input))
     }
 }
 

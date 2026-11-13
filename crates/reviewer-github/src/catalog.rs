@@ -14,7 +14,7 @@ pub enum Access {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub enum OperationId {
     R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12,
-    W1, W2, W3, W4, W5, W6, W7, W8, W9,
+    W1, W2, W3, W4, W5, W6, W7, W8, W9, W10,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -96,6 +96,8 @@ pub const OPERATIONS: &[Operation] = &[
         "addComment(input: { subjectId: <PR node id>, body })"),
     op(W9, Write, "Assign or unassign someone on a PR", "the PR list's assignee menu", "addAssigneesToAssignable / removeAssigneesFromAssignable", "Pull requests: write, or Issues: write",
         "addAssigneesToAssignable(input: { assignableId: <PR node id>, assigneeIds: [<user node id>] }) { assignable { ... on PullRequest { assignees(first: 10) { nodes { login avatarUrl } } } } }"),
+    op(W10, Write, "React to a comment, or take your reaction back", "the reactions under comments in Discussions and threads", "addReaction / removeReaction", "Pull requests: write, or Issues: write",
+        "addReaction(input: { subjectId: <comment or review node id>, content }) { subject { reactionGroups { content viewerHasReacted reactors { totalCount } } } }"),
 ];
 
 /// The catalog entry for `id`.
@@ -115,7 +117,7 @@ mod tests {
             ids,
             vec![
                 R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, W1, W2, W3, W4, W5, W6, W7, W8,
-                W9
+                W9, W10
             ]
         );
         for o in OPERATIONS {

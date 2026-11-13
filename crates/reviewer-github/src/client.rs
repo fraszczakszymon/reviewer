@@ -345,6 +345,7 @@ pub(crate) fn validate_write(request: &WriteRequest) -> Result<()> {
             need(&i.pull_request_id, "pull request id")?;
             need(&i.user_id, "user id")
         }
+        WriteRequest::SetReaction(i) => need(&i.subject_id, "comment id"),
     }
 }
 
@@ -667,6 +668,28 @@ impl<T: Transport> GitHub for Client<T> {
                 Ok(wire::decode::<wire::AssignableWire>("W9", assignable)?.into())
             },
             |a: &Assignment| &a.pull_request_id,
+        )
+    }
+
+    fn set_reaction(&self, input: &SetReaction) -> Result<Reactions> {
+        let (query, field) = if input.reacted {
+            (queries::ADD_REACTION, "addReaction")
+        } else {
+            (queries::REMOVE_REACTION, "removeReaction")
+        };
+        let vars = json!({ "input": { "subjectId": input.subject_id, "content": input.content } });
+        self.write(
+            WriteRequest::SetReaction(input.clone()),
+            query,
+            vars,
+            |data| {
+                let subject = data
+                    .pointer(&format!("/{field}/subject"))
+                    .cloned()
+                    .ok_or_else(|| Error::malformed("W10", "no subject"))?;
+                Ok(wire::decode::<wire::ReactionSubjectWire>("W10", subject)?.into())
+            },
+            |r: &Reactions| &r.subject_id,
         )
     }
 

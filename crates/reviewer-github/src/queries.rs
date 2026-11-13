@@ -58,6 +58,7 @@ fragment ReviewCommentFields on PullRequestReviewComment {
   body createdAt updatedAt url state outdated isMinimized
   path line startLine originalLine originalStartLine diffHunk
   commit { oid } originalCommit { oid } replyTo { id } pullRequestReview { id }
+  reactionGroups { content viewerHasReacted reactors { totalCount } }
 }
 "
         )
@@ -165,6 +166,7 @@ query Reviews($owner: String!, $name: String!, $number: Int!, $after: String) {
     actor!(),
     "
           state body createdAt submittedAt updatedAt url isMinimized commit { oid }
+          reactionGroups { content viewerHasReacted reactors { totalCount } }
         }
       }
     }
@@ -184,6 +186,7 @@ query ConversationComments($owner: String!, $name: String!, $number: Int!, $afte
     actor!(),
     "
           body createdAt updatedAt url isMinimized
+          reactionGroups { content viewerHasReacted reactors { totalCount } }
         }
       }
     }
@@ -319,6 +322,20 @@ pub const REMOVE_ASSIGNEES: &str = "
 mutation RemoveAssignees($input: RemoveAssigneesFromAssignableInput!) {
   removeAssigneesFromAssignable(input: $input) {
     assignable { ... on PullRequest { id assignees(first: 10) { nodes { login avatarUrl(size: 64) } } } }
+  }
+}";
+
+pub const ADD_REACTION: &str = "
+mutation AddReaction($input: AddReactionInput!) {
+  addReaction(input: $input) {
+    subject { id reactionGroups { content viewerHasReacted reactors { totalCount } } }
+  }
+}";
+
+pub const REMOVE_REACTION: &str = "
+mutation RemoveReaction($input: RemoveReactionInput!) {
+  removeReaction(input: $input) {
+    subject { id reactionGroups { content viewerHasReacted reactors { totalCount } } }
   }
 }";
 

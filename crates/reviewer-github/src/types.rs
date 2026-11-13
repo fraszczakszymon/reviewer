@@ -381,6 +381,9 @@ pub struct ReviewComment {
     pub diff_hunk: String,
     pub outdated: bool,
     pub is_minimized: bool,
+    /// Reactions people left (none read: empty).
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
 }
 
 /// R7. `id` is the thread node id used by replies (W3, W6) and resolves (W7).
@@ -479,6 +482,9 @@ pub struct Review {
     pub commit_oid: Option<String>,
     pub url: String,
     pub is_minimized: bool,
+    /// Reactions people left (none read: empty).
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
 }
 
 /// R9: a top-level PR conversation comment.
@@ -491,6 +497,9 @@ pub struct ConversationComment {
     pub updated_at: String,
     pub url: String,
     pub is_minimized: bool,
+    /// Reactions people left (none read: empty).
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -681,6 +690,46 @@ pub struct AssignableUser {
     pub name: Option<String>,
     /// Their [`AVATAR_SIZE`]-pixel avatar.
     pub avatar_url: Option<String>,
+}
+
+/// GitHub's reactions (the emoji under a comment).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ReactionContent {
+    ThumbsUp,
+    ThumbsDown,
+    Laugh,
+    Hooray,
+    Confused,
+    Heart,
+    Rocket,
+    Eyes,
+}
+
+/// One kind of reaction on a comment: how many people left it, and whether you're one of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reaction {
+    pub content: ReactionContent,
+    pub count: u64,
+    pub viewer_reacted: bool,
+}
+
+/// W10: react to a comment (a review comment, a review, or a conversation comment), or take the
+/// reaction back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetReaction {
+    /// The comment's (or review's) node id.
+    pub subject_id: String,
+    pub content: ReactionContent,
+    /// Add the reaction (`false`: remove yours).
+    pub reacted: bool,
+}
+
+/// What W10 left: the comment's reactions afterwards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reactions {
+    pub subject_id: String,
+    pub reactions: Vec<Reaction>,
 }
 
 /// W9: assign one person to a PR, or unassign them.

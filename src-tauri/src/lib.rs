@@ -72,6 +72,7 @@ pub fn run() {
             commands::revision_commits,
             commands::sync_now,
             commands::sync_followed_pull_request,
+            commands::set_reaction,
             commands::sync_progress,
             commands::newer_revision,
             commands::review_state,

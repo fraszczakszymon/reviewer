@@ -214,6 +214,8 @@ pub struct ThreadComment {
     /// The review it was submitted with (the Discussions tab groups threads under the review
     /// their first comment came with, as GitHub does).
     pub review_id: Option<String>,
+    /// Reactions people left.
+    pub reactions: Vec<crate::reactions::Reaction>,
 }
 
 impl Core {
@@ -442,6 +444,7 @@ fn thread_view(
                 is_minimized: comment.is_minimized,
                 is_new: !seen.contains(&comment.id) && !author.is_some_and(|a| is_viewer(&a.login)),
                 review_id: comment.review_id.clone(),
+                reactions: crate::reactions::reactions_of(&comment.reactions),
             }
         })
         .collect();

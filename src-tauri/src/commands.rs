@@ -411,6 +411,22 @@ pub async fn sync_followed_pull_request(
     .await
 }
 
+/// Reacts to a comment or review of a PR (W10), or takes your reaction back.
+#[tauri::command]
+pub async fn set_reaction(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    subject_id: String,
+    content: reviewer_core::ReactionContent,
+    reacted: bool,
+) -> Result<Vec<reviewer_core::Reaction>, ErrorMessage> {
+    with_core(app, move |core| {
+        core.set_reaction(repository_id, number, &subject_id, content, reacted)
+    })
+    .await
+}
+
 /// Whether a sync is running, and the last one's result.
 #[tauri::command]
 pub fn sync_progress(app: AppHandle) -> SyncProgress {
