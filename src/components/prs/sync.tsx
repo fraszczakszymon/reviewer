@@ -10,7 +10,8 @@ import {
 } from "../../lib/core";
 import { IconButton } from "../ui";
 import { absoluteTime, relativeTime, useNow } from "./format";
-import { CloudOfflineIcon, DotIcon, RefreshIcon } from "./icons";
+import { CloudOfflineIcon } from "@primer/octicons-react";
+import { DotIcon, RefreshIcon } from "./icons";
 
 /**
  * Every followed PR, for badges deep in the tree (the PR list) without threading props through
@@ -114,8 +115,7 @@ export function ConnectionIcon({
   if (connection === "offline" && !syncing) {
     return (
       <CloudOfflineIcon
-        width={size}
-        height={size}
+        size={size}
         className={clsx("shrink-0 text-accent", className)}
       />
     );
