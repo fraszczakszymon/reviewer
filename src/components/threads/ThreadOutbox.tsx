@@ -59,7 +59,11 @@ export function useThreadOutbox({
 }): ThreadOutbox {
   const { repositoryId, number } = pr;
   // Read-only credentials can't send now either: like offline, everything queues.
-  const offline = useOffline() || useReadOnly();
+  // Both hooks run on every render (`||` would skip the second while offline, and React needs
+  // the same hooks in the same order each time).
+  const disconnected = useOffline();
+  const readOnly = useReadOnly();
+  const offline = disconnected || readOnly;
   const [replying, setReplying] = useState<ReadonlySet<string>>(() => new Set());
   const [notices, setNotices] = useState<ReadonlyMap<string, string>>(() => new Map());
 

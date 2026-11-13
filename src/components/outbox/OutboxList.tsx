@@ -25,7 +25,11 @@ export function OutboxSection({
   onOpenPr: (pr: PrKey) => void;
 }) {
   const { groups, count, error } = useAllOutbox(followed);
-  const offline = useOffline() || useReadOnly();
+  // Both hooks run on every render (`||` would skip the second while offline, and React needs
+  // the same hooks in the same order each time).
+  const disconnected = useOffline();
+  const readOnly = useReadOnly();
+  const offline = disconnected || readOnly;
   if (!error && (groups === null || groups.length === 0)) return null;
 
   return (
