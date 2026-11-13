@@ -881,6 +881,8 @@ function PrRow({
       className={clsx(
         "group flex items-center gap-2 py-2 pr-3",
         followed && "cursor-pointer hover:bg-fg/[0.03] focus-visible:bg-accent/10 focus-visible:outline-none",
+        // ⌘ held: one not followed highlights too (⌘-click follows and opens it).
+        !followed && !busy && "[[data-command]_&]:cursor-pointer [[data-command]_&]:hover:bg-fg/[0.03]",
         dimmed && "opacity-55",
       )}
       style={{ paddingLeft: 12 + depth * 22 }}
