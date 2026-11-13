@@ -11,14 +11,14 @@ import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
 import { useDraftsChanged } from "./components/drafts/store";
 import { TriagePanelHost } from "./components/triage/TriagePanel";
 import { Tooltips } from "./components/Tooltips";
+import { MenuHost } from "./components/menu";
+import { DialogHost, confirmRemoveRepository, confirmUnfollowPullRequest } from "./components/dialogs";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
 import { VIEWER_PANEL_OPEN, togglePreference } from "./components/diff/preferences";
 import {
-  confirmRemoveRepository,
-  confirmUnfollowPullRequest,
   core,
   errorMessage,
   pickRepositoryFolder,
@@ -401,6 +401,8 @@ export default function App() {
     <div className="flex h-full">
       <ShortcutsOverlay />
       <Tooltips />
+      <MenuHost />
+      <DialogHost />
       <Sidebar
         repositories={repositories}
         homeOpen={view === "home"}

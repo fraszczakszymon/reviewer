@@ -160,7 +160,7 @@ export function DraftCard({
         {extra}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           <CardButton onClick={onEdit}>Edit</CardButton>
-          <CardButton danger={confirming} onClick={remove}>
+          <CardButton destructive danger={confirming} onClick={remove}>
             {confirming ? "Delete?" : "Delete"}
           </CardButton>
         </span>
@@ -181,10 +181,14 @@ export function DraftCard({
 
 function CardButton({
   danger = false,
+  destructive = false,
   onClick,
   children,
 }: {
+  /** Armed: the next click deletes. */
   danger?: boolean;
+  /** It deletes: red. */
+  destructive?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -197,7 +201,11 @@ function CardButton({
       }}
       className={clsx(
         "h-6 rounded px-1.5 text-xs font-medium",
-        danger ? "bg-danger/15 text-danger" : "text-muted hover:bg-fg/10 hover:text-fg",
+        danger
+          ? "bg-danger/15 text-danger"
+          : destructive
+            ? "text-danger hover:bg-danger/10"
+            : "text-muted hover:bg-fg/10 hover:text-fg",
       )}
     >
       {children}

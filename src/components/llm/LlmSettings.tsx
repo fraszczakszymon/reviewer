@@ -2,6 +2,7 @@
  * Settings › LLM: the Anthropic API key (kept in the macOS Keychain), the model and the prompt
  * cache TTL. Nothing here calls the API except the "Test key" button.
  */
+import { Select } from "../Select";
 import { useEffect, useState } from "react";
 import {
   core,
@@ -93,19 +94,16 @@ export function LlmSettingsSection() {
             Cache TTL
           </label>
           <div className="flex items-center gap-3">
-            <select
+            <Select<CacheTtl>
               id="llm-cache-ttl"
-              className="h-7 rounded-md border border-separator bg-raised px-2 text-sm"
               value={settings?.cacheTtl ?? "FiveMinutes"}
               disabled={!settings}
-              onChange={(event) =>
-                settings &&
-                save({ ...settings, cacheTtl: event.target.value as CacheTtl })
-              }
-            >
-              <option value="FiveMinutes">5 minutes (default)</option>
-              <option value="OneHour">1 hour</option>
-            </select>
+              options={[
+                { value: "FiveMinutes", label: "5 minutes (default)" },
+                { value: "OneHour", label: "1 hour" },
+              ]}
+              onChange={(cacheTtl) => settings && save({ ...settings, cacheTtl })}
+            />
             <p className="text-subtle">
               How long a run's prompt stays cached for follow-ups. A longer TTL
               costs more to write.

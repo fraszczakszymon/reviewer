@@ -8,8 +8,6 @@
  *
  * Ranges (a selection of lines) link to all of them.
  */
-import { LogicalPosition } from "@tauri-apps/api/dpi";
-import { Menu, PredefinedMenuItem } from "@tauri-apps/api/menu";
 import type { FollowedPr } from "../../lib/core";
 
 /** Where the code lives on GitHub. */
@@ -54,21 +52,4 @@ export function permalink(repoUrl: string, commit: string, path: string, lines?:
   return `${base}#L${lines.start}${end}`;
 }
 
-export interface MenuEntry {
-  text: string;
-  /** Runs when picked. */
-  action: () => void;
-}
-
-/** A native menu at the pointer; `null` entries are separators. */
-export async function popUpMenu(at: { x: number; y: number }, entries: (MenuEntry | null)[]) {
-  const items = await Promise.all(
-    entries.map((entry, index) =>
-      entry
-        ? Promise.resolve({ id: `code-${index}`, text: entry.text, action: entry.action })
-        : PredefinedMenuItem.new({ item: "Separator" }),
-    ),
-  );
-  const menu = await Menu.new({ items });
-  await menu.popup(new LogicalPosition(at.x, at.y));
-}
+export { popUpMenu, type MenuEntry } from "../menu";

@@ -817,7 +817,9 @@ function PrRow({
       null,
     );
     if (followed) {
-      if (onUnfollow) entries.push({ text: `Unfollow #${pr.number}…`, action: onUnfollow });
+      if (onUnfollow) {
+        entries.push({ text: `Unfollow #${pr.number}…`, action: onUnfollow, danger: true });
+      }
     } else if (!busy) {
       entries.push({ text: `Follow #${pr.number}`, action: () => onFollow(false) });
       if (stackSize > 1) {

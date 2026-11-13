@@ -5,7 +5,8 @@
  */
 import clsx from "clsx";
 import type { MouseEvent } from "react";
-import { showRepositoryMenu, type Repository, type RepositoryId } from "../../lib/core";
+import { type Repository, type RepositoryId } from "../../lib/core";
+import { showRepositoryMenu } from "../repositoryMenu";
 import { ChevronDownIcon, PlusIcon, RepoIcon } from "../icons";
 import { Button, Kbd, focusRing } from "../ui";
 

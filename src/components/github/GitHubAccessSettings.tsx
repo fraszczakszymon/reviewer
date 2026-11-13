@@ -3,6 +3,7 @@
  * personal access token (kept only in the macOS Keychain), how to create that token, "Test
  * connection" (reads only, never writes) and the read-only state of a token without write access.
  */
+import { Select } from "../Select";
 import { useEffect, useState } from "react";
 import {
   core,
@@ -287,32 +288,28 @@ function TestConnection({
     <div className="rounded-lg border border-separator px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">Test connection</span>
-        <select
-          aria-label="Repository"
-          className="h-7 rounded-md border border-separator bg-raised px-2 text-sm"
-          value={repositoryId ?? ""}
-          onChange={(event) => setRepositoryId(Number(event.target.value))}
-        >
-          {repositories.length === 0 && <option value="">No repositories yet</option>}
-          {repositories.map((repository) => (
-            <option key={repository.id} value={repository.id}>
-              {repository.fullName}
-            </option>
-          ))}
-        </select>
+        <Select
+          label="Repository"
+          value={repositoryId ?? null}
+          disabled={repositories.length === 0}
+          placeholder="No repositories yet"
+          options={repositories.map((repository) => ({
+            value: repository.id,
+            label: repository.fullName,
+          }))}
+          onChange={(id) => setRepositoryId(Number(id))}
+        />
         {pullRequests.length > 0 ? (
-          <select
-            aria-label="Pull request"
-            className="h-7 max-w-64 rounded-md border border-separator bg-raised px-2 text-sm"
+          <Select
+            label="Pull request"
             value={number}
-            onChange={(event) => setNumber(event.target.value)}
-          >
-            {pullRequests.map((pr) => (
-              <option key={pr.number} value={pr.number}>
-                #{pr.number} {pr.title}
-              </option>
-            ))}
-          </select>
+            options={pullRequests.map((pr) => ({
+              value: String(pr.number),
+              label: `#${pr.number} ${pr.title}`,
+            }))}
+            onChange={setNumber}
+            className="max-w-64"
+          />
         ) : (
           <input
             aria-label="Pull request number"

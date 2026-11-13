@@ -1,19 +1,22 @@
 import clsx from "clsx";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-0";
 
-type ButtonVariant = "primary" | "secondary" | "danger";
+/**
+ * `danger`: a red outline button for a destructive action that asks first (Unfollow…);
+ * `destructive`: the solid red button that does it (a confirmation's "Unfollow").
+ */
+type ButtonVariant = "primary" | "secondary" | "danger" | "destructive";
 
-export function Button({
-  variant = "secondary",
-  className,
-  type = "button",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }) {
+export const Button = forwardRef<
+  HTMLButtonElement,
+  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant }
+>(function Button({ variant = "secondary", className, type = "button", ...props }, ref) {
   return (
     <button
+      ref={ref}
       type={type}
       className={clsx(
         "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium",
@@ -24,12 +27,13 @@ export function Button({
           "border border-separator bg-raised text-fg shadow-sm hover:bg-surface",
         variant === "danger" &&
           "border border-separator bg-raised text-danger shadow-sm hover:bg-danger/10",
+        variant === "destructive" && "bg-danger text-on-accent hover:bg-danger/90",
         className,
       )}
       {...props}
     />
   );
-}
+});
 
 export function IconButton({
   label,

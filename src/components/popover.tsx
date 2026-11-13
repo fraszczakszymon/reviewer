@@ -20,9 +20,12 @@ export function AnchoredPopover({
   label,
   onDismiss,
   className,
+  matchWidth = false,
   children,
 }: {
   anchor: HTMLElement;
+  /** At least as wide as the anchor (a select's list). */
+  matchWidth?: boolean;
   align?: "start" | "end";
   /** Accessible name of the panel. */
   label: string;
@@ -92,7 +95,10 @@ export function AnchoredPopover({
         !onDismiss && "pointer-events-none",
         className,
       )}
-      style={position ?? { left: 0, top: 0, visibility: "hidden" }}
+      style={{
+        ...(position ?? { left: 0, top: 0, visibility: "hidden" }),
+        ...(matchWidth ? { minWidth: anchor.offsetWidth } : {}),
+      }}
     >
       {children}
     </div>,

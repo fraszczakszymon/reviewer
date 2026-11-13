@@ -15,6 +15,7 @@
  * keeps waiting, flagged "Needs triage", and is never published; "Resume triage (N)" in the PR
  * header brings the flow back.
  */
+import { Select } from "../Select";
 import clsx from "clsx";
 import { ChevronLeftIcon, ChevronRightIcon, GitCompareIcon } from "@primer/octicons-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -633,27 +634,25 @@ function MovePicker({
         button for the whole file. <Kbd>Esc</Kbd> cancels. Or type it:
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
-        <select
-          aria-label="File"
+        <Select
+          label="File"
           value={path}
-          onChange={(change) => setPath(change.target.value)}
-          className="min-w-0 max-w-full flex-1 rounded border border-separator bg-window px-1 py-0.5 font-mono"
-        >
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Side"
+          size="sm"
+          mono
+          options={options.map((option) => ({ value: option, label: option }))}
+          onChange={setPath}
+          className="max-w-full flex-1"
+        />
+        <Select<DiffSide>
+          label="Side"
           value={side}
-          onChange={(change) => setSide(change.target.value as DiffSide)}
-          className="rounded border border-separator bg-window px-1 py-0.5"
-        >
-          <option value="RIGHT">New</option>
-          <option value="LEFT">Old</option>
-        </select>
+          size="sm"
+          options={[
+            { value: "RIGHT", label: "New" },
+            { value: "LEFT", label: "Old" },
+          ]}
+          onChange={setSide}
+        />
         <input
           aria-label="Lines"
           value={lines}

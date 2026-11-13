@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { Select } from "./Select";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   editors as detectEditors,
@@ -349,24 +350,20 @@ function AppSetting({
       <label htmlFor={id} className="w-24 text-sm text-muted">
         {label}
       </label>
-      <select
+      <Select
         id={id}
-        className="h-7 rounded-md border border-separator bg-raised px-2 text-sm"
         value={choice ?? ""}
         disabled={!available}
-        onChange={(event) => {
-          const value = event.target.value || null;
+        options={[
+          { value: "", label: `Automatic (${available ? automaticName : "detecting…"})` },
+          ...(available?.installed.map((app) => ({ value: app.id, label: app.name })) ?? []),
+        ]}
+        onChange={(picked) => {
+          const value = picked || null;
           setChoice(value);
           set(value);
         }}
-      >
-        <option value="">Automatic ({available ? automaticName : "detecting…"})</option>
-        {available?.installed.map((app) => (
-          <option key={app.id} value={app.id}>
-            {app.name}
-          </option>
-        ))}
-      </select>
+      />
       <p className="text-sm text-subtle">{hint}</p>
     </div>
   );

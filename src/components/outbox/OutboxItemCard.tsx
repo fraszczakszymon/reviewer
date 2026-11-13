@@ -93,7 +93,7 @@ export function OutboxItemCard({
           {item.kind !== "resolveAction" && (
             <CardButton onClick={() => setEditing(true)}>Edit</CardButton>
           )}
-          <CardButton danger={confirming} onClick={remove}>
+          <CardButton destructive danger={confirming} onClick={remove}>
             {confirming ? "Delete?" : "Delete"}
           </CardButton>
           <CardButton
@@ -239,12 +239,16 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
 
 function CardButton({
   danger = false,
+  destructive = false,
   disabled = false,
   title,
   onClick,
   children,
 }: {
+  /** Armed: the next click deletes. */
   danger?: boolean;
+  /** It deletes: red. */
+  destructive?: boolean;
   disabled?: boolean;
   title?: string;
   onClick: () => void;
@@ -261,7 +265,11 @@ function CardButton({
       }}
       className={clsx(
         "h-6 rounded px-1.5 text-xs font-medium disabled:opacity-50",
-        danger ? "bg-danger/15 text-danger" : "text-muted hover:bg-fg/10 hover:text-fg",
+        danger
+          ? "bg-danger/15 text-danger"
+          : destructive
+            ? "text-danger hover:bg-danger/10"
+            : "text-muted hover:bg-fg/10 hover:text-fg",
       )}
     >
       {children}

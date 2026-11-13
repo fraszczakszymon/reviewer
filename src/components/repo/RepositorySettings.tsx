@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { Select } from "../Select";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   core,
@@ -82,6 +83,7 @@ function NoiseSection({
           Noise files
         </h2>
         <Button
+          variant="danger"
           className="ml-auto"
           disabled={busy || !customised}
           onClick={() => void save(() => core.resetNoiseSettings(repository.id))}
@@ -324,21 +326,16 @@ function NoisePreview({
       <div className="flex items-center gap-2 border-b border-separator px-3 py-2">
         <h3 className="text-sm font-medium">Preview</h3>
         {numbers.length > 0 && (
-          <select
-            aria-label="Followed pull request to preview"
-            value={number ?? ""}
-            onChange={(event) => setChosen(Number(event.target.value))}
-            className={clsx(
-              "ml-auto h-7 min-w-0 max-w-sm rounded-md border border-separator bg-raised px-2 text-sm",
-              focusRing,
-            )}
-          >
-            {numbers.map((n) => (
-              <option key={n} value={n}>
-                #{n} {followed.get(n)?.title}
-              </option>
-            ))}
-          </select>
+          <Select
+            label="Followed pull request to preview"
+            value={number ?? null}
+            options={numbers.map((n) => ({
+              value: n,
+              label: `#${n} ${followed.get(n)?.title ?? ""}`.trim(),
+            }))}
+            onChange={setChosen}
+            className="ml-auto max-w-sm"
+          />
         )}
       </div>
       {number === null ? (

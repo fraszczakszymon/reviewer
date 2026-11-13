@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useRef, useState, type ReactNode } from "react";
-import { core, showRepositoryMenu, type FollowedPr, type Repository } from "../lib/core";
+import { core, type FollowedPr, type Repository } from "../lib/core";
+import { showRepositoryMenu } from "./repositoryMenu";
 import { displayPath } from "../lib/format";
 import {
   BranchIcon,

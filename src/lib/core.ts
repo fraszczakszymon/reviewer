@@ -7,10 +7,8 @@
  * `message` is written for the user.
  */
 import { invoke } from "@tauri-apps/api/core";
-import { LogicalPosition } from "@tauri-apps/api/dpi";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { Menu, PredefinedMenuItem } from "@tauri-apps/api/menu";
-import { ask, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 
 // ─── Types (mirror reviewer-core) ───────────────────────────────────────────
 
@@ -1746,86 +1744,6 @@ export async function pickRepositoryFolder(): Promise<string | null> {
   }
 }
 
-export async function confirmRemoveRepository(repository: Repository): Promise<boolean> {
-  return ask(
-    `${repository.fullName} disappears from Reviewer's list and its followed PRs are unfollowed. Your clone, worktrees and branches stay exactly as they are, and you can add it again any time.`,
-    {
-      title: `Remove ${repository.fullName} from Reviewer?`,
-      kind: "warning",
-      okLabel: "Remove from list",
-      cancelLabel: "Cancel",
-    },
-  );
-}
-
-// ─── Native menus ───────────────────────────────────────────────────────────
-
-/** Where a native menu pops up, in window coordinates (CSS pixels). */
-export interface MenuAnchor {
-  x: number;
-  y: number;
-}
-
-/**
- * The "Open" menu of a repository (and, with `onRemove`, its full context menu), as a native
- * macOS menu. Errors from the chosen action go to `onError`.
- */
-export async function showRepositoryMenu(
-  repository: Repository,
-  at: MenuAnchor,
-  {
-    onRemove,
-    onError,
-    folder,
-  }: {
-    onRemove?: () => void;
-    onError: (error: unknown) => void;
-    /** A worktree to open instead of the main clone. */
-    folder?: string;
-  },
-): Promise<void> {
-  const prefix = onRemove ? "Open in " : "In ";
-  const [terminal, editor] = await Promise.all([
-    resolvedTerminal().catch(() => null),
-    resolvedEditor().catch(() => null),
-  ]);
-  const items = [
-    {
-      id: "open-finder",
-      text: `${prefix}Finder`,
-      action: () => core.openRepository(repository.id, "finder", null, folder).catch(onError),
-    },
-    {
-      id: "open-terminal",
-      text: `${prefix}${terminal?.name ?? "Terminal"}`,
-      action: () =>
-        core
-          .openRepository(repository.id, "terminal", preferredTerminal(), folder)
-          .catch(onError),
-    },
-    editor
-      ? {
-          id: "open-editor",
-          text: `${prefix}${editor.name}`,
-          action: () =>
-            core
-              .openRepository(repository.id, "editor", preferredEditor(), folder)
-              .catch(onError),
-        }
-      : { id: "open-editor", text: `${prefix}IDE (none found)`, enabled: false },
-  ];
-  const menu = await Menu.new({
-    items: onRemove
-      ? [
-          ...items,
-          await PredefinedMenuItem.new({ item: "Separator" }),
-          { id: "remove", text: "Remove from List…", action: onRemove },
-        ]
-      : items,
-  });
-  await menu.popup(new LogicalPosition(at.x, at.y));
-}
-
 // ─── Terminal preference ────────────────────────────────────────────────────
 
 const TERMINAL_KEY = "reviewer.terminal";
@@ -1869,27 +1787,6 @@ export async function resolvedTerminal(): Promise<TerminalApp | null> {
     installed.find((app) => app.id === chosen) ??
     installed.find((app) => app.id === automatic) ??
     null
-  );
-}
-
-export async function confirmUnfollowPullRequest(pr: FollowedPr): Promise<boolean> {
-  // Drafts go with the PR (see reviewer-core `drafts`): say so when there are any.
-  const drafts = await core
-    .pullRequestDrafts(pr.repositoryId, pr.number)
-    .then((list) => list.length)
-    .catch(() => 0);
-  const lost =
-    drafts === 0
-      ? ""
-      : ` Your ${drafts === 1 ? "unpublished draft is" : `${drafts} unpublished drafts are`} deleted too.`;
-  return ask(
-    `Reviewer deletes the commits it fetched for #${pr.number} and everything it stored about it.${lost} Your branches and worktrees aren't touched, and you can follow it again any time.`,
-    {
-      title: `Unfollow #${pr.number}?`,
-      kind: "warning",
-      okLabel: "Unfollow",
-      cancelLabel: "Cancel",
-    },
   );
 }
 
