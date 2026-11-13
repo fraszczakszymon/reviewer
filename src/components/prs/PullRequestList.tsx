@@ -1,4 +1,10 @@
-import { CodeReviewIcon, GitPullRequestDraftIcon, PencilIcon, PersonIcon } from "@primer/octicons-react";
+import {
+  CodeReviewIcon,
+  GitPullRequestDraftIcon,
+  PencilIcon,
+  PersonAddIcon,
+  PersonIcon,
+} from "@primer/octicons-react";
 import { ToolbarIconButton } from "../diff/toolbarControls";
 import { FilterBox, useFilterShortcut } from "../FilterBox";
 import clsx from "clsx";
@@ -55,9 +61,10 @@ import { useFollowedPrsOf } from "./sync";
 // ─── Remembered preferences ─────────────────────────────────────────────────
 
 /** The lists' filters, one set for every repository (Home and each repository's list): drafts
- * shown, only PRs assigned to you, only PRs you opened. */
+ * shown, only PRs assigned to you, only PRs assigned to nobody, only PRs you opened. */
 const SHOW_DRAFTS_KEY = "reviewer.prList.showDrafts";
 const ASSIGNED_TO_ME_KEY = "reviewer.prList.assignedToMe";
+const UNASSIGNED_KEY = "reviewer.prList.unassigned";
 const MINE_KEY = "reviewer.prList.mine";
 const collapsedKey = (section: string) => `reviewer.prList.collapsed.${section}`;
 const PREFERENCE_EVENT = "reviewer:preference";
@@ -126,14 +133,25 @@ function useFoldedListStacks(): [ReadonlySet<string>, (key: string, fold: boolea
 /** The filters every PR list follows (Home's, each repository's), remembered on this Mac. */
 export function useListFilters() {
   const [drafts, setDrafts] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
-  const [assigned, setAssigned] = useRememberedFlag(ASSIGNED_TO_ME_KEY, false);
+  const [assigned, setAssignedFlag] = useRememberedFlag(ASSIGNED_TO_ME_KEY, false);
+  const [unassigned, setUnassignedFlag] = useRememberedFlag(UNASSIGNED_KEY, false);
   const [mine, setMine] = useRememberedFlag(MINE_KEY, false);
-  return { drafts, setDrafts, assigned, setAssigned, mine, setMine };
+  // Assigned to me and Unassigned exclude each other: turning one on turns the other off.
+  const setAssigned = (on: boolean) => {
+    setAssignedFlag(on);
+    if (on) setUnassignedFlag(false);
+  };
+  const setUnassigned = (on: boolean) => {
+    setUnassignedFlag(on);
+    if (on) setAssignedFlag(false);
+  };
+  return { drafts, setDrafts, assigned, setAssigned, unassigned, setUnassigned, mine, setMine };
 }
 
 /**
- * The filters as toolbar toggles, blue while on: Show drafts, Assigned to me, Mine (opened by
- * you). They apply to every repository; a PR other PRs are stacked on still shows, dimmed.
+ * The filters as toolbar toggles, blue while on: Show drafts, Assigned to me, Unassigned, Mine
+ * (opened by you). They apply to every repository; a PR other PRs are stacked on still shows,
+ * dimmed.
  */
 export function ListFilterToggles() {
   const filters = useListFilters();
@@ -156,6 +174,14 @@ export function ListFilterToggles() {
         <PersonIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
+        label="Unassigned"
+        aria-pressed={filters.unassigned}
+        active={filters.unassigned}
+        onClick={() => filters.setUnassigned(!filters.unassigned)}
+      >
+        <PersonAddIcon size={14} />
+      </ToolbarIconButton>
+      <ToolbarIconButton
         label="Mine: opened by me"
         aria-pressed={filters.mine}
         active={filters.mine}
@@ -170,7 +196,7 @@ export function ListFilterToggles() {
 /** What an empty list says, given what filters it. */
 function emptyText(
   query: string,
-  filters: { assigned: boolean; mine: boolean },
+  filters: { assigned: boolean; unassigned: boolean; mine: boolean },
   hiddenDrafts: number,
   viewerLogin: string | null,
 ): string {
@@ -180,6 +206,7 @@ function emptyText(
   const narrowed = [
     query.trim() && `matches “${query.trim()}”`,
     filters.assigned && "is assigned to you",
+    filters.unassigned && "is assigned to nobody",
     filters.mine && "was opened by you",
   ].filter(Boolean);
   if (narrowed.length > 0) return `No open PR here ${narrowed.join(" and ")}.`;
@@ -451,7 +478,8 @@ export function PullRequestList({
     const member = (row: PullRequestRow) =>
       matchesQuery(row, words) &&
       (!filters.mine || row.byViewer) &&
-      (!filters.assigned || assignedToViewer(row));
+      (!filters.assigned || assignedToViewer(row)) &&
+      (!filters.unassigned || row.assignees.length === 0);
     return {
       open: sectionRows(
         list.stacks,
@@ -461,7 +489,7 @@ export function PullRequestList({
         showDrafts,
       ),
     };
-  }, [list, byNumber, showDrafts, query, filters.mine, filters.assigned]);
+  }, [list, byNumber, showDrafts, query, filters.mine, filters.assigned, filters.unassigned]);
   // New revisions and merged/closed state of followed PRs, kept current by the background sync.
   const followedPrs = useFollowedPrsOf(repository.id);
   const [folded, setFolded] = useFoldedListStacks();
@@ -551,7 +579,8 @@ export function PullRequestList({
 
   if (home) {
     // Filtered down to nothing: the repository isn't listed at all.
-    if ((query.trim() || filters.assigned || filters.mine) && shownCount === 0) return null;
+    const narrowed = query.trim() || filters.assigned || filters.unassigned || filters.mine;
+    if (narrowed && shownCount === 0) return null;
     const status = refreshing
       ? "Loading…"
       : loadedAt

@@ -1,7 +1,7 @@
 /**
  * The home screen: every open PR of every added repository, one section per repository (the same
  * rows, stacks and actions as a repository's list), with a filter on titles, the lists' filter
- * toggles (Show drafts, Assigned to me, Mine) and Refresh. It opens from the sidebar's Home button
+ * toggles (Show drafts, Assigned to me, Unassigned, Mine) and Refresh. It opens from the sidebar's Home button
  * and is where the app starts when no PR was open at the last quit. The repositories themselves
  * are managed from the sidebar's Repositories button.
  *
@@ -76,7 +76,8 @@ export function HomeView({
       ),
     [repositories],
   );
-  const filtering = query.trim().length > 0 || filters.assigned || filters.mine;
+  const filtering =
+    query.trim().length > 0 || filters.assigned || filters.unassigned || filters.mine;
   const loaded = repositories.map((repository) => counts.get(repository.id));
   const nothingMatches =
     filtering && loaded.every((count) => count === 0) && loaded.length > 0;
