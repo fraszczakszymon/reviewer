@@ -909,7 +909,8 @@ function LoadedStructure({
               crumb={crumb}
               collapsed={showsCollapsed(section)}
               // Folding the section the reader is in lands on its header (the stream's anchor).
-              onToggleCollapsed={() => toggleSection(section)}
+              // While finding, every section with a match is open (and stays as it was after).
+              onToggleCollapsed={() => finding === null && toggleSection(section)}
               applied={sectionStateOf(section)}
               onToggleApplied={() => onToggleSectionApplied(section)}
             />
@@ -955,6 +956,7 @@ function LoadedStructure({
       sectionProgress,
       progress,
       overlay,
+      finding,
       showsCollapsed,
       toggleSection,
       expandSection,
