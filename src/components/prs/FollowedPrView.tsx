@@ -206,6 +206,7 @@ export function FollowedPrView({
             onReply={(thread) => openReply(thread.id)}
             onShowInCode={showInCode}
             outbox={outbox}
+            active={active && tab === "discussions"}
           />
         );
       case "changes":

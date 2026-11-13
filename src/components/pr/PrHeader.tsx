@@ -4,6 +4,7 @@ import { core, type FollowedPr } from "../../lib/core";
 import { BackIcon } from "../diff/icons";
 import { branches, revisionName } from "../prs/format";
 import { PinIcon } from "../prs/icons";
+import { EyeClosedIcon } from "@primer/octicons-react";
 import { Badge, Button, IconButton, focusRing } from "../ui";
 import { CopyChip } from "./CopyChip";
 
@@ -40,8 +41,14 @@ export function PrHeader({
       <PinnedRevisionChip pr={pr} />
       <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
         {actions}
-        <Button variant="danger" onClick={onUnfollow} title="Delete this PR's local data">
-          Unfollow…
+        <Button
+          variant="danger"
+          onClick={onUnfollow}
+          aria-label="Unfollow…"
+          title="Unfollow: delete this PR's local data (asks first)"
+          className="w-7 justify-center !px-0"
+        >
+          <EyeClosedIcon size={14} />
         </Button>
       </div>
     </header>

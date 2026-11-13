@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   core,
   type Conversation,
@@ -17,25 +17,59 @@ import "./conversation.css";
 import { Markdown } from "./Markdown";
 import { AddReaction, ReactionPills, onReactionsChanged, useReactions } from "./Reactions";
 import { Avatar } from "../avatar/Avatar";
-import { CheckCircleFillIcon, FileDiffIcon } from "@primer/octicons-react";
-import { buildTimeline, isBotEntry } from "./timeline";
+import { CheckCircleFillIcon, ChecklistIcon, FileDiffIcon, HubotIcon } from "@primer/octicons-react";
+import { buildTimeline, isBotEntry, type TimelineEntry } from "./timeline";
+import { usePreference } from "../diff/preferences";
+import { ToolbarIconButton } from "../diff/toolbarControls";
+import { isEditable } from "../diff/ReviewStream";
 
-const HIDE_BOTS_KEY = "reviewer.conversation.hideBots";
+/** Discussions' filters (`b`, `r`): preferences on this Mac, for every PR. */
+const HIDE_BOTS = "conversation.hideBots";
+const HIDE_RESOLVED = "conversation.hideResolved";
 
-function readHideBots(): boolean {
-  try {
-    return window.localStorage.getItem(HIDE_BOTS_KEY) === "1";
-  } catch {
-    return false;
+// "Hide bots" was once stored as "1" / "0"; preferences are JSON.
+try {
+  const raw = window.localStorage.getItem(`reviewer.${HIDE_BOTS}`);
+  if (raw === "1" || raw === "0") {
+    window.localStorage.setItem(`reviewer.${HIDE_BOTS}`, raw === "1" ? "true" : "false");
   }
+} catch {
+  // Storage unavailable: nothing to carry over.
 }
 
-function saveHideBots(hide: boolean) {
-  try {
-    window.localStorage.setItem(HIDE_BOTS_KEY, hide ? "1" : "0");
-  } catch {
-    // Storage unavailable: the choice just won't persist.
+/** The timeline with the filters applied: bots' entries out, resolved threads out. */
+function filterTimeline(
+  timeline: TimelineEntry[],
+  hideBots: boolean,
+  hideResolved: boolean,
+): { shown: TimelineEntry[]; bots: number; resolved: number } {
+  let bots = 0;
+  let resolved = 0;
+  const shown: TimelineEntry[] = [];
+  for (const entry of timeline) {
+    if (hideBots && isBotEntry(entry)) {
+      bots += 1;
+      continue;
+    }
+    if (!hideResolved) {
+      shown.push(entry);
+      continue;
+    }
+    const threads = entry.threads.filter((thread) => !thread.isResolved);
+    resolved += entry.threads.length - threads.length;
+    // A review known only by its threads goes when they all do; one with a summary or verdict stays.
+    if (entry.kind === "threads" && threads.length === 0) continue;
+    shown.push({ ...entry, threads });
   }
+  return { shown, bots, resolved };
+}
+
+function hiddenText(bots: number, resolved: number): string | null {
+  const parts = [
+    bots > 0 && `${bots} bot ${bots === 1 ? "item" : "items"}`,
+    resolved > 0 && `${resolved} resolved ${resolved === 1 ? "thread" : "threads"}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? `${parts.join(" and ")} hidden` : null;
 }
 
 export type ConversationState =
@@ -108,8 +142,9 @@ function useOnline(): boolean {
  * GitHub's Conversation tab: top-level comments, review summaries and review threads in time
  * order, each thread under the review it came with and showing the code it was written on (see
  * `timeline.ts`). GitHub-flavoured markdown, bots marked, CodeRabbit's walkthrough collapsed and a
- * "Hide bots" filter. The description comes first unless `showDescription` is off (the Overview
- * tab shows it). Everything comes from the local cache; sync refreshes it.
+ * "Hide bots" (`b`) and "Hide resolved" (`r`) toggles, like the Changes toolbar's. The description
+ * comes first unless `showDescription` is off (the Overview tab shows it). Everything comes from
+ * the local cache; sync refreshes it.
  */
 export function ConversationView({
   loaded,
@@ -117,8 +152,11 @@ export function ConversationView({
   threads = null,
   onReply,
   onShowInCode,
+  active = false,
 }: {
   loaded: ConversationState;
+  /** Shown and in front: `b` and `r` toggle the filters. */
+  active?: boolean;
   showDescription?: boolean;
   /** The PR's review threads (placed and outdated); null while loading. */
   threads?: Thread[] | null;
@@ -127,7 +165,8 @@ export function ConversationView({
   /** Goes to a thread in the Changes tab. */
   onShowInCode?: (thread: Thread) => void;
 }) {
-  const [hideBots, setHideBots] = useState(readHideBots);
+  const [hideBots, setHideBots] = usePreference(HIDE_BOTS, false);
+  const [hideResolved, setHideResolved] = usePreference(HIDE_RESOLVED, false);
   const online = useOnline();
   const now = useNow(30_000);
   const conversation = loaded.state === "ready" ? loaded.conversation : null;
@@ -137,8 +176,33 @@ export function ConversationView({
     : undefined;
   const walkthrough = walkthroughId(items);
   const timeline = useMemo(() => buildTimeline(items, threads ?? []), [items, threads]);
-  const shown = hideBots ? timeline.filter((entry) => !isBotEntry(entry)) : timeline;
-  const hidden = timeline.length - shown.length;
+  const { shown, bots, resolved } = useMemo(
+    () => filterTimeline(timeline, hideBots, hideResolved),
+    [timeline, hideBots, hideResolved],
+  );
+  const hidden = hiddenText(bots, resolved);
+
+  // `b`: Hide bots; `r`: Hide resolved. In the capture phase, so `r` here toggles the filter
+  // rather than replying to the thread under the pointer (the Changes tab's `r`).
+  const toggles = useRef({ hideBots, hideResolved, setHideBots, setHideResolved });
+  toggles.current = { hideBots, hideResolved, setHideBots, setHideResolved };
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || isEditable(event.target)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const current = toggles.current;
+      if (event.key === "b") {
+        event.preventDefault();
+        current.setHideBots(!current.hideBots);
+      } else if (event.key === "r") {
+        event.preventDefault();
+        current.setHideResolved(!current.hideResolved);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [active]);
   /** Threads whose folded state the reader flipped (resolved ones start folded). */
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
   const threadCards = (list: Thread[]) =>
@@ -175,23 +239,25 @@ export function ConversationView({
             ? `${online ? "Last synced" : "Showing the cached conversation from"} ${relativeTime(conversation.fetchedAt, now)}`
             : "Not synced yet"}
         </span>
-        {hidden > 0 && (
-          <span>
-            · {hidden} bot {hidden === 1 ? "item" : "items"} hidden
-          </span>
-        )}
-        <label className="ml-auto flex items-center gap-1.5">
-          <input
-            type="checkbox"
-            className="accent-[rgb(var(--accent))]"
-            checked={hideBots}
-            onChange={(event) => {
-              setHideBots(event.target.checked);
-              saveHideBots(event.target.checked);
-            }}
-          />
-          Hide bots
-        </label>
+        {hidden && <span className="min-w-0 truncate">· {hidden}</span>}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <ToolbarIconButton
+            label="Hide resolved (r)"
+            aria-pressed={hideResolved}
+            active={hideResolved}
+            onClick={() => setHideResolved(!hideResolved)}
+          >
+            <ChecklistIcon size={14} />
+          </ToolbarIconButton>
+          <ToolbarIconButton
+            label="Hide bots (b)"
+            aria-pressed={hideBots}
+            active={hideBots}
+            onClick={() => setHideBots(!hideBots)}
+          >
+            <HubotIcon size={14} />
+          </ToolbarIconButton>
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-3xl px-4 py-5">
@@ -202,7 +268,7 @@ export function ConversationView({
           )}
           {loaded.state === "ready" && shown.length === 0 && (
             <p className="text-muted">
-              {hidden > 0 ? "Only bots have commented." : "No reviews or comments yet."}
+              {hidden ? "Nothing else to show: the rest is hidden." : "No reviews or comments yet."}
             </p>
           )}
           <ol>

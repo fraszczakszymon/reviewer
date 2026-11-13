@@ -10,6 +10,7 @@ export type ShortcutSection =
   | "Repository"
   | "Pull request"
   | "Diff"
+  | "Discussions"
   | "Comment box"
   | "Review dialog"
   | "Draft triage";
@@ -26,6 +27,7 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
   "Repository",
   "Pull request",
   "Diff",
+  "Discussions",
   "Comment box",
   "Review dialog",
   "Draft triage",
@@ -59,6 +61,8 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["c"], description: "Comment on selection, hovered line or focus" },
   { section: "Diff", keys: ["o"], description: "Open selection, hovered line or focus in editor" },
   { section: "Diff", keys: ["r"], description: "Reply to the hovered or focused thread" },
+  { section: "Discussions", keys: ["r"], description: "Hide / show resolved threads" },
+  { section: "Discussions", keys: ["b"], description: "Hide / show bots" },
   { section: "Diff", keys: ["⌘", "click"], description: "Resolve / Unresolve a thread now" },
   {
     section: "Diff",

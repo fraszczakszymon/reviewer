@@ -5,7 +5,7 @@ import { TopLevelComments } from "../outbox/CommentBox";
 /**
  * The Discussions tab, like GitHub's Conversation tab: review summaries, top-level comments and
  * review threads (each under its review, with the code it was written on; bots marked, the
- * CodeRabbit walkthrough collapsed, "Hide bots"), and at the bottom the box for a top-level
+ * CodeRabbit walkthrough collapsed, "Hide resolved" and "Hide bots"), and at the bottom the box for a top-level
  * comment, with the ones queued in the outbox (ticket 18). The description lives on the Overview
  * tab.
  */
@@ -16,8 +16,11 @@ export function DiscussionsTab({
   onReply,
   onShowInCode,
   outbox,
+  active,
 }: {
   pr: FollowedPr;
+  /** The tab is shown in the PR view in front: its shortcuts are on. */
+  active: boolean;
   loaded: ConversationState;
   /** The PR's review threads; null while loading. */
   threads: PullRequestThreads | null;
@@ -36,6 +39,7 @@ export function DiscussionsTab({
           threads={threads ? [...threads.placed, ...threads.outdated] : null}
           onReply={onReply}
           onShowInCode={onShowInCode}
+          active={active}
         />
       </div>
       <TopLevelComments pr={pr} items={outbox} />
