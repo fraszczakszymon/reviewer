@@ -1,6 +1,14 @@
 import { CodeReviewIcon } from "@primer/octicons-react";
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import {
   CoreError,
   core,
@@ -16,7 +24,10 @@ import {
 } from "../../lib/core";
 import { Avatar, prefetchAvatars } from "../avatar/Avatar";
 import { AssigneeButton } from "./AssigneeMenu";
-import { ChevronDownIcon, OpenIcon, PullRequestIcon, WarningIcon } from "../icons";
+import { ChevronDownIcon, PullRequestIcon, WarningIcon } from "../icons";
+import { popUpMenu, type MenuEntry } from "../diff/codeLinks";
+import { usePreference } from "../diff/preferences";
+import { copyText } from "../pr/CopyChip";
 import { NewRepliesBadge } from "../threads/NewReplies";
 import { Badge, Button, Kbd, RichText, focusRing } from "../ui";
 import {
@@ -27,7 +38,7 @@ import {
   revisionName,
   useNow,
 } from "./format";
-import { CheckIcon, CrossIcon, DotIcon, RefreshIcon } from "./icons";
+import { CheckIcon, CrossIcon, DotIcon, LayersIcon, RefreshIcon } from "./icons";
 import {
   FollowEye,
   FollowStackEye,
@@ -84,6 +95,27 @@ function useRememberedFlag(key: string, fallback: boolean): [boolean, (value: bo
     [key],
   );
   return [value, update];
+}
+
+/** Stacks folded to one PR in the PR lists (Home, a repository's), remembered on this Mac:
+ * `repositoryId#number` of the PR kept. (The sidebar keeps its own.) */
+function useFoldedListStacks(): [ReadonlySet<string>, (key: string, fold: boolean) => void] {
+  const [stored, setStored] = usePreference("prList.foldedStacks", "[]");
+  const folded = useMemo(() => {
+    try {
+      const value: unknown = JSON.parse(stored);
+      return new Set(Array.isArray(value) ? value.filter((v) => typeof v === "string") : []);
+    } catch {
+      return new Set<string>();
+    }
+  }, [stored]);
+  const set = (key: string, fold: boolean) => {
+    const next = new Set(folded);
+    if (fold) next.add(key);
+    else next.delete(key);
+    setStored(JSON.stringify([...next]));
+  };
+  return [folded, set];
 }
 
 /** "Show drafts", the switch every PR list follows (the repository view's, the home screen's). */
@@ -184,6 +216,7 @@ export function PullRequestList({
   onLoaded,
   onError,
   onFollowedByAssignment,
+  onUnfollow,
   home,
 }: {
   repository: Repository;
@@ -202,6 +235,8 @@ export function PullRequestList({
   onError: (error: unknown) => void;
   /** Assigning yourself followed a PR (the core already did): reload what's followed. */
   onFollowedByAssignment: (pr: FollowedPr) => void;
+  /** Unfollows a PR (asks first); from a row's right-click menu. */
+  onUnfollow?: (number: number) => void;
   /**
    * On the home screen: one section for the repository (its name, how many PRs, when loaded), the
    * title filter, no toolbar and no "Mine" (the home screen has one Show drafts and Refresh).
@@ -366,6 +401,8 @@ export function PullRequestList({
   }, [list, byNumber, showDrafts]);
   // New revisions and merged/closed state of followed PRs, kept current by the background sync.
   const followedPrs = useFollowedPrsOf(repository.id);
+  const [folded, setFolded] = useFoldedListStacks();
+  const foldKey = (number: number) => `${repository.id}#${number}`;
   const loadedAt = list?.loadedAt ?? null;
   const shownCount = sections && list?.loadedAt ? sections.open.count : null;
   const onCount = home?.onCount;
@@ -374,10 +411,18 @@ export function PullRequestList({
   /** `section` names the anchors (a PR can show in "Open" and in "Mine"). */
   const renderRows = (rows: SectionRows, section: string) => (
     <ul className="divide-y divide-separator">
-      {rows.stacks.map((stack) => (
+      {rows.stacks.map((stack) => {
+        // A stack folded to one PR shows that PR alone, with how many it hides.
+        const kept =
+          stack.rows.length > 1
+            ? stack.rows.find((row) => folded.has(foldKey(row.number)))
+            : undefined;
+        const shownRows = kept ? [{ ...kept, depth: 0 }] : stack.rows;
+        const hidden = kept ? stack.rows.length - 1 : 0;
+        return (
         <li key={stack.root}>
           <ul>
-            {stack.rows.map(({ number, depth, dimmed }) => {
+            {shownRows.map(({ number, depth, dimmed }) => {
               const pr = byNumber.get(number);
               if (!pr) return null;
               const pending = pendingOf.get(number) ?? [number];
@@ -409,13 +454,23 @@ export function PullRequestList({
                     repositoryId={repository.id}
                     onAssigned={(change) => onAssigned(number, change)}
                     onError={onError}
+                    fold={
+                      stack.rows.length > 1
+                        ? {
+                            hidden,
+                            onToggle: () => setFolded(foldKey(number), hidden === 0),
+                          }
+                        : null
+                    }
+                    onUnfollow={onUnfollow && (() => onUnfollow(number))}
                   />
                 </li>
               );
             })}
           </ul>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 
@@ -699,6 +754,8 @@ function PrRow({
   repositoryId,
   onAssigned,
   onError,
+  fold,
+  onUnfollow,
 }: {
   pr: PullRequestRow;
   depth: number;
@@ -721,8 +778,41 @@ function PrRow({
   repositoryId: Repository["id"];
   onAssigned: (change: AssigneeChange) => void;
   onError: (error: unknown) => void;
+  /** In a stack: fold it to this PR, or (`hidden` PRs folded away) unfold it. */
+  fold: { hidden: number; onToggle: () => void } | null;
+  onUnfollow?: () => void;
 }) {
   const { base, head } = branches(pr);
+  // Right-click: the stack, GitHub, following.
+  const onContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const entries: (MenuEntry | null)[] = [];
+    if (followed) entries.push({ text: `Open #${pr.number}`, action: onOpen }, null);
+    if (fold) {
+      entries.push(
+        fold.hidden > 0
+          ? { text: "Expand Stack", action: fold.onToggle }
+          : { text: `Collapse Stack to #${pr.number}`, action: fold.onToggle },
+        null,
+      );
+    }
+    entries.push(
+      { text: "Open on GitHub", action: () => void core.openUrl(pr.url).catch(onError) },
+      { text: "Copy Link", action: () => void copyText(pr.url) },
+      null,
+    );
+    if (followed) {
+      if (onUnfollow) entries.push({ text: `Unfollow #${pr.number}…`, action: onUnfollow });
+    } else if (!busy) {
+      entries.push({ text: `Follow #${pr.number}`, action: () => onFollow(false) });
+      if (stackSize > 1) {
+        entries.push({ text: `Follow Whole Stack (${stackSize})`, action: onFollowStack });
+      }
+    }
+    if (entries[entries.length - 1] === null) entries.pop();
+    void popUpMenu({ x: event.clientX, y: event.clientY }, entries).catch(onError);
+  };
   // Where it stands with its reviewers: the sync's for a followed PR (the freshest), else the
   // list's.
   const reviewStatus =
@@ -735,6 +825,7 @@ function PrRow({
       tabIndex={followed ? 0 : undefined}
       title={followed ? `Open #${pr.number}` : undefined}
       onClick={followed ? onOpen : undefined}
+      onContextMenu={onContextMenu}
       onKeyDown={
         followed
           ? (event) => {
@@ -773,6 +864,23 @@ function PrRow({
           </span>
           <span className="shrink-0 text-muted">#{pr.number}</span>
           {pr.ci && <CiIndicator ci={pr.ci} />}
+          {fold && fold.hidden > 0 && (
+            <button
+              type="button"
+              title={`${fold.hidden} more ${fold.hidden === 1 ? "PR" : "PRs"} in this stack. Click to show the whole stack.`}
+              onClick={(event) => {
+                event.stopPropagation();
+                fold.onToggle();
+              }}
+              className={clsx(
+                "inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-xs font-medium tabular-nums text-accent hover:bg-accent/10",
+                focusRing,
+              )}
+            >
+              <LayersIcon width={13} height={13} />
+              {fold.hidden}
+            </button>
+          )}
           {pr.isDraft && <Badge>Draft</Badge>}
           {pr.reviewRequested && (
             <span title="Your review is requested (requests to your teams aren't shown)">
@@ -843,21 +951,6 @@ function PrRow({
           onFollow={onFollow}
         />
       </span>
-      <button
-        type="button"
-        aria-label={`Open #${pr.number} on GitHub`}
-        title={`Open #${pr.number} on GitHub`}
-        onClick={(event) => {
-          event.stopPropagation();
-          void core.openUrl(pr.url).catch(onError);
-        }}
-        className={clsx(
-          "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle transition-colors hover:bg-fg/10 hover:text-fg",
-          focusRing,
-        )}
-      >
-        <OpenIcon width={14} height={14} />
-      </button>
     </div>
   );
 }

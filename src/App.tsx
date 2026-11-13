@@ -272,6 +272,17 @@ export default function App() {
     [reloadFollowed, showError, showNotice],
   );
 
+  /** Unfollows a followed PR by its number (from a PR list's right-click menu). */
+  const unfollowByNumber = useCallback(
+    (repositoryId: RepositoryId, number: number) => {
+      const pr = followed?.find(
+        (other) => other.repositoryId === repositoryId && other.number === number,
+      );
+      if (pr) void unfollowPr(pr);
+    },
+    [followed, unfollowPr],
+  );
+
   // A PR that is no longer followed (unfollowed, or its repository removed) can't stay open.
   useEffect(() => {
     if (!followed) return;
@@ -452,6 +463,7 @@ export default function App() {
                       `Assigned to you and following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
                     );
                   }}
+                  onUnfollow={unfollowByNumber}
                 />
               </FollowedPrsContext.Provider>
             </div>
@@ -482,6 +494,7 @@ export default function App() {
               onFollowMany={(numbers, onProgress) => followPrs(selected.id, numbers, onProgress)}
               onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
               onListLoaded={reloadRepositoriesQuietly}
+              onUnfollow={(number) => unfollowByNumber(selected.id, number)}
               onFollowedByAssignment={(pr) => {
                 reloadFollowedQuietly();
                 showNotice(

@@ -37,6 +37,7 @@ export function RepositoryView({
   onOpenPr,
   onListLoaded,
   onFollowedByAssignment,
+  onUnfollow,
 }: {
   repository: Repository;
   banner?: ReactNode;
@@ -50,6 +51,8 @@ export function RepositoryView({
   onListLoaded?: () => void;
   /** Assigning yourself followed a PR. */
   onFollowedByAssignment: (pr: FollowedPr) => void;
+  /** Unfollows a PR (asks first). */
+  onUnfollow?: (number: number) => void;
 }) {
   // Kept while switching repositories, so you stay on the tab you use.
   const [tab, setTab] = useState<TabId>("pullRequests");
@@ -143,6 +146,7 @@ export function RepositoryView({
             onLoaded={onListLoaded}
             onError={onError}
             onFollowedByAssignment={onFollowedByAssignment}
+            onUnfollow={onUnfollow}
           />
         </div>
         {tab === "info" && (

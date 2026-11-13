@@ -28,6 +28,7 @@ export function HomeView({
   onListLoaded,
   onError,
   onFollowedByAssignment,
+  onUnfollow,
 }: {
   repositories: Repository[];
   /** On screen: ⌘F and ⌘R work. */
@@ -41,6 +42,7 @@ export function HomeView({
   onListLoaded?: () => void;
   onError: (error: unknown) => void;
   onFollowedByAssignment: (pr: FollowedPr) => void;
+  onUnfollow: (repositoryId: RepositoryId, number: number) => void;
 }) {
   const [query, setQuery] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -167,6 +169,7 @@ export function HomeView({
               onLoaded={onListLoaded}
               onError={onError}
               onFollowedByAssignment={onFollowedByAssignment}
+              onUnfollow={(number) => onUnfollow(repository.id, number)}
               home={{
                 query,
                 refreshKey,
