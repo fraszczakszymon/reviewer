@@ -8,7 +8,7 @@ What it does beyond GitHub's own review is listed in [`docs/beyond-github.md`](d
 
 - macOS 11 or later.
 - [`git`](https://git-scm.com) and the GitHub CLI [`gh`](https://cli.github.com), logged in (`gh auth login`). Reviewer reaches GitHub through your `gh` login, or a fine-grained personal access token kept in the macOS Keychain.
-- To build: [Rust](https://rustup.rs) 1.85 or later (edition 2024) and [Node.js](https://nodejs.org) 18 or later.
+- To build: [Rust](https://rustup.rs) 1.88 or later (edition 2024, let chains) and [Node.js](https://nodejs.org) 18 or later.
 - Optional: an Anthropic API key (kept in the Keychain) for the LLM summary of the Guided view.
 
 ## Build and run
