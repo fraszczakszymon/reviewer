@@ -22,8 +22,6 @@ import { focusRing } from "../ui";
 
 /** GitHub allows at most this many assignees on a PR. */
 const MAX_ASSIGNEES = 10;
-/** Longer lists get a search box. */
-const SEARCH_FROM = 8;
 
 export function AssigneeButton({
   repositoryId,
@@ -190,13 +188,25 @@ function AssigneeList({
         <p className="px-3 py-2 text-xs text-subtle">Loading people…</p>
       ) : (
         <>
-          {people.length >= SEARCH_FROM && (
+          {people.length > 0 && (
             <div className="border-b border-separator p-1.5">
               <input
                 autoFocus
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Filter people"
+                onKeyDown={(event) => {
+                  // ↵ assigns (or unassigns) the first person the filter leaves.
+                  if (event.key !== "Enter" || busy !== null) return;
+                  const first = shown.find(
+                    (person) =>
+                      assigned.has(person.login.toLowerCase()) ||
+                      assignees.length < MAX_ASSIGNEES,
+                  );
+                  if (!first) return;
+                  event.preventDefault();
+                  void toggle(first);
+                }}
+                placeholder="Filter people · ↵ picks the first"
                 aria-label="Filter people"
                 spellCheck={false}
                 className={clsx(
