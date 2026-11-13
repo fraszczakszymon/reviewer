@@ -38,7 +38,7 @@ fn registering_a_clone_adds_its_github_repository() {
 fn another_worktree_of_the_same_clone_resolves_to_the_existing_repository() {
     let sandbox = Sandbox::new();
     let clone = sandbox.clone_of("widgets", "https://github.com/acme/widgets.git");
-    let worktree = sandbox.add_worktree(&clone, "widgets--PLAT-1707");
+    let worktree = sandbox.add_worktree(&clone, "widgets--FEAT-1707");
     let core = sandbox.open_core();
 
     let first = core.register_repository(&worktree).unwrap();
@@ -307,7 +307,7 @@ fn worktrees_are_read_live_from_git() {
     let id = core.register_repository(&clone).unwrap().repository.id;
 
     // Created after registration: shows up without registering it.
-    let worktree = sandbox.add_worktree(&clone, "widgets--PLAT-1707");
+    let worktree = sandbox.add_worktree(&clone, "widgets--FEAT-1707");
     let repository = core.repository(id).unwrap();
     assert_eq!(
         folders(&repository),
@@ -317,7 +317,7 @@ fn worktrees_are_read_live_from_git() {
     assert!(main.is_main);
     let linked = &repository.folders[1];
     assert!(!linked.is_main);
-    assert_eq!(linked.branch.as_deref(), Some("widgets--PLAT-1707"));
+    assert_eq!(linked.branch.as_deref(), Some("widgets--FEAT-1707"));
     assert_eq!(core.list_repositories().unwrap(), [repository]);
 
     // Removed with git: gone from the list.

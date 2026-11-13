@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn branch_names_follow_git_rules() {
-        for good in ["main", "feature/x-1", "release-2.0", "user/PLAT-1707"] {
+        for good in ["main", "feature/x-1", "release-2.0", "user/FEAT-1707"] {
             assert!(check_branch_name(good).is_ok(), "{good}");
         }
         for bad in [

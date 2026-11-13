@@ -4,9 +4,9 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 
 ## Source of truth
 
-- Spec: `/Users/szymon/Workspace/Private/Reviewer/.scratch/reviewer-app/spec.md`. Read it before working; its **Language** section is the glossary. Use those terms in code and UI (change block, display hunk, applied, draft, outbox, revision, pinned revision, layer, node, …).
+- Spec: `.scratch/reviewer-app/spec.md` (local and gitignored: it isn't part of the repository; when it's missing, the code, its doc comments and `docs/` are the reference). Read it before working; its **Language** section is the glossary. Use those terms in code and UI (change block, display hunk, applied, draft, outbox, revision, pinned revision, layer, node, …).
 - `docs/beyond-github.md`: what Reviewer does beyond GitHub's own PR review. When you build something GitHub doesn't offer, add a line there (with its story number).
-- Tickets: `/Users/szymon/Workspace/Private/Reviewer/.scratch/reviewer-app/issues/NN-<slug>.md`. `.scratch/` is gitignored, so use these absolute paths from worktrees.
+- Tickets: `.scratch/reviewer-app/issues/NN-<slug>.md` (local and gitignored too). From a git worktree, read them in the main checkout's `.scratch/`.
 - Settled decisions in the spec are not up for re-litigation. If something is genuinely ambiguous, pick the option closest to the spec, note it in your report and in a code comment, and move on.
 
 ## Layout and ownership
