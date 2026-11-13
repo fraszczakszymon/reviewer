@@ -6,6 +6,7 @@
  */
 import { WorkflowIcon } from "@primer/octicons-react";
 import type { DiffView, FollowedPr } from "../../lib/core";
+import { codeLinksOf } from "../diff/codeLinks";
 import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
 import { FileTreeIcon } from "../diff/icons";
 import type { DraftsSource } from "../drafts/useComments";
@@ -77,6 +78,7 @@ export function ChangesView({
       drafts={drafts}
       threads={threads}
       toolbarExtras={extras}
+      links={codeLinksOf(pr)}
     />
   );
 }

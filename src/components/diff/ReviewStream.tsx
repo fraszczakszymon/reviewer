@@ -13,7 +13,9 @@
  * - `j`/`k` (hunks), `v` (apply and move on) and `f` (the current hunk's file in full, or back).
  *   `n`/`p` differ (files or nodes): the hosts add them;
  * - one hunk at a time (a global preference): the stream shows only the current stop, and the
- *   stop shown is the focus (`streamProps`, which the hosts pass to `DiffStream`).
+ *   stop shown is the focus (`streamProps`, which the hosts pass to `DiffStream`);
+ * - the right-click menu (`onContextMenu`, on the stream's container): copy a link or permalink
+ *   to the line, the selected lines or the file, or the file's path (`codeLinks.ts`).
  *
  * Per item, applied state and the rest come from its file in the view (`items.source`); an
  * item's own eye applies only its blocks (`items.blocks`). The stream model is built item by item
@@ -28,6 +30,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -44,7 +47,17 @@ import { useComments, type DraftsSource, type RowComments } from "../drafts/useC
 import { OutdatedThreads } from "../threads/OutdatedThreads";
 import { useThreads, type ThreadsSource } from "../threads/useThreads";
 import { Button, Kbd } from "../ui";
+import { Toast, type Notice } from "../Notices";
+import { copyText } from "../pr/CopyChip";
 import { useAppliedCollapse } from "./appliedCollapse";
+import {
+  permalink,
+  popUpMenu,
+  prFilesLink,
+  type CodeLinks,
+  type LineSpan,
+  type MenuEntry,
+} from "./codeLinks";
 import type { SingleProps, StreamHandle, StreamLayout } from "./DiffStream";
 import { Highlighter, languageOf } from "./highlight";
 import { SidebarIcon } from "./icons";
@@ -57,6 +70,7 @@ import {
   revealed,
   shownFile,
   type FileState,
+  type Row,
   type Stop,
   type StreamModel,
 } from "./model";
@@ -138,6 +152,8 @@ export interface ReviewStreamOptions<M extends ArrangedModel> {
   unfold?: (item: number) => void;
   /** The PR's progress for the toolbar; null when the diff isn't a review. */
   onProgress: (progress: ReviewProgressSummary | null) => void;
+  /** Where the code is on GitHub, for the right-click menu's links. */
+  links?: CodeLinks | null;
 }
 
 export interface ReviewStream<M extends ArrangedModel> {
@@ -166,6 +182,8 @@ export interface ReviewStream<M extends ArrangedModel> {
   banners: ReactNode;
   /** For `DiffStream`: one hunk at a time. */
   streamProps: Required<SingleProps>;
+  /** On the stream's container: the right-click menu (copy links, the path). */
+  onContextMenu: (event: ReactMouseEvent<HTMLElement>) => void;
 }
 
 /** Per item, the per-block values of its file (`source` maps items to the view's files). */
@@ -241,6 +259,7 @@ export function useReviewStream<M extends ArrangedModel>({
   folded,
   unfold,
   onProgress,
+  links = null,
 }: ReviewStreamOptions<M>): ReviewStream<M> {
   const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
   const [oneHunk] = usePreference(ONE_HUNK_AT_A_TIME, false);
@@ -913,6 +932,88 @@ export function useReviewStream<M extends ArrangedModel>({
     focusStop,
   ]);
 
+  // The right-click menu: links to the line (or the selected lines) and the file, the path.
+  const [copied, setCopied] = useState<Notice | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const menuState = useRef({ links, files, comments, commits: view.commits });
+  menuState.current = { links, files, comments, commits: view.commits };
+  const onContextMenu = useCallback((event: ReactMouseEvent<HTMLElement>) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-key]");
+    const key = target?.dataset.key;
+    const row = key ? arrangedRef.current?.rows.find((other) => other.key === key) : undefined;
+    if (!row) return;
+    event.preventDefault();
+    const { links, files, comments, commits } = menuState.current;
+    const file = files[row.file];
+    if (!file) return;
+    const copy = (text: string, what: string) => () =>
+      void copyText(text).then((ok) =>
+        setCopied({
+          id: Date.now(),
+          tone: ok ? "info" : "error",
+          message: ok ? `Copied ${what}.` : "Couldn't copy to the clipboard.",
+        }),
+      );
+    const selected = window.getSelection()?.toString() ?? "";
+    // The line (or the selection holding it), on the side it's on.
+    let lines: LineSpan | null = null;
+    if (row.type === "line") {
+      const { line } = row as Extract<Row, { type: "line" }>;
+      const side = line.kind === "removed" ? "LEFT" : "RIGHT";
+      const number = side === "LEFT" ? line.oldLine : line.newLine;
+      if (number !== null) {
+        const range = comments?.selection;
+        lines =
+          range && range.file === row.file && range.side === side && range.start <= number &&
+          number <= range.end
+            ? { side, start: range.start, end: range.end }
+            : { side, start: number, end: number };
+      }
+    }
+    const oldSide = lines?.side === "LEFT";
+    const path = oldSide ? (file.oldPath ?? file.path) : (file.newPath ?? file.path);
+    const commit = oldSide || !file.newPath ? commits.mergeBase : commits.head;
+    const what = lines
+      ? lines.end > lines.start
+        ? `lines ${lines.start}–${lines.end}`
+        : `line ${lines.start}`
+      : "the file";
+    void (async () => {
+      const prLink = links?.prUrl ? await prFilesLink(links.prUrl, file.path, lines ?? undefined) : null;
+      const filePrLink = links?.prUrl && lines ? await prFilesLink(links.prUrl, file.path) : null;
+      const entries: (MenuEntry | null)[] = [];
+      if (selected.trim()) entries.push({ text: "Copy", action: copy(selected, "the text") }, null);
+      if (prLink) {
+        entries.push({ text: `Copy Link to ${capitalize(what)}`, action: copy(prLink, `the link to ${what}`) });
+      }
+      if (links) {
+        entries.push({
+          text: `Copy Permalink to ${capitalize(what)}`,
+          action: copy(permalink(links.repoUrl, commit, path, lines ?? undefined), `the permalink to ${what}`),
+        });
+      }
+      if (lines) {
+        entries.push(null);
+        if (filePrLink) {
+          entries.push({ text: "Copy Link to File", action: copy(filePrLink, "the link to the file") });
+        }
+        if (links) {
+          entries.push({
+            text: "Copy Permalink to File",
+            action: copy(permalink(links.repoUrl, commit, path), "the permalink to the file"),
+          });
+        }
+      }
+      if (entries.length > 0 && entries[entries.length - 1] !== null) entries.push(null);
+      entries.push({ text: "Copy Path", action: copy(path, "the path") });
+      await popUpMenu({ x: event.clientX, y: event.clientY }, entries);
+    })().catch(() => {});
+  }, []);
+
   const banners = (
     <>
       {review?.error && (
@@ -945,9 +1046,15 @@ export function useReviewStream<M extends ArrangedModel>({
     toggleCollapsed,
     comments,
     editor,
-    overlay: openInEditor.toast,
+    overlay: (
+      <>
+        {openInEditor.toast}
+        {copied && <Toast notice={copied} onDismiss={() => setCopied(null)} />}
+      </>
+    ),
     banners,
     streamProps,
+    onContextMenu,
   };
 }
 
@@ -1087,4 +1194,8 @@ export function isEditable(target: EventTarget | null): boolean {
     target instanceof HTMLElement &&
     (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
   );
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

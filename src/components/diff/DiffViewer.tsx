@@ -53,6 +53,7 @@ import type { DraftsSource } from "../drafts/useComments";
 import type { ThreadsSource } from "../threads/useThreads";
 import { Button } from "../ui";
 import "./diff.css";
+import type { CodeLinks } from "./codeLinks";
 import { DiffStream } from "./DiffStream";
 import { FileTree } from "./FileTree";
 import type { StreamModel } from "./model";
@@ -103,6 +104,7 @@ export function DiffViewer({
   fileActions,
   drafts,
   threads,
+  links,
 }: {
   repositoryId: RepositoryId;
   source: DiffSource;
@@ -120,6 +122,8 @@ export function DiffViewer({
   drafts?: DraftsSource;
   /** The PR's review threads (ticket 14), placed on the revision shown. Needs `review`. */
   threads?: ThreadsSource;
+  /** Where the code is on GitHub: the right-click menu's links. */
+  links?: CodeLinks;
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -199,6 +203,7 @@ export function DiffViewer({
           fileActions={fileActions}
           drafts={drafts}
           threads={threads}
+          links={links}
         />
       )}
     </div>
@@ -227,6 +232,7 @@ function LoadedDiff({
   fileActions,
   drafts,
   threads,
+  links,
 }: {
   repositoryId: RepositoryId;
   view: DiffView;
@@ -238,6 +244,7 @@ function LoadedDiff({
   fileActions?: RowContext["fileActions"];
   drafts?: DraftsSource;
   threads?: ThreadsSource;
+  links?: CodeLinks;
 }) {
   const review = useReview(
     repositoryId,
@@ -263,6 +270,7 @@ function LoadedDiff({
     drafts,
     threads,
     onProgress,
+    links,
   });
   const { model, streamRef, context, focus, setFocus } = stream;
   const [activeFile, setActiveFile] = useState(0);
@@ -316,7 +324,7 @@ function LoadedDiff({
       )}
       <div className="relative flex min-w-0 flex-1 flex-col">
         {stream.banners}
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1" onContextMenu={stream.onContextMenu}>
           <DiffStream
             ref={streamRef}
             model={model}

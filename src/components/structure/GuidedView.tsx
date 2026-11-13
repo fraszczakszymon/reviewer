@@ -56,6 +56,7 @@ import "../diff/diff.css";
 import { DiffStream, type HostRow } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
 import { ONE_HUNK_AT_A_TIME, usePreference } from "../diff/preferences";
+import { codeLinksOf, type CodeLinks } from "../diff/codeLinks";
 import { ToolbarIconButton } from "../diff/toolbarControls";
 import {
   HIDE_WHITESPACE,
@@ -399,6 +400,7 @@ export function GuidedView({
           overlay={overlay}
           drafts={drafts}
           threads={threads}
+          links={codeLinksOf(pr)}
         />
       )}
     </div>
@@ -431,6 +433,7 @@ function LoadedStructure({
   overlay,
   drafts,
   threads,
+  links,
 }: {
   repositoryId: RepositoryId;
   number: number;
@@ -444,6 +447,7 @@ function LoadedStructure({
   overlay: OrderingOverlay | null;
   drafts?: DraftsSource;
   threads?: ThreadsSource;
+  links?: CodeLinks;
 }) {
   const sections = built.structure.sections;
   const layout = useMemo(() => buildStream(view, built), [view, built]);
@@ -656,6 +660,7 @@ function LoadedStructure({
     folded,
     unfold,
     onProgress,
+    links,
   });
   const { model, streamRef, context, progress, states, setFocus, toggleCollapsed } = stream;
   structureRef.current = model;
@@ -967,7 +972,7 @@ function LoadedStructure({
       )}
       <div className="relative flex min-w-0 flex-1 flex-col">
         {stream.banners}
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1" onContextMenu={stream.onContextMenu}>
           <DiffStream
             ref={streamRef}
             model={model}
