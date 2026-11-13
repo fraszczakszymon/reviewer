@@ -100,7 +100,7 @@ export function UsageView({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="page-scroll flex-1">
         <div className="mx-auto max-w-5xl space-y-8 px-6 py-5">
           {error && <p className="selectable text-danger">{error}</p>}
           {!reports || !runs ? (

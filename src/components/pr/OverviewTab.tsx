@@ -39,7 +39,7 @@ export function OverviewTab({
   const commitCount = commits.state === "ready" ? commits.commits.length : null;
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="page-scroll h-full">
       <div className="mx-auto flex max-w-5xl flex-col gap-6 p-4 lg:flex-row lg:items-start">
         <article className="min-w-0 flex-1 rounded-lg border border-accent/40 bg-raised">
           <header className="flex flex-wrap items-center gap-1.5 border-b border-separator px-4 py-2 text-sm">

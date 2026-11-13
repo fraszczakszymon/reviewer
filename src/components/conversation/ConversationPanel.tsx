@@ -259,7 +259,7 @@ export function ConversationView({
           </ToolbarIconButton>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="page-scroll min-h-0 flex-1">
         <div className="mx-auto max-w-3xl px-4 py-5">
           {loaded.state === "loading" && <p className="text-muted">Loading…</p>}
           {loaded.state === "error" && <p className="text-danger">{loaded.message}</p>}

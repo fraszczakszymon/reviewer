@@ -36,7 +36,7 @@ export function CommitsTab({ pr, loaded }: { pr: FollowedPr; loaded: CommitsStat
   const now = useNow();
   const { base, head } = branches(pr);
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="page-scroll h-full">
       <div className="mx-auto max-w-4xl p-4">
         {loaded.state === "loading" && <p className="text-muted">Reading the commits…</p>}
         {loaded.state === "error" && <p className="selectable text-danger">{loaded.message}</p>}

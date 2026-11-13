@@ -138,7 +138,7 @@ export function HomeView({
           </button>
         ))}
       </div>
-      <div ref={scroller} className="flex-1 overflow-y-auto">
+      <div ref={scroller} className="page-scroll flex-1">
         {/* The PR lists stay mounted on the other tab, so coming back doesn't reload them. */}
         <div
           ref={content}

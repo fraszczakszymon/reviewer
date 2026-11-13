@@ -95,6 +95,15 @@ button {
   background: transparent;
 }
 
+/* A page that scrolls (Home, a repository, Settings, a PR's tabs). The styled scrollbar above takes
+   layout space, so its room is always kept: content never shifts sideways when the page starts or
+   stops overflowing (WebKit may only notice that on the next pointer move). With nothing to
+   scroll, the transparent track shows nothing. */
+.page-scroll {
+  overflow-x: hidden;
+  overflow-y: scroll;
+}
+
 /* Scrollable without a visible scrollbar (long file paths in headers). */
 .no-scrollbar {
   scrollbar-width: none;

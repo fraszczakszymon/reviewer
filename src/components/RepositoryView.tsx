@@ -129,7 +129,7 @@ export function RepositoryView({
         ))}
       </div>
 
-      <div ref={scroller} className="flex-1 overflow-y-auto">
+      <div ref={scroller} className="page-scroll flex-1">
         {/* The PR list stays mounted on other tabs, so coming back doesn't reload it. */}
         <div
           ref={listPanel}
