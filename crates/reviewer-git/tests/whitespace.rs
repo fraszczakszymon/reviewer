@@ -158,13 +158,14 @@ fn shown_lines_point_at_the_normal_block_that_changes_them() {
 }
 
 #[test]
-fn a_line_the_diffs_align_differently_is_unmapped() {
+fn a_line_the_diffs_align_differently_follows_the_nearest_block() {
     let (_fx, repo, revision) = scenario();
     let normal = diff(&repo, &revision);
     let hidden = hiding_whitespace(&repo, &revision);
 
     // Normal: ` x` (new line 3) is the addition; `-w` sees `x` and ` x` as
     // equal and adds new line 2 instead, which the normal diff kept as context.
+    // It's the same edit: the line goes to the block adding the line next to it.
     let before = file(&normal, "src/align.txt");
     assert_eq!(
         changed(&before.hunks[0].lines),
@@ -173,10 +174,10 @@ fn a_line_the_diffs_align_differently_is_unmapped() {
     let align = file(&hidden, "src/align.txt");
     assert_eq!(
         changed(&align.hunks[0].lines),
-        [(LineKind::Added, None, Some(2), "x", None)]
+        [(LineKind::Added, None, Some(2), "x", Some(0))]
     );
-    assert!(align.hunks[0].blocks.is_empty());
-    assert_eq!(align.blocks[0].hunk, None);
+    assert_eq!(align.hunks[0].blocks, [0]);
+    assert_eq!(align.blocks[0].hunk, Some(0));
     assert_eq!(align.blocks[0].kind, BlockKind::Text);
 }
 
