@@ -13,6 +13,7 @@ import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
 import type { FollowMany } from "./prs/followStack";
 import { RefreshIcon } from "./prs/icons";
 import { PullRequestList, ShowDraftsSwitch } from "./prs/PullRequestList";
+import { useScrollAnchor } from "./scrollAnchor";
 import { Button, Kbd, focusRing } from "./ui";
 
 export function HomeView({
@@ -46,6 +47,10 @@ export function HomeView({
   /** Per repository: how many PRs its list shows now (null while not loaded). */
   const [counts, setCounts] = useState<ReadonlyMap<RepositoryId, number | null>>(new Map());
   const input = useRef<HTMLInputElement>(null);
+  // Lists refreshing above what you're reading don't move it.
+  const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useScrollAnchor(scroller, content);
 
   // ⌘F: the filter.
   useEffect(() => {
@@ -141,8 +146,8 @@ export function HomeView({
         </Button>
       </header>
       {banner}
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-4xl space-y-6 px-6 py-5">
+      <div ref={scroller} className="flex-1 overflow-y-auto">
+        <div ref={content} className="mx-auto max-w-4xl space-y-6 px-6 py-5">
           {nothingMatches && (
             <p className="py-8 text-center text-muted">
               No open PR matches “{query.trim()}”.

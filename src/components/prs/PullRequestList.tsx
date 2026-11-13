@@ -371,7 +371,8 @@ export function PullRequestList({
   const onCount = home?.onCount;
   useEffect(() => onCount?.(shownCount), [onCount, shownCount]);
 
-  const renderRows = (rows: SectionRows) => (
+  /** `section` names the anchors (a PR can show in "Open" and in "Mine"). */
+  const renderRows = (rows: SectionRows, section: string) => (
     <ul className="divide-y divide-separator">
       {rows.stacks.map((stack) => (
         <li key={stack.root}>
@@ -388,7 +389,7 @@ export function PullRequestList({
                     ? "Following…"
                     : null;
               return (
-                <li key={number}>
+                <li key={number} data-anchor={`${repository.id}:${section}#${number}`}>
                   <PrRow
                     pr={pr}
                     depth={depth}
@@ -463,7 +464,7 @@ export function PullRequestList({
             {refreshing ? "Loading pull requests…" : "The list hasn't been loaded yet."}
           </Placeholder>
         ) : sections.open.stacks.length > 0 ? (
-          renderRows(sections.open)
+          renderRows(sections.open, "home")
         ) : (
           <Placeholder>
             {sections.open.hiddenDrafts > 0
@@ -528,7 +529,7 @@ export function PullRequestList({
             hint="Every open PR in this repository"
           >
             {sections.open.stacks.length > 0 ? (
-              renderRows(sections.open)
+              renderRows(sections.open, "open")
             ) : (
               <Placeholder>
                 {sections.open.hiddenDrafts > 0
@@ -548,7 +549,7 @@ export function PullRequestList({
             }
           >
             {sections.mine.stacks.length > 0 ? (
-              renderRows(sections.mine)
+              renderRows(sections.mine, "mine")
             ) : (
               <Placeholder>
                 {!list.viewerLogin
@@ -593,7 +594,7 @@ function Section({
     .filter(Boolean)
     .join(", ");
   return (
-    <section aria-labelledby={headingId}>
+    <section aria-labelledby={headingId} data-anchor={`section:${id}`}>
       <h2 id={headingId} className="flex items-center gap-2 text-sm font-semibold text-muted">
         <button
           type="button"

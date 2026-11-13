@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { core, showRepositoryMenu, type FollowedPr, type Repository } from "../lib/core";
 import { displayPath } from "../lib/format";
 import {
@@ -13,6 +13,7 @@ import {
 import type { FollowMany } from "./prs/followStack";
 import { RepositorySettings } from "./repo/RepositorySettings";
 import { PullRequestList } from "./prs/PullRequestList";
+import { useScrollAnchor } from "./scrollAnchor";
 import { Badge, Button, Kbd, focusRing } from "./ui";
 
 /** The repository's tabs. */
@@ -52,6 +53,10 @@ export function RepositoryView({
 }) {
   // Kept while switching repositories, so you stay on the tab you use.
   const [tab, setTab] = useState<TabId>("pullRequests");
+  // The list refreshing above what you're reading doesn't move it.
+  const scroller = useRef<HTMLDivElement>(null);
+  const listPanel = useRef<HTMLDivElement>(null);
+  useScrollAnchor(scroller, listPanel);
   return (
     <div className="flex h-full flex-col">
       <header
@@ -118,9 +123,10 @@ export function RepositoryView({
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div ref={scroller} className="flex-1 overflow-y-auto">
         {/* The PR list stays mounted on other tabs, so coming back doesn't reload it. */}
         <div
+          ref={listPanel}
           role="tabpanel"
           id="repository-panel-pullRequests"
           aria-labelledby="repository-tab-pullRequests"
