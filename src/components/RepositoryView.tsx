@@ -20,6 +20,7 @@ import { Badge, Button, Kbd, focusRing } from "./ui";
 /** The repository's tabs. */
 const TABS = [
   { id: "pullRequests", label: "Pull requests" },
+  { id: "worktrees", label: "Worktrees" },
   { id: "info", label: "Info" },
   { id: "settings", label: "Settings" },
 ] as const;
@@ -151,6 +152,16 @@ export function RepositoryView({
             onUnfollow={onUnfollow}
           />
         </div>
+        {tab === "worktrees" && (
+          <div
+            role="tabpanel"
+            id="repository-panel-worktrees"
+            aria-labelledby="repository-tab-worktrees"
+            className="mx-auto max-w-4xl px-6 py-5"
+          >
+            <RepositoryWorktrees repository={repository} onError={onError} />
+          </div>
+        )}
         {tab === "info" && (
           <div
             role="tabpanel"
@@ -176,7 +187,7 @@ export function RepositoryView({
   );
 }
 
-/** What Reviewer knows about the repository: GitHub, the remote, the clone and its worktrees. */
+/** What Reviewer knows about the repository: GitHub, the remote and the clone. */
 function RepositoryInfo({
   repository,
   onError,
@@ -253,6 +264,20 @@ function RepositoryInfo({
         </dl>
       </section>
 
+    </div>
+  );
+}
+
+/** The clone and its worktrees, each with its branch and an Open menu. */
+function RepositoryWorktrees({
+  repository,
+  onError,
+}: {
+  repository: Repository;
+  onError: (error: unknown) => void;
+}) {
+  return (
+    <div className="space-y-6">
       <section aria-labelledby="worktrees">
         <SectionTitle id="worktrees">Worktrees</SectionTitle>
         {repository.folders.length === 0 ? (
