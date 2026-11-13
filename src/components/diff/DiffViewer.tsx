@@ -308,7 +308,11 @@ function LoadedDiff({
         handle.isRangeVisible(fileRows[focusedFile], fileEnd(focusedFile))
           ? focusedFile
           : activeFile;
-      const next = event.key === "n" ? base + 1 : base - 1;
+      // Files ⌘F leaves out have no rows: skip them.
+      const empty = (file: number) => fileRows[file] > fileEnd(file);
+      const step = event.key === "n" ? 1 : -1;
+      let next = base + step;
+      while (next >= 0 && next < fileRows.length && empty(next)) next += step;
       if (next >= 0 && next < fileRows.length) jumpToFile(next);
     };
     window.addEventListener("keydown", onKeyDown);
@@ -324,6 +328,7 @@ function LoadedDiff({
               files={context.files}
               active={activeFile}
               applied={context.review?.fileStates ?? null}
+              only={stream.finding}
               onSelect={jumpToFile}
             />
           </div>

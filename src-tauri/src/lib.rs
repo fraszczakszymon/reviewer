@@ -133,6 +133,7 @@ pub fn run() {
             commands::estimate_followup,
             commands::ask_followup,
             commands::delete_followup,
+            commands::find_in_revision,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

@@ -617,8 +617,8 @@ function LoadedStructure({
     [cards, view],
   );
   const arrange = useCallback(
-    (model: StreamModel, files: readonly DiffFile[]) =>
-      layoutStream(layout, sections, model, overlayRows, isCollapsedSection, files),
+    (model: StreamModel, files: readonly DiffFile[], only: ReadonlySet<number> | null) =>
+      layoutStream(layout, sections, model, overlayRows, isCollapsedSection, files, only),
     [layout, sections, overlayRows, isCollapsedSection],
   );
   /** The stream's layout, for callbacks the stream needs before it has one. */
@@ -880,6 +880,12 @@ function LoadedStructure({
 
   // ── Rows of its own ─────────────────────────────────────────────────────────────────────────
   const jumpFromLabel = useCallback((index: number) => jumpToNode(index, false), [jumpToNode]);
+  /** A section shows collapsed; never while ⌘F shows only the files with a match. */
+  const { finding } = stream;
+  const showsCollapsed = useCallback(
+    (section: number) => finding === null && isCollapsedSection(section),
+    [finding, isCollapsedSection],
+  );
   const renderHost = useCallback(
     (row: HostRow, pinned: boolean): ReactNode => {
       const own = row as Exclude<StructureRow, Row>;
@@ -888,7 +894,7 @@ function LoadedStructure({
           const { section } = own;
           const entry = pinned && activeNode >= 0 ? nodes[activeNode] : undefined;
           const crumb =
-            entry && entry.section === section && !isCollapsedSection(section)
+            entry && entry.section === section && !showsCollapsed(section)
               ? {
                   module: sections[section]?.modules[entry.module]?.name ?? "",
                   node: nodeName(entry.node),
@@ -901,9 +907,10 @@ function LoadedStructure({
               hunks={progress ? sectionProgress[section]?.hunks : undefined}
               pinned={pinned}
               crumb={crumb}
-              collapsed={isCollapsedSection(section)}
+              collapsed={showsCollapsed(section)}
               // Folding the section the reader is in lands on its header (the stream's anchor).
-              onToggleCollapsed={() => toggleSection(section)}
+              // While finding, every section with a match is open (and stays as it was after).
+              onToggleCollapsed={() => finding === null && toggleSection(section)}
               applied={sectionStateOf(section)}
               onToggleApplied={() => onToggleSectionApplied(section)}
             />
@@ -949,7 +956,8 @@ function LoadedStructure({
       sectionProgress,
       progress,
       overlay,
-      isCollapsedSection,
+      finding,
+      showsCollapsed,
       toggleSection,
       expandSection,
       sectionStateOf,

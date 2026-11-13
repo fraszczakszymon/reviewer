@@ -1710,6 +1710,10 @@ export const core = {
     call<SentNow>("send_now", { repositoryId, number, item }),
   /** Sends a queued item right away; it leaves the outbox once it's on GitHub. */
   sendOutboxItemNow: (id: number) => call<SentNow>("send_outbox_item_now", { id }),
+
+  /** ⌘F across a PR: the lines of `paths` at the head commit holding the phrase (git grep). */
+  findInRevision: (repository: RepositoryId, request: FindRequest) =>
+    call<FindResult>("find_in_revision", { repository, request }),
 };
 
 // ─── Events ─────────────────────────────────────────────────────────────────
@@ -2153,4 +2157,33 @@ export interface FollowUpCostEstimate {
   assumedOutputTokens: number;
   cost: number;
   pricingDate: string;
+}
+
+// ─── Find (mirror reviewer-core `find`) ─────────────────────────────────────
+
+/** A phrase to look for in some files of a diff's head commit. */
+export interface FindRequest {
+  /** The diff's head commit. */
+  commit: string;
+  /** New paths at `commit`, in the order the viewer shows them. */
+  paths: string[];
+  phrase: string;
+  /** Otherwise ASCII letters fold. */
+  caseSensitive: boolean;
+  /** Stop once this many files have a match (the core caps it at 100). */
+  maxFiles?: number | null;
+}
+
+export interface FoundLine {
+  /** New-side line number. */
+  line: number;
+  /** Occurrences of the phrase in the line; at least 1. */
+  count: number;
+}
+
+export interface FindResult {
+  /** Files with a matching line, in the request's order; `path` as requested. */
+  files: { path: string; lines: FoundLine[] }[];
+  /** A bound cut the search short: more files, or more lines of a file, may match. */
+  truncated: boolean;
 }

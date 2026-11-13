@@ -87,7 +87,8 @@ export type Row =
       removedBelow?: boolean;
     }
   | { type: "expander"; key: string; file: number; gap: number; hidden: number; edge: GapEdge }
-  | { type: "loading"; key: string; file: number; lines: number }
+  /** Unchanged lines being read: `lines` of them from new-side line `from`. */
+  | { type: "loading"; key: string; file: number; lines: number; from: number }
   | { type: "end"; key: string; file: number }
   /** A draft, the comment box, or a marker for drafts on hidden lines (ticket 12). `buildModel`
    * never makes these: `../drafts/layout.ts` inserts them after the row they belong to. */
@@ -243,6 +244,7 @@ export function buildModel(
             key: `${fileIndex}l${from}`,
             file: fileIndex,
             lines: count,
+            from,
           });
           return;
         }

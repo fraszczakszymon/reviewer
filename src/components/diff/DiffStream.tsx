@@ -95,6 +95,13 @@ export interface StreamHandle {
   /** Whether any of rows `first..=last` is in view below the pinned headers. */
   isRangeVisible(first: number, last: number): boolean;
   /**
+   * Scroll so a row starts `offset` px below the pinned headers, exactly there: one hunk at a
+   * time, in the slice shown when it holds the row (even above its hunk, unlike `scrollToRow`).
+   */
+  revealRow(row: number, offset: number): void;
+  /** The height of the stream below the pinned headers. */
+  viewHeight(): number;
+  /**
    * Once a change that grows `element` (an expanded thread) has rendered, scroll so it starts
    * below the pinned headers, unless it is already fully in view.
    */
@@ -229,6 +236,15 @@ export interface SingleProps {
    * PR's `total` hunks in reading order (0 for none). They don't change as files collapse once
    * applied or show in full. */
   hunkNumbers?: { perItem: readonly (readonly number[])[]; total: number };
+  /** One hunk at a time: the rows of the slice shown (ascending), and whether it's a whole file;
+   * null when every hunk shows. Told on change. */
+  onSlice?: (slice: ShownSlice | null) => void;
+}
+
+/** What one hunk at a time shows, in the whole stream's rows. */
+export interface ShownSlice {
+  rows: readonly number[];
+  whole: boolean;
 }
 
 /** Under a slice's rows: which of the PR's hunks it shows, and buttons to step through. */
@@ -278,7 +294,7 @@ interface Place {
 }
 
 export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(function DiffStream(
-  { single = false, onShown, hunkNumbers, ...props },
+  { single = false, onShown, hunkNumbers, onSlice, ...props },
   ref,
 ) {
   const { model, band, activeAt, context } = props;
@@ -340,6 +356,12 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
   useEffect(() => {
     if (slice) onShownRef.current?.(stopRow);
   }, [shownKey]);
+  // The rows shown (for ⌘F, which searches only them one hunk at a time).
+  const onSliceRef = useRef(onSlice);
+  onSliceRef.current = onSlice;
+  useLayoutEffect(() => {
+    onSliceRef.current?.(slice ? { rows: slice.rows, whole: slice.whole } : null);
+  }, [slice]);
 
   // Each time another slice shows: scroll to where `show` was asked to, else to the stop (a
   // whole file opens on its hunk, not at its top).
@@ -426,6 +448,12 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
               return !!range && !!inner.current?.isRangeVisible(range[0], range[1]);
             },
             revealElement: (element) => inner.current?.revealElement(element),
+            revealRow: (row, offset) => {
+              const at = indexIn(slice, row);
+              if (at >= 0) inner.current?.revealRow(at, offset);
+              else show(sliceFor(slices, row, current), row, "content", offset);
+            },
+            viewHeight: () => inner.current?.viewHeight() ?? 0,
           }
         : {
             scrollToFile: (file) => inner.current?.scrollToFile(file),
@@ -434,6 +462,8 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
             topRow: () => inner.current?.topRow() ?? 0,
             isRangeVisible: (first, last) => !!inner.current?.isRangeVisible(first, last),
             revealElement: (element) => inner.current?.revealElement(element),
+            revealRow: (row, offset) => inner.current?.revealRow(row, offset),
+            viewHeight: () => inner.current?.viewHeight() ?? 0,
           },
     [slice, slices, current, model, show],
   );
@@ -716,6 +746,8 @@ const StreamView = forwardRef<
           }),
         );
       },
+      revealRow: (row, offset) => scrollToOffsetOf(row, pinnedHeight + offset),
+      viewHeight: () => Math.max(0, (scrollRef.current?.clientHeight ?? 0) - pinnedHeight),
     };
   }, [virtualizer, fileRows, bandHeight, pinnedHeight]);
 

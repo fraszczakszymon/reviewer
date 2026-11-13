@@ -59,6 +59,14 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["o"], description: "Open selection, hovered line or focus in editor" },
   { section: "Diff", keys: ["r"], description: "Reply to the hovered or focused thread" },
   { section: "Diff", keys: ["⌥", "click"], description: "Resolve / Unresolve a thread now" },
+  {
+    section: "Diff",
+    keys: ["⌘", "F"],
+    description: "Find in the changed files (one hunk at a time: in what's shown)",
+  },
+  { section: "Diff", keys: ["⌘", "G"], description: "Next match (↵ in the find bar)" },
+  { section: "Diff", keys: ["⌘", "⇧", "G"], description: "Previous match (⇧↵ in the find bar)" },
+  { section: "Diff", keys: ["Esc"], description: "Close the find bar" },
 
   { section: "Comment box", keys: ["⌘", "↵"], description: "Save draft / queue reply or comment" },
   {

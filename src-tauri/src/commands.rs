@@ -1274,3 +1274,16 @@ pub async fn delete_followup(
     })
     .await
 }
+
+// ─── Find (⌘F across a PR) ──────────────────────────────────────────────────
+
+/// The unchanged lines of a diff's changed files that hold a phrase (`git grep` on the head
+/// commit). Works offline.
+#[tauri::command]
+pub async fn find_in_revision(
+    app: AppHandle,
+    repository: RepositoryId,
+    request: reviewer_core::FindRequest,
+) -> Result<reviewer_core::FindResult, ErrorMessage> {
+    with_core(app, move |core| core.find_in_revision(repository, &request)).await
+}
