@@ -148,7 +148,7 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
         const fileIndex = allLocated.flat()[0]?.file ?? fileByPath.get(group.path);
         if (fileIndex === undefined) return;
         const file = view.files[fileIndex];
-        const hunkOf = hunkOfBlock(file);
+        const hunksOf = hunksOfBlock(file);
         let claims = claimed.get(fileIndex);
         if (!claims) claimed.set(fileIndex, (claims = new Map()));
 
@@ -158,8 +158,7 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
         group.nodes.forEach((node, position) => {
           const hunks = allLocated[position]
             .filter((at) => at.file === fileIndex)
-            .map((at) => hunkOf.get(at.block))
-            .filter((hunk): hunk is number => hunk !== undefined);
+            .flatMap((at) => hunksOf.get(at.block) ?? []);
           if (hunks.length > 0 && hunks.every((hunk) => claims.has(hunk))) {
             folded.push({ node, file: fileIndex, hunk: hunks[0] });
           } else {
@@ -182,8 +181,7 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
         // (and the file's block-less hunks, whitespace hidden, if it's the file's first card).
         const own = new Set<number>();
         for (const block of holder.keys()) {
-          const hunk = hunkOf.get(block);
-          if (hunk !== undefined && !claims.has(hunk)) own.add(hunk);
+          for (const hunk of hunksOf.get(block) ?? []) if (!claims.has(hunk)) own.add(hunk);
         }
         if (!blocklessPlaced.has(fileIndex)) {
           file.hunks.forEach((hunk, index) => hunk.blocks.length === 0 && own.add(index));
@@ -265,7 +263,7 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
         // nodes' blocks no hunk shows (whitespace hidden).
         const blocks = new Set<number>();
         for (const hunk of shown.hunks) for (const block of hunk.blocks) blocks.add(block);
-        for (const block of holder.keys()) if (!hunkOf.has(block)) blocks.add(block);
+        for (const block of holder.keys()) if (!hunksOf.has(block)) blocks.add(block);
         cards.push({
           file: fileIndex,
           section: sectionIndex,
@@ -309,11 +307,18 @@ export function buildStream(view: DiffView, built: PrStructure): StreamLayout {
   return { cards, nodes, nodeIndex };
 }
 
-/** Per block of a file, the display hunk holding it. */
-function hunkOfBlock(file: DiffFile): Map<number, number> {
-  const out = new Map<number, number>();
+/**
+ * Per block, the display hunks holding it, in order. Usually one; a noise file's single block
+ * spans every hunk of the file (so its card must show them all).
+ */
+function hunksOfBlock(file: DiffFile): Map<number, number[]> {
+  const out = new Map<number, number[]>();
   file.hunks.forEach((hunk, index) => {
-    for (const block of hunk.blocks) if (!out.has(block)) out.set(block, index);
+    for (const block of hunk.blocks) {
+      const hunks = out.get(block);
+      if (!hunks) out.set(block, [index]);
+      else if (hunks[hunks.length - 1] !== index) hunks.push(index);
+    }
   });
   return out;
 }
