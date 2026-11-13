@@ -314,6 +314,7 @@ export default function App() {
   }, []);
 
   // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, ⌘⇧O the viewer's outline or file tree,
+  // ⌘⇧H Home, ⌘⇧U Usage,
   // Esc dismiss / close settings.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -326,6 +327,13 @@ export default function App() {
       } else if (commandShift && event.key.toLowerCase() === "o") {
         event.preventDefault();
         togglePreference(VIEWER_PANEL_OPEN, true);
+      } else if (commandShift && event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        goHome();
+      } else if (commandShift && event.key.toLowerCase() === "u") {
+        event.preventDefault();
+        if (view === "usage") closeAside();
+        else setView("usage");
       } else if (command && event.key === ",") {
         event.preventDefault();
         setView((current) => (current === "settings" ? "repositories" : "settings"));
@@ -354,6 +362,8 @@ export default function App() {
     view,
     selected,
     selectedPr,
+    goHome,
+    closeAside,
   ]);
 
   const banner = <ToolWarnings environment={environment} githubStatus={githubStatus} />;

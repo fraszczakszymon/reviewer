@@ -173,6 +173,7 @@ export function DiffViewer({
       <ViewerToolbar
         view={view}
         progress={progress}
+        active={active}
         sidebar={{
           open: treeOpen,
           label: treeOpen ? "Hide file tree (⌘⇧O)" : "Show file tree (⌘⇧O)",

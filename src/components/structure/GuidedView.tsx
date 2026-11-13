@@ -155,7 +155,7 @@ function DirectionToggle({
   return (
     <ToolbarIconButton
       label={`Reading direction: ${current.label}`}
-      title={`${current.label}\n${current.title}\nClick for ${DIRECTIONS[current.other].label.toLowerCase()}.`}
+      title={`${current.label} (s)`}
       onClick={() => onChange(current.other)}
     >
       {current.icon}
@@ -326,6 +326,7 @@ export function GuidedView({
       <ViewerToolbar
         view={view}
         progress={progress}
+        active={active}
         sidebar={{
           open: sidebarOpen,
           label: sidebarOpen ? "Hide outline (⌘⇧O)" : "Show outline (⌘⇧O)",

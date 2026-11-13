@@ -5,13 +5,16 @@
  * toolbar controls, so they read and change the same review state.
  */
 import { WorkflowIcon } from "@primer/octicons-react";
+import { useEffect, useRef } from "react";
+import { ONE_HUNK_AT_A_TIME, togglePreference } from "../diff/preferences";
+import { isEditable } from "../diff/ReviewStream";
 import type { DiffView, FollowedPr } from "../../lib/core";
 import { codeLinksOf } from "../diff/codeLinks";
 import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
 import { FileTreeIcon } from "../diff/icons";
 import type { DraftsSource } from "../drafts/useComments";
 import type { ThreadsSource } from "../threads/useThreads";
-import { useChangesMode, type ChangesMode } from "./preferences";
+import { useChangesMode, useReadingDirection, type ChangesMode } from "./preferences";
 import { Segmented, type SegmentedOption } from "./Segmented";
 import { GuidedView } from "./GuidedView";
 
@@ -19,14 +22,14 @@ const MODES: readonly SegmentedOption<ChangesMode>[] = [
   {
     value: "tree",
     label: "Tree",
-    title: "Every changed file, in path order",
     icon: <FileTreeIcon />,
+    shortcut: "t",
   },
   {
     value: "guided",
     label: "Guided",
-    title: "The PR as a reading flow: new concepts, threads from entry points, adoptions, removals",
     icon: <WorkflowIcon size={14} />,
+    shortcut: "g",
   },
 ];
 
@@ -49,6 +52,31 @@ export function ChangesView({
   threads: ThreadsSource;
 }) {
   const [mode, setMode] = useChangesMode();
+  const [direction, setDirection] = useReadingDirection();
+
+  // t: Tree; g: Guided; h: one hunk at a time; s: reading direction (Guided).
+  const latest = useRef({ mode, direction, setMode, setDirection });
+  latest.current = { mode, direction, setMode, setDirection };
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || isEditable(event.target)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const now = latest.current;
+      if (event.key === "t") now.setMode("tree");
+      else if (event.key === "g") now.setMode("guided");
+      else if (event.key === "h") togglePreference(ONE_HUNK_AT_A_TIME, false);
+      else if (event.key === "s" && now.mode === "guided") {
+        now.setDirection(
+          now.direction === "dependencies_first" ? "entry_points_first" : "dependencies_first",
+        );
+      } else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active]);
+
   const extras = <Segmented label="Changes view" value={mode} options={MODES} onChange={setMode} />;
   if (mode !== "tree") {
     return (

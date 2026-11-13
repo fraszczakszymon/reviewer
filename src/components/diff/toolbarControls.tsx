@@ -143,11 +143,7 @@ export function OneHunkToggle() {
   return (
     <ToolbarIconButton
       label="One hunk at a time"
-      title={
-        on
-          ? "One hunk at a time: on\nClick to show every hunk in one scroll."
-          : "One hunk at a time\nShow only the current hunk; j/k and v move on, f shows its file in full."
-      }
+      title="One hunk at a time (h)"
       aria-pressed={on}
       active={on}
       onClick={() => setOn(!on)}

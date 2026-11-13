@@ -74,7 +74,7 @@ export function Sidebar({
         {/* Room for the traffic lights; drags the window. */}
         <div data-tauri-drag-region className="h-11 w-full shrink-0" />
         <div className="flex flex-col items-center gap-1">
-          <RailButton label="Home" current={homeOpen} onClick={onOpenHome}>
+          <RailButton label="Home (⌘⇧H)" current={homeOpen} onClick={onOpenHome}>
             <HomeIcon size={16} />
           </RailButton>
           <IconButton
@@ -90,7 +90,7 @@ export function Sidebar({
           <SyncRailButton progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
           <DraftsFooterButton followed={followed} compact />
           {onOpenUsage && (
-            <RailButton label="Usage" current={usageOpen} onClick={onOpenUsage}>
+            <RailButton label="Usage (⌘⇧U)" current={usageOpen} onClick={onOpenUsage}>
               <CreditCardIcon size={16} />
             </RailButton>
           )}
@@ -110,7 +110,7 @@ export function Sidebar({
       {/* Room for the traffic lights; drags the window. */}
       <div data-tauri-drag-region className="flex h-11 shrink-0 items-center justify-end gap-1 pr-2">
         <IconButton
-          label="Home: every open PR"
+          label="Home (⌘⇧H)"
           aria-current={homeOpen ? "page" : undefined}
           onClick={onOpenHome}
           className={clsx(homeOpen && "bg-accent/15 !text-accent")}
@@ -141,6 +141,7 @@ export function Sidebar({
           <button
             type="button"
             onClick={onOpenUsage}
+            title="Usage (⌘⇧U)"
             aria-current={usageOpen ? "page" : undefined}
             className={clsx(
               "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",

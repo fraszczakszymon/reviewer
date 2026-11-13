@@ -9,6 +9,8 @@ export interface SegmentedOption<T extends string> {
   title?: string;
   /** Shown instead of the label (which then names the button for screen readers). */
   icon?: ReactNode;
+  /** Its keyboard shortcut, shown in the tooltip after the label. */
+  shortcut?: string;
 }
 
 /** A small segmented control for toolbar choices (Tree · Guided), as text or as icons. */
@@ -40,7 +42,9 @@ export function Segmented<T extends string>({
             aria-checked={selected}
             aria-label={option.icon ? option.label : undefined}
             title={
-              option.icon
+              option.shortcut
+                ? `${option.label} (${option.shortcut})`
+                : option.icon
                 ? option.title
                   ? `${option.label}\n${option.title}`
                   : option.label

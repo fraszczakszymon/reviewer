@@ -1292,9 +1292,12 @@ export function ViewerToolbar({
   end,
   sidebar,
   viewedFold,
+  active = false,
 }: {
   view: DiffView | null;
   progress: ReviewProgressSummary | null;
+  /** Visible and receiving keyboard shortcuts: `x` expands or collapses the viewed files. */
+  active?: boolean;
   /** Expand or collapse every viewed file; absent when there are none (or one hunk at a time). */
   viewedFold?: ViewedFold | null;
   /** Right-side controls, after `end`: the view switches. */
@@ -1303,6 +1306,22 @@ export function ViewerToolbar({
   end?: ReactNode;
   sidebar: { open: boolean; label: string; onToggle: () => void };
 }) {
+  const fold = useRef(viewedFold);
+  fold.current = viewedFold;
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.key !== "x") return;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (isEditable(event.target)) return;
+      const current = fold.current;
+      if (!current || current.count === 0) return;
+      event.preventDefault();
+      current.toggle();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active]);
   return (
     <div className="no-scrollbar flex h-9 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
       {view && (
@@ -1329,8 +1348,8 @@ export function ViewerToolbar({
           <ToolbarIconButton
             label={
               viewedFold.expanded
-                ? "Collapse viewed files"
-                : `Expand ${viewedFold.count} viewed ${viewedFold.count === 1 ? "file" : "files"}`
+                ? "Collapse viewed files (x)"
+                : `Expand ${viewedFold.count} viewed ${viewedFold.count === 1 ? "file" : "files"} (x)`
             }
             pressed={viewedFold.expanded}
             onClick={viewedFold.toggle}
