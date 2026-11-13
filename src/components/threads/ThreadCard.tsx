@@ -11,6 +11,7 @@
  */
 import clsx from "clsx";
 import {
+  CheckCircleFillIcon,
   CheckCircleIcon,
   ChevronRightIcon,
   CodeIcon,
@@ -32,11 +33,10 @@ import "../conversation/conversation.css";
 import { popUpMenu, type MenuEntry } from "../diff/codeLinks";
 import { copyText } from "../pr/CopyChip";
 import { Markdown } from "../conversation/Markdown";
-import { Reactions } from "../conversation/Reactions";
+import { AddReaction, ReactionPills, useReactions } from "../conversation/Reactions";
 import { OutboxItemCard } from "../outbox/OutboxItemCard";
 import { outboxActions } from "../outbox/store";
 import { absoluteTime, relativeTime, useNow } from "../prs/format";
-import { Badge } from "../ui";
 import { excerpt, movedHint, threadLocation } from "./format";
 import { ReplyBox } from "./ReplyBox";
 import { DiffHunkSnippet } from "./Snippet";
@@ -99,20 +99,29 @@ export function ThreadCard({
     void popUpMenu({ x: event.clientX, y: event.clientY }, entries).catch(() => {});
   };
 
+  const statusHints = [
+    thread.isOutdated
+      ? { text: "outdated", title: "GitHub marks it outdated: the commented lines changed since it was written" }
+      : null,
+    fit?.kind === "probable"
+      ? { text: "moved", title: movedHint(thread, fit.reason, fit.confidence) }
+      : null,
+  ].filter((hint): hint is { text: string; title: string } => hint !== null);
+
   return (
     <div
       data-thread-id={thread.id}
       onContextMenu={onContextMenu}
       className={clsx(
-        "rounded-md border bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
-        thread.isResolved ? "border-separator" : "border-fg/20",
+        "group/thread overflow-hidden rounded-lg bg-raised ring-1",
+        thread.isResolved ? "ring-fg/[0.07]" : "ring-fg/[0.14]",
       )}
     >
       <div
         role="button"
         tabIndex={0}
         aria-expanded={!collapsed}
-        className="flex min-h-7 cursor-pointer select-none flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-1 text-xs hover:bg-fg/[0.03]"
+        className="cursor-pointer select-none px-2.5 py-1.5 text-xs hover:bg-fg/[0.025]"
         onClick={onToggle}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
@@ -121,86 +130,83 @@ export function ThreadCard({
           }
         }}
       >
-        <ChevronRightIcon
-          size={12}
-          className={clsx("shrink-0 text-subtle transition-transform", !collapsed && "rotate-90")}
-        />
-        <CommentDiscussionIcon size={12} className="shrink-0 text-muted" />
-        <span className="flex min-w-0 max-w-full font-medium text-muted">
-          {location ?? threadLocation(thread)}
-        </span>
-        {onShowInCode && (
-          <button
-            type="button"
-            aria-label="Show in Changes"
-            title="Show in Changes: the code this thread is on"
-            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle hover:bg-fg/10 hover:text-fg"
-            onClick={(event) => {
-              event.stopPropagation();
-              onShowInCode(thread);
-            }}
-          >
-            <CodeIcon size={12} />
-          </button>
-        )}
-        {thread.isResolved && (
-          <span title={thread.resolvedBy ? `Resolved by ${thread.resolvedBy}` : "Resolved"}>
-            <Badge tone="success">Resolved</Badge>
+        {/* Where it is, and its state, on one line. */}
+        <div className="flex min-h-5 items-center gap-1.5">
+          <ChevronRightIcon
+            size={12}
+            className={clsx("shrink-0 text-subtle transition-transform", !collapsed && "rotate-90")}
+          />
+          {thread.isResolved ? (
+            <span title={thread.resolvedBy ? `Resolved by ${thread.resolvedBy}` : "Resolved"}>
+              <CheckCircleFillIcon size={12} className="shrink-0 text-success" />
+            </span>
+          ) : (
+            <CommentDiscussionIcon size={12} className="shrink-0 text-muted" />
+          )}
+          <span className="flex min-w-0 font-medium text-muted">
+            {location ?? threadLocation(thread)}
           </span>
-        )}
-        {thread.isOutdated && (
-          <span title="GitHub marks it outdated: the commented lines changed since it was written">
-            <Badge>Outdated</Badge>
+          {statusHints.map((hint) => (
+            <span key={hint.text} className="shrink-0 text-subtle" title={hint.title}>
+              · {hint.text}
+            </span>
+          ))}
+          {extra}
+          {onShowInCode && (
+            <button
+              type="button"
+              aria-label="Show in Changes"
+              title="Show in Changes: the code this thread is on"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle opacity-0 transition-opacity hover:bg-fg/10 hover:text-fg focus-visible:opacity-100 group-hover/thread:opacity-100"
+              onClick={(event) => {
+                event.stopPropagation();
+                onShowInCode(thread);
+              }}
+            >
+              <CodeIcon size={12} />
+            </button>
+          )}
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+            {queuedReplies.length > 0 && (
+              <QueuedChip title="Goes out inside your next review, or with Send now">
+                {queuedReplies.length === 1
+                  ? "1 queued reply"
+                  : `${queuedReplies.length} queued replies`}
+              </QueuedChip>
+            )}
+            {queuedAction && (
+              <QueuedChip title="Applied once your next review is submitted">
+                {queuedAction.action === "resolve" ? "Resolve queued" : "Unresolve queued"}
+              </QueuedChip>
+            )}
+            {newCount > 0 && (
+              <span className="rounded bg-accent/15 px-1 text-2xs font-semibold text-accent">
+                {newCount} new
+              </span>
+            )}
           </span>
-        )}
-        {fit?.kind === "probable" && (
-          <span
-            className="rounded border border-dashed border-warning/50 px-1 text-2xs font-medium text-warning"
-            title={movedHint(thread, fit.reason, fit.confidence)}
-          >
-            moved
-          </span>
-        )}
-        {extra}
-        {queuedReplies.length > 0 && (
-          <QueuedChip title="Goes out inside your next review, or with Send now">
-            {queuedReplies.length === 1 ? "1 queued reply" : `${queuedReplies.length} queued replies`}
-          </QueuedChip>
-        )}
-        {queuedAction && (
-          <QueuedChip title="Applied once your next review is submitted">
-            {queuedAction.action === "resolve" ? "Resolve queued" : "Unresolve queued"}
-          </QueuedChip>
-        )}
+        </div>
+        {/* Folded: who started it and how it begins, then how long it is. */}
         {collapsed && first && (
-          // At least ~10rem wide: narrower, it wraps to its own line rather than squeezing.
-          <span className="flex min-w-[10rem] flex-1 basis-40 items-center gap-1.5">
+          <div className="mt-1 flex min-h-5 items-center gap-1.5 pl-[18px]">
             <Author comment={first} size={14} />
-            <span className="min-w-0 truncate text-muted">{excerpt(first.body)}</span>
-          </span>
+            <span className="min-w-0 flex-1 truncate text-muted">{excerpt(first.body)}</span>
+            <span className="shrink-0 pl-2 text-subtle">
+              {replies.length > 0 &&
+                `${replies.length} ${replies.length === 1 ? "reply" : "replies"} · `}
+              <span title={absoluteTime(lastComment(thread).createdAt)}>
+                {relativeTime(lastComment(thread).createdAt, now)}
+              </span>
+            </span>
+          </div>
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-subtle">
-          {newCount > 0 && (
-            <span className="rounded bg-accent/15 px-1 text-2xs font-semibold text-accent">
-              {newCount} new
-            </span>
-          )}
-          {collapsed && replies.length > 0 && (
-            <span>
-              {replies.length} {replies.length === 1 ? "reply" : "replies"}
-            </span>
-          )}
-          {collapsed && first && (
-            <span title={absoluteTime(lastComment(thread).createdAt)}>
-              {relativeTime(lastComment(thread).createdAt, now)}
-            </span>
-          )}
-        </span>
       </div>
       {!collapsed && (
-        <div className="border-t border-separator">
+        <div>
           {snippet && thread.diffHunk && (
-            <DiffHunkSnippet hunk={thread.diffHunk} lines={rangeLength(thread)} />
+            <div className="px-2.5 pb-1">
+              <DiffHunkSnippet hunk={thread.diffHunk} lines={rangeLength(thread)} />
+            </div>
           )}
           {thread.comments.map((comment, index) => (
             <Comment key={comment.id} comment={comment} now={now} reply={index > 0} />
@@ -236,7 +242,7 @@ export function ThreadCard({
             </div>
           )}
           {(canReply || canResolve) && (
-            <div className="flex items-center justify-end gap-1 border-t border-separator px-2 py-1">
+            <div className="flex items-center justify-end gap-1 border-t border-fg/[0.06] px-2 py-1">
               {outbox && canResolve && (
                 <ResolveControl thread={thread} outbox={outbox} queued={queuedAction} />
               )}
@@ -376,7 +382,7 @@ function Author({ comment, size }: { comment: ThreadComment; size: number }) {
       <span className="min-w-0 truncate font-semibold text-fg" title={login}>
         {login}
       </span>
-      {comment.isBot && <Badge>bot</Badge>}
+      {comment.isBot && <span className="shrink-0 font-normal text-subtle">bot</span>}
     </span>
   );
 }
@@ -390,8 +396,9 @@ function Comment({
   now: number;
   reply: boolean;
 }) {
+  const reactions = useReactions(comment.id, comment.reactions);
   return (
-    <div className={clsx("px-3 py-2", reply && "border-t border-separator/70")}>
+    <div className={clsx("group/comment px-3 py-2.5", reply && "border-t border-fg/[0.06]")}>
       <div className="flex items-center gap-2 text-xs">
         <Author comment={comment} size={18} />
         <span className="text-muted" title={absoluteTime(comment.createdAt)}>
@@ -405,10 +412,17 @@ function Comment({
           />
         )}
         {comment.isMinimized && <span className="text-subtle">hidden on GitHub</span>}
+        <span className="ml-auto" />
+        {reactions.shown.length === 0 && (
+          <AddReaction
+            state={reactions}
+            className="h-5 w-5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/comment:opacity-100"
+          />
+        )}
         {comment.url && (
           <button
             type="button"
-            className="ml-auto inline-flex h-5 w-5 items-center justify-center rounded text-subtle hover:bg-fg/10 hover:text-fg"
+            className="inline-flex h-5 w-5 items-center justify-center rounded text-subtle opacity-0 transition-opacity hover:bg-fg/10 hover:text-fg focus-visible:opacity-100 group-hover/comment:opacity-100"
             title="Open on GitHub"
             aria-label="Open on GitHub"
             onClick={(event) => {
@@ -423,7 +437,7 @@ function Comment({
       <div className={clsx("mt-1 pl-[26px] text-sm", comment.isMinimized && "opacity-60")}>
         <Markdown>{comment.body}</Markdown>
       </div>
-      <Reactions subjectId={comment.id} reactions={comment.reactions} className="mt-1 pl-[26px]" />
+      <ReactionPills state={reactions} className="mt-1.5 pl-[26px]" />
     </div>
   );
 }

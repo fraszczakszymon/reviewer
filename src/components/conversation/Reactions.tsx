@@ -1,7 +1,8 @@
 /**
  * Reactions under a comment (a conversation comment, a review, a thread comment): GitHub's emoji
- * with their counts, yours highlighted. Clicking one adds or takes back yours (W10, online only);
- * the smiley opens the eight to pick from. The PR comes from `ReactionsPr`, which the PR view
+ * with their counts, yours highlighted (`ReactionPills`, nothing when there are none). Clicking one
+ * adds or takes back yours (W10, online only); the smiley (`AddReaction`, in the comment's header
+ * on hover, and after the pills) opens the eight to pick from. The PR comes from `ReactionsPr`, which the PR view
  * provides, so the Discussions tab and the threads in the diff both have it.
  */
 import { SmileyIcon } from "@primer/octicons-react";
@@ -40,43 +41,47 @@ const ORDER = Object.keys(EMOJI) as ReactionContent[];
 /** Fired when you reacted, so the other places showing the same comment reload it. */
 const CHANGED = "reviewer:reactions-changed";
 
-export function Reactions({
-  subjectId,
-  reactions,
-  className,
-}: {
-  /** The comment's or review's node id. */
+/** A comment's reactions and reacting: shared by its pills and its header's smiley. */
+export interface ReactionsState {
   subjectId: string;
-  reactions: Reaction[];
-  className?: string;
-}) {
+  shown: Reaction[];
+  canReact: boolean;
+  offline: boolean;
+  busy: ReactionContent | null;
+  error: string | null;
+  toggle: (content: ReactionContent) => void;
+}
+
+export function useReactions(subjectId: string, reactions: Reaction[]): ReactionsState {
   const pr = useContext(ReactionsPr);
   const offline = useOffline();
   const [shown, setShown] = useState(reactions);
   useEffect(() => setShown(reactions), [reactions]);
   const [busy, setBusy] = useState<ReactionContent | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [picker, setPicker] = useState<HTMLElement | null>(null);
-
-  const canReact = !!pr && !offline;
-  const toggle = async (content: ReactionContent) => {
+  const toggle = (content: ReactionContent) => {
     if (!pr || busy) return;
     const mine = shown.find((reaction) => reaction.content === content)?.viewerReacted ?? false;
     setBusy(content);
     setError(null);
-    try {
-      setShown(await core.setReaction(pr.repositoryId, pr.number, subjectId, content, !mine));
-      // The same comment shows in the Discussions tab and in the diff: reload both.
-      notifyThreadsChanged();
-      window.dispatchEvent(new Event(CHANGED));
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(null);
-    }
+    core
+      .setReaction(pr.repositoryId, pr.number, subjectId, content, !mine)
+      .then((next) => {
+        setShown(next);
+        // The same comment shows in the Discussions tab and in the diff: reload both.
+        notifyThreadsChanged();
+        window.dispatchEvent(new Event(CHANGED));
+      })
+      .catch((failure) => setError(errorMessage(failure)))
+      .finally(() => setBusy(null));
   };
+  return { subjectId, shown, canReact: !!pr && !offline, offline, busy, error, toggle };
+}
 
-  if (shown.length === 0 && !canReact) return null;
+/** The reactions left on a comment, as pills (nothing when there are none). */
+export function ReactionPills({ state, className }: { state: ReactionsState; className?: string }) {
+  const { shown, canReact, offline, busy, error, toggle } = state;
+  if (shown.length === 0 && !error) return null;
   return (
     <div className={clsx("flex flex-wrap items-center gap-1", className)}>
       {shown.map((reaction) => {
@@ -94,7 +99,7 @@ export function Reactions({
                   ? `${reaction.count} ${name} (reacting needs GitHub: you're offline)`
                   : `${reaction.count} ${name}`
             }
-            onClick={() => void toggle(reaction.content)}
+            onClick={() => toggle(reaction.content)}
             className={clsx(
               "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors",
               reaction.viewerReacted
@@ -109,26 +114,41 @@ export function Reactions({
           </button>
         );
       })}
-      {canReact && (
-        <button
-          type="button"
-          aria-label="Add a reaction"
-          title="Add a reaction"
-          aria-expanded={!!picker}
-          onClick={(event) => setPicker(picker ? null : event.currentTarget)}
-          className={clsx(
-            "inline-flex h-6 w-6 items-center justify-center rounded-full text-subtle hover:bg-fg/10 hover:text-fg",
-            focusRing,
-          )}
-        >
-          <SmileyIcon size={14} />
-        </button>
-      )}
+      {shown.length > 0 && <AddReaction state={state} />}
       {error && (
         <span className="text-xs text-danger" title={error}>
           Couldn't react
         </span>
       )}
+    </div>
+  );
+}
+
+/** The smiley that opens GitHub's eight reactions (nothing when you can't react). */
+export function AddReaction({ state, className }: { state: ReactionsState; className?: string }) {
+  const { shown, canReact, toggle } = state;
+  const [picker, setPicker] = useState<HTMLElement | null>(null);
+  if (!canReact) return null;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Add a reaction"
+        title="Add a reaction"
+        aria-expanded={!!picker}
+        onClick={(event) => {
+          event.stopPropagation();
+          setPicker(picker ? null : event.currentTarget);
+        }}
+        className={clsx(
+          "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-subtle hover:bg-fg/10 hover:text-fg",
+          picker && "!opacity-100",
+          focusRing,
+          className,
+        )}
+      >
+        <SmileyIcon size={14} />
+      </button>
       {picker && (
         <AnchoredPopover
           anchor={picker}
@@ -147,7 +167,7 @@ export function Reactions({
                 onClick={(event) => {
                   event.stopPropagation();
                   setPicker(null);
-                  void toggle(content);
+                  toggle(content);
                 }}
                 className={clsx(
                   "inline-flex h-8 w-8 items-center justify-center rounded-md text-base hover:bg-fg/10",
@@ -161,7 +181,7 @@ export function Reactions({
           })}
         </AnchoredPopover>
       )}
-    </div>
+    </>
   );
 }
 

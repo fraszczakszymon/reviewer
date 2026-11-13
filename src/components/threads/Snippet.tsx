@@ -48,7 +48,8 @@ export function DiffHunkSnippet({ hunk, lines }: { hunk: string; lines: number }
   if (parsed.length === 0) return null;
   const shown = parsed.slice(-Math.min(MAX_LINES, Math.max(MIN_LINES, lines)));
   return (
-    <div className="overflow-x-auto border-b border-separator bg-surface font-mono text-xs leading-5">
+    // Its own rounded box, with room under the scrollbar so it never touches the comment below.
+    <div className="overflow-x-auto rounded-md bg-surface pb-1 font-mono text-xs leading-5 ring-1 ring-fg/[0.06]">
       <table className="w-full border-collapse">
         <tbody>
           {shown.map((line, index) => (

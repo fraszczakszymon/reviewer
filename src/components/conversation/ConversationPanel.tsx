@@ -15,7 +15,9 @@ import { Badge } from "../ui";
 import { isCodeRabbitWalkthrough, walkthroughId, walkthroughSummary } from "./coderabbit";
 import "./conversation.css";
 import { Markdown } from "./Markdown";
-import { Reactions, onReactionsChanged } from "./Reactions";
+import { AddReaction, ReactionPills, onReactionsChanged, useReactions } from "./Reactions";
+import { Avatar } from "../avatar/Avatar";
+import { CheckCircleFillIcon, FileDiffIcon } from "@primer/octicons-react";
 import { buildTimeline, isBotEntry } from "./timeline";
 
 const HIDE_BOTS_KEY = "reviewer.conversation.hideBots";
@@ -141,7 +143,7 @@ export function ConversationView({
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() => new Set());
   const threadCards = (list: Thread[]) =>
     list.length > 0 && (
-      <div className="space-y-1.5 border-t border-separator px-3 py-2">
+      <div className="space-y-2 px-4 pb-4">
         {list.map((thread) => (
           <ThreadCard
             key={thread.id}
@@ -192,7 +194,7 @@ export function ConversationView({
         </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl space-y-3 p-4">
+        <div className="mx-auto max-w-3xl px-4 py-5">
           {loaded.state === "loading" && <p className="text-muted">Loading…</p>}
           {loaded.state === "error" && <p className="text-danger">{loaded.message}</p>}
           {description && (
@@ -203,50 +205,92 @@ export function ConversationView({
               {hidden > 0 ? "Only bots have commented." : "No reviews or comments yet."}
             </p>
           )}
-          {shown.map((entry) =>
-            entry.kind === "item" ? (
-              <Entry
-                key={entry.key}
-                item={entry.item}
-                now={now}
-                collapsible={entry.item.id === walkthrough && isCodeRabbitWalkthrough(entry.item)}
-              >
-                {threadCards(entry.threads)}
-              </Entry>
-            ) : (
-              <section key={entry.key} className="rounded-lg border border-separator bg-raised">
-                <header className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-sm">
-                  <span className="font-semibold">{entry.author ?? "ghost"}</span>
-                  {entry.isBot && <Badge>bot</Badge>}
-                  <span className="text-muted">
-                    reviewed ·{" "}
-                    {entry.threads.length === 1
-                      ? "1 comment"
-                      : `${entry.threads.length} comments`}
-                  </span>
-                  <span className="text-muted" title={absoluteTime(entry.at)}>
-                    {relativeTime(entry.at, now)}
-                  </span>
-                </header>
-                {threadCards(entry.threads)}
-              </section>
-            ),
-          )}
+          <ol>
+          {shown.map((entry, index) => (
+            <TimelineItem
+              key={entry.key}
+              login={(entry.kind === "item" ? entry.item.author : entry.author) ?? "ghost"}
+              last={index === shown.length - 1}
+            >
+              {entry.kind === "item" ? (
+                <Entry
+                  item={entry.item}
+                  now={now}
+                  collapsible={
+                    entry.item.id === walkthrough && isCodeRabbitWalkthrough(entry.item)
+                  }
+                >
+                  {threadCards(entry.threads)}
+                </Entry>
+              ) : (
+                <section className="overflow-hidden rounded-xl bg-raised ring-1 ring-fg/[0.07]">
+                  <header className="flex min-h-9 items-center gap-1.5 px-4 pb-2 pt-2.5 text-sm">
+                    <span className="font-semibold">{entry.author ?? "ghost"}</span>
+                    {entry.isBot && <span className="text-xs text-subtle">bot</span>}
+                    <span className="text-muted">
+                      reviewed ·{" "}
+                      {entry.threads.length === 1
+                        ? "1 comment"
+                        : `${entry.threads.length} comments`}
+                    </span>
+                    <span className="text-subtle" title={absoluteTime(entry.at)}>
+                      · {relativeTime(entry.at, now)}
+                    </span>
+                  </header>
+                  {threadCards(entry.threads)}
+                </section>
+              )}
+            </TimelineItem>
+          ))}
+          </ol>
         </div>
       </div>
     </section>
   );
 }
 
-const REVIEW_STATE: Record<
-  NonNullable<ConversationItem["state"]>,
-  { label: string; tone: "neutral" | "success" | "warning" }
-> = {
-  APPROVED: { label: "Approved", tone: "success" },
-  CHANGES_REQUESTED: { label: "Requested changes", tone: "warning" },
-  COMMENTED: { label: "Commented", tone: "neutral" },
-  DISMISSED: { label: "Dismissed", tone: "neutral" },
-};
+/** What an entry's author did, as a few words after their name. */
+function verbOf(item: ConversationItem): { text: string; icon?: ReactNode } {
+  if (item.kind === "description") return { text: "opened this pull request" };
+  if (item.kind === "comment") return { text: "commented" };
+  switch (item.state) {
+    case "APPROVED":
+      return {
+        text: "approved",
+        icon: <CheckCircleFillIcon size={14} className="shrink-0 text-success" />,
+      };
+    case "CHANGES_REQUESTED":
+      return {
+        text: "requested changes",
+        icon: <FileDiffIcon size={14} className="shrink-0 text-danger" />,
+      };
+    case "DISMISSED":
+      return { text: "reviewed (dismissed)" };
+    default:
+      return { text: "reviewed" };
+  }
+}
+
+/** One step of the timeline: the author's avatar on the rail, then the card. */
+function TimelineItem({
+  login,
+  last,
+  children,
+}: {
+  login: string;
+  last: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <li className="relative flex gap-3 pb-5">
+      {!last && (
+        <span aria-hidden="true" className="absolute bottom-0 left-4 top-10 w-px bg-fg/[0.08]" />
+      )}
+      <Avatar login={login} size={32} title="" className="relative shrink-0" />
+      <div className="min-w-0 flex-1">{children}</div>
+    </li>
+  );
+}
 
 function Entry({
   item,
@@ -263,47 +307,58 @@ function Entry({
 }) {
   const [expanded, setExpanded] = useState(false);
   const collapsed = collapsible && !expanded;
-  const review = item.state ? REVIEW_STATE[item.state] : null;
   const body = item.body.trim();
+  const verb = verbOf(item);
+  const reactions = useReactions(item.id, item.reactions);
+  // As on GitHub: a review is reacted to through its summary, so one without text has none.
+  const reactable = item.kind === "comment" || (item.kind === "review" && body.length > 0);
 
   return (
     <section
       className={clsx(
-        "rounded-lg border bg-raised",
-        item.kind === "description" ? "border-accent/40" : "border-separator",
+        "group/entry overflow-hidden rounded-xl bg-raised ring-1",
+        item.kind === "description" ? "ring-accent/30" : "ring-fg/[0.07]",
       )}
     >
-      <header className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 text-sm">
+      <header className="flex min-h-9 items-center gap-1.5 px-4 pt-2.5 text-sm">
         <span className="font-semibold">{item.author ?? "ghost"}</span>
-        {item.isBot && <Badge>bot</Badge>}
-        {item.kind === "description" && <Badge tone="accent">Description</Badge>}
-        {review && <Badge tone={review.tone}>{review.label}</Badge>}
-        {collapsible && <Badge>Walkthrough</Badge>}
-        <span className="text-muted" title={absoluteTime(item.at)}>
-          {relativeTime(item.at, now)}
+        {item.isBot && <span className="text-xs text-subtle">bot</span>}
+        {verb.icon}
+        <span className="text-muted">{verb.text}</span>
+        {collapsible && <span className="text-muted">· walkthrough</span>}
+        <span className="text-subtle" title={absoluteTime(item.at)}>
+          · {relativeTime(item.at, now)}
         </span>
-        {collapsible && (
-          <button
-            type="button"
-            className="ml-auto text-accent hover:underline"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? "Collapse" : "Expand"}
-          </button>
-        )}
+        <span className="ml-auto flex items-center gap-1">
+          {reactable && reactions.shown.length === 0 && (
+            <AddReaction
+              state={reactions}
+              className="opacity-0 transition-opacity focus-visible:opacity-100 group-hover/entry:opacity-100"
+            />
+          )}
+          {collapsible && (
+            <button
+              type="button"
+              className="text-xs text-accent hover:underline"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Collapse" : "Expand"}
+            </button>
+          )}
+        </span>
       </header>
       {collapsed ? (
-        <p className="truncate px-3 pb-2 text-muted">{walkthroughSummary(item.body)}</p>
+        <p className="truncate px-4 pb-3 text-muted">{walkthroughSummary(item.body)}</p>
+      ) : body ? (
+        <div className="px-4 pb-3 pt-1">
+          <Markdown>{body}</Markdown>
+        </div>
       ) : (
-        body && (
-          <div className="border-t border-separator px-3 py-2">
-            <Markdown>{body}</Markdown>
-          </div>
-        )
+        <div className="pb-1.5" />
       )}
       {item.kind !== "description" && (
-        <Reactions subjectId={item.id} reactions={item.reactions} className="px-3 pb-2" />
+        <ReactionPills state={reactions} className="px-4 pb-3" />
       )}
       {children}
     </section>
