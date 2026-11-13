@@ -217,7 +217,7 @@ export default function App() {
   }, []);
 
   const followPr = useCallback(
-    async (repositoryId: RepositoryId, number: number) => {
+    async (repositoryId: RepositoryId, number: number): Promise<boolean> => {
       try {
         const pr = await core.followPullRequest(repositoryId, number);
         await reloadFollowed();
@@ -225,8 +225,10 @@ export default function App() {
           "info",
           `Following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
         );
+        return true;
       } catch (error) {
         showError(error);
+        return false;
       }
     },
     [reloadFollowed, showError, showNotice],
@@ -414,7 +416,7 @@ export default function App() {
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
         onSelectPr={selectPr}
-        onFollowPr={(pr) => followPr(pr.repositoryId, pr.number)}
+        onFollowPr={async (pr) => void (await followPr(pr.repositoryId, pr.number))}
         sync={syncProgress}
         githubStatus={githubStatus}
         onSyncNow={syncNow}
@@ -445,7 +447,7 @@ export default function App() {
                   stackLinks={{
                     followedNumbers: followedNumbersOf(pr.repositoryId),
                     onOpen: (number) => selectPr({ repositoryId: pr.repositoryId, number }),
-                    onFollow: (number) => followPr(pr.repositoryId, number),
+                    onFollow: async (number) => void (await followPr(pr.repositoryId, number)),
                     onFollowMany: (numbers, onProgress) =>
                       followPrs(pr.repositoryId, numbers, onProgress),
                     followedOf: (number) =>

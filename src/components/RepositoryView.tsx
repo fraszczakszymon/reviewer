@@ -46,7 +46,8 @@ export function RepositoryView({
   onError: (error: unknown) => void;
   /** PRs of this repository that are followed. */
   followedNumbers: ReadonlySet<number>;
-  onFollow: (number: number) => Promise<void>;
+  /** Resolves to whether it followed. */
+  onFollow: (number: number) => Promise<boolean>;
   onFollowMany: FollowMany;
   onOpenPr: (number: number) => void;
   onListLoaded?: () => void;

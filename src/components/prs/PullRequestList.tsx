@@ -1,4 +1,5 @@
 import { CodeReviewIcon } from "@primer/octicons-react";
+import { FilterBox, useFilterShortcut } from "../FilterBox";
 import clsx from "clsx";
 import {
   useCallback,
@@ -225,7 +226,8 @@ export function PullRequestList({
   /** PRs of this repository that are followed. */
   followedNumbers: ReadonlySet<number>;
   /** Follows a PR; resolves once done (failures are reported by the caller). */
-  onFollow: (number: number) => Promise<void>;
+  /** Resolves to whether it followed. */
+  onFollow: (number: number) => Promise<boolean>;
   /** Follows several PRs in sequence (a whole stack), reporting progress. */
   onFollowMany: FollowMany;
   /** Opens a followed PR. */
@@ -340,10 +342,10 @@ export function PullRequestList({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active, refresh]);
 
-  const follow = async (number: number) => {
+  const follow = async (number: number, open = false) => {
     setFollowing((current) => new Set(current).add(number));
     try {
-      await onFollow(number);
+      if ((await onFollow(number)) && open) onOpen(number);
     } finally {
       setFollowing((current) => {
         const next = new Set(current);
@@ -377,7 +379,11 @@ export function PullRequestList({
     }
     return pending;
   }, [list, followedNumbers]);
-  const query = home?.query ?? "";
+  // The filter: the home screen's, else this list's own (its toolbar's box, ⌘F).
+  const [ownQuery, setOwnQuery] = useState("");
+  const filterInput = useRef<HTMLInputElement>(null);
+  useFilterShortcut(filterInput, active && !home);
+  const query = home?.query ?? ownQuery;
   const sections = useMemo(() => {
     if (!list) return null;
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -393,8 +399,8 @@ export function PullRequestList({
       mine: sectionRows(
         list.mine,
         byNumber,
-        (row) => row.byViewer && draftOk(row),
-        (row) => row.byViewer,
+        (row) => row.byViewer && draftOk(row) && matchesQuery(row, words),
+        (row) => row.byViewer && matchesQuery(row, words),
         showDrafts,
       ),
     };
@@ -450,6 +456,7 @@ export function PullRequestList({
                       void (wholeStack ? followStack(pending) : follow(number))
                     }
                     onFollowStack={() => void followStack(pending)}
+                    onFollowAndOpen={() => void follow(number, true)}
                     onOpen={() => onOpen(number)}
                     repositoryId={repository.id}
                     onAssigned={(change) => onAssigned(number, change)}
@@ -545,6 +552,7 @@ export function PullRequestList({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
+        <FilterBox ref={filterInput} value={ownQuery} onChange={setOwnQuery} className="w-72" />
         <Switch
           checked={showDrafts}
           onChange={setShowDrafts}
@@ -598,9 +606,11 @@ export function PullRequestList({
               renderRows(sections.open, "open")
             ) : (
               <Placeholder>
-                {sections.open.hiddenDrafts > 0
-                  ? "Only drafts are open. Turn on Show drafts to see them."
-                  : "No open PRs."}
+                {query.trim()
+                  ? `No open PR matches “${query.trim()}”.`
+                  : sections.open.hiddenDrafts > 0
+                    ? "Only drafts are open. Turn on Show drafts to see them."
+                    : "No open PRs."}
               </Placeholder>
             )}
           </Section>
@@ -620,6 +630,8 @@ export function PullRequestList({
               <Placeholder>
                 {!list.viewerLogin
                   ? "Your PRs show here once Reviewer has reached GitHub to learn your login."
+                  : query.trim()
+                    ? `None of your open PRs matches “${query.trim()}”.`
                   : sections.mine.hiddenDrafts > 0
                     ? "Your open PRs are all drafts. Turn on Show drafts to see them."
                     : "You have no open PRs here."}
@@ -761,6 +773,7 @@ function PrRow({
   now,
   onFollow,
   onFollowStack,
+  onFollowAndOpen,
   onOpen,
   repositoryId,
   onAssigned,
@@ -786,6 +799,8 @@ function PrRow({
   now: number;
   onFollow: (wholeStack: boolean) => void;
   onFollowStack: () => void;
+  /** ⌘-click on a PR not followed yet: follow it, then open it. */
+  onFollowAndOpen: () => void;
   onOpen: () => void;
   repositoryId: Repository["id"];
   onAssigned: (change: AssigneeChange) => void;
@@ -822,6 +837,7 @@ function PrRow({
       }
     } else if (!busy) {
       entries.push({ text: `Follow #${pr.number}`, action: () => onFollow(false) });
+      entries.push({ text: `Follow and Open #${pr.number}`, action: onFollowAndOpen });
       if (stackSize > 1) {
         entries.push({ text: `Follow Whole Stack (${stackSize})`, action: onFollowStack });
       }
@@ -839,8 +855,17 @@ function PrRow({
     <div
       role={followed ? "button" : undefined}
       tabIndex={followed ? 0 : undefined}
-      title={followed ? `Open #${pr.number}` : undefined}
-      onClick={followed ? onOpen : undefined}
+      title={followed ? `Open #${pr.number}` : busy ? undefined : `Follow and open #${pr.number} (⌘-click)`}
+      onClick={
+        followed
+          ? onOpen
+          : (event) => {
+              // ⌘-click: follow it and open it. A plain click leaves it (its text is selectable).
+              if (!event.metaKey || busy || window.getSelection()?.toString()) return;
+              event.preventDefault();
+              onFollowAndOpen();
+            }
+      }
       onContextMenu={onContextMenu}
       onKeyDown={
         followed

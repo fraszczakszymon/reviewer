@@ -8,14 +8,14 @@
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
  */
-import { SearchIcon } from "@primer/octicons-react";
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
 import type { FollowMany } from "./prs/followStack";
 import { RefreshIcon } from "./prs/icons";
 import { PullRequestList, ShowDraftsSwitch } from "./prs/PullRequestList";
 import { useScrollAnchor } from "./scrollAnchor";
+import { FilterBox, useFilterShortcut } from "./FilterBox";
 import { usePreference } from "./diff/preferences";
 import { RepositoriesTab } from "./home/RepositoriesTab";
 
@@ -49,7 +49,8 @@ export function HomeView({
   active: boolean;
   banner?: ReactNode;
   followedNumbersOf: (repositoryId: RepositoryId) => ReadonlySet<number>;
-  onFollow: (repositoryId: RepositoryId, number: number) => Promise<void>;
+  /** Resolves to whether it followed. */
+  onFollow: (repositoryId: RepositoryId, number: number) => Promise<boolean>;
   onFollowMany: (repositoryId: RepositoryId, ...rest: Parameters<FollowMany>) => Promise<void>;
   onOpenPr: (repositoryId: RepositoryId, number: number) => void;
   onOpenRepository: (repositoryId: RepositoryId) => void;
@@ -75,20 +76,7 @@ export function HomeView({
   useScrollAnchor(scroller, content);
 
   // ⌘F: the filter (on the Pull requests tab).
-  useEffect(() => {
-    if (!active || tab !== "pullRequests") return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-      if (command && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        input.current?.focus();
-        input.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, tab]);
+  useFilterShortcut(input, active && tab === "pullRequests");
 
   // Stable per repository, so the lists' count effects don't run on every render.
   const countSetters = useMemo(
@@ -112,46 +100,7 @@ export function HomeView({
     filtering && loaded.every((count) => count === 0) && loaded.length > 0;
   const total = loaded.reduce<number>((sum, count) => sum + (count ?? 0), 0);
 
-  const clear = useCallback(() => setQuery(""), []);
-
-  const searchBox = (
-    <label
-      className={clsx(
-        "flex h-7 w-80 max-w-full items-center gap-1.5 rounded-md border border-separator bg-raised px-2",
-        "focus-within:border-accent/60",
-      )}
-    >
-      <SearchIcon size={13} className="shrink-0 text-subtle" />
-      <input
-        ref={input}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            if (query) clear();
-            else input.current?.blur();
-          }
-        }}
-        placeholder="Filter by title or #number"
-        aria-label="Filter pull requests by title or number"
-        spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle"
-      />
-      {query ? (
-        <button
-          type="button"
-          onClick={clear}
-          aria-label="Clear the filter"
-          className={clsx("rounded px-1 text-xs text-muted hover:text-fg", focusRing)}
-        >
-          Clear
-        </button>
-      ) : (
-        <Kbd>⌘F</Kbd>
-      )}
-    </label>
-  );
+  const searchBox = <FilterBox ref={input} value={query} onChange={setQuery} />;
 
   return (
     <div className="flex h-full flex-col">
