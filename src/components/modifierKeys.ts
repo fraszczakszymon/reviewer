@@ -5,7 +5,11 @@
  */
 export function installModifierTracking() {
   const root = document.documentElement;
+  let current = false;
+  // Only a change touches the DOM (pointer moves report the key on every event).
   const set = (held: boolean) => {
+    if (held === current) return;
+    current = held;
     if (held) root.dataset.command = "";
     else delete root.dataset.command;
   };

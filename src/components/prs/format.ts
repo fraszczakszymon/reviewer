@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import type { CiSummary, FollowedPr, PullRequestRow } from "../../lib/core";
 
 const MINUTE = 60_000;
@@ -30,13 +30,66 @@ export function absoluteTime(iso: string): string {
 }
 
 /** The current time, updated every `intervalMs`, so relative times stay current. */
+/**
+ * The time, for "2 h ago" labels: one shared clock per interval for every component, ticking only
+ * while the window is visible (when it shows again, the time catches up at once).
+ */
 export function useNow(intervalMs = MINUTE): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(timer);
-  }, [intervalMs]);
-  return now;
+  const clock = clockOf(intervalMs);
+  return useSyncExternalStore(clock.subscribe, clock.read);
+}
+
+interface Clock {
+  now: number;
+  timer: number | undefined;
+  listeners: Set<() => void>;
+  subscribe: (listener: () => void) => () => void;
+  read: () => number;
+}
+
+const clocks = new Map<number, Clock>();
+
+function clockOf(intervalMs: number): Clock {
+  let clock = clocks.get(intervalMs);
+  if (clock) return clock;
+  const tick = () => {
+    current.now = Date.now();
+    for (const listener of current.listeners) listener();
+  };
+  const start = () => {
+    if (current.timer === undefined && current.listeners.size > 0 && !document.hidden) {
+      current.timer = window.setInterval(tick, intervalMs);
+    }
+  };
+  const stop = () => {
+    window.clearInterval(current.timer);
+    current.timer = undefined;
+  };
+  const current: Clock = {
+    now: Date.now(),
+    timer: undefined,
+    listeners: new Set(),
+    subscribe: (listener) => {
+      current.listeners.add(listener);
+      start();
+      return () => {
+        current.listeners.delete(listener);
+        if (current.listeners.size === 0) stop();
+      };
+    },
+    read: () => current.now,
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stop();
+    } else {
+      tick();
+      start();
+    }
+  });
+  clocks.set(intervalMs, current);
+  clock = current;
+  return clock;
 }
 
 /** `base ← head`, with the fork owner for cross-repository PRs (`main ← someone:patch-1`). */

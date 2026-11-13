@@ -9,6 +9,7 @@
  * queued on the thread (dashed, like drafts), the reply box while it's open (the card unfolds
  * for it), and Resolve / Unresolve (`⌘`-click: now).
  */
+import { RelativeTime } from "../RelativeTime";
 import clsx from "clsx";
 import {
   CheckCircleFillIcon,
@@ -36,7 +37,6 @@ import { Markdown } from "../conversation/Markdown";
 import { AddReaction, ReactionPills, useReactions } from "../conversation/Reactions";
 import { OutboxItemCard } from "../outbox/OutboxItemCard";
 import { outboxActions } from "../outbox/store";
-import { absoluteTime, relativeTime, useNow } from "../prs/format";
 import { excerpt, movedHint, threadLocation } from "./format";
 import { ReplyBox } from "./ReplyBox";
 import { DiffHunkSnippet } from "./Snippet";
@@ -66,7 +66,6 @@ export function ThreadCard({
   /** Away from the diff (Discussions): goes to the thread in the Changes tab. */
   onShowInCode?: (thread: Thread) => void;
 }) {
-  const now = useNow(30_000);
   const [first, ...replies] = thread.comments;
   const newCount = thread.comments.filter((c) => c.isNew).length;
   const fit = thread.position.kind === "placed" ? thread.position.fit : null;
@@ -194,9 +193,7 @@ export function ThreadCard({
             <span className="shrink-0 pl-2 text-subtle">
               {replies.length > 0 &&
                 `${replies.length} ${replies.length === 1 ? "reply" : "replies"} · `}
-              <span title={absoluteTime(lastComment(thread).createdAt)}>
-                {relativeTime(lastComment(thread).createdAt, now)}
-              </span>
+              <RelativeTime at={lastComment(thread).createdAt} />
             </span>
           </div>
         )}
@@ -209,7 +206,7 @@ export function ThreadCard({
             </div>
           )}
           {thread.comments.map((comment, index) => (
-            <Comment key={comment.id} comment={comment} now={now} reply={index > 0} />
+            <Comment key={comment.id} comment={comment} reply={index > 0} />
           ))}
           {outbox && queuedReplies.length > 0 && (
             <div className="space-y-1.5 border-t border-separator/70 px-3 py-2">
@@ -389,11 +386,9 @@ function Author({ comment, size }: { comment: ThreadComment; size: number }) {
 
 function Comment({
   comment,
-  now,
   reply,
 }: {
   comment: ThreadComment;
-  now: number;
   reply: boolean;
 }) {
   const reactions = useReactions(comment.id, comment.reactions);
@@ -401,9 +396,7 @@ function Comment({
     <div className={clsx("group/comment px-3 py-2.5", reply && "border-t border-fg/[0.06]")}>
       <div className="flex items-center gap-2 text-xs">
         <Author comment={comment} size={18} />
-        <span className="text-muted" title={absoluteTime(comment.createdAt)}>
-          {relativeTime(comment.createdAt, now)}
-        </span>
+        <RelativeTime className="text-muted" at={comment.createdAt} />
         {comment.isNew && (
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"

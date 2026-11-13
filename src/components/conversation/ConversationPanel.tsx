@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { RelativeTime } from "../RelativeTime";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   core,
@@ -10,7 +11,6 @@ import {
 } from "../../lib/core";
 import { originLines } from "../threads/format";
 import { PathLocation, ThreadCard } from "../threads/ThreadCard";
-import { absoluteTime, relativeTime, useNow } from "../prs/format";
 import { Badge } from "../ui";
 import { isCodeRabbitWalkthrough, walkthroughId, walkthroughSummary } from "./coderabbit";
 import "./conversation.css";
@@ -168,7 +168,6 @@ export function ConversationView({
   const [hideBots, setHideBots] = usePreference(HIDE_BOTS, false);
   const [hideResolved, setHideResolved] = usePreference(HIDE_RESOLVED, false);
   const online = useOnline();
-  const now = useNow(30_000);
   const conversation = loaded.state === "ready" ? loaded.conversation : null;
   const items = conversation?.items ?? [];
   const description = showDescription
@@ -234,11 +233,14 @@ export function ConversationView({
     <section aria-label="Discussions" className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-separator px-4 text-xs text-muted">
         {!online && <Badge tone="warning">Offline</Badge>}
-        <span title={conversation?.fetchedAt ? absoluteTime(conversation.fetchedAt) : undefined}>
-          {conversation?.fetchedAt
-            ? `${online ? "Last synced" : "Showing the cached conversation from"} ${relativeTime(conversation.fetchedAt, now)}`
-            : "Not synced yet"}
-        </span>
+        {conversation?.fetchedAt ? (
+          <RelativeTime
+            at={conversation.fetchedAt}
+            prefix={online ? "Last synced " : "Showing the cached conversation from "}
+          />
+        ) : (
+          <span>Not synced yet</span>
+        )}
         {hidden && <span className="min-w-0 truncate">· {hidden}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <ToolbarIconButton
@@ -264,7 +266,7 @@ export function ConversationView({
           {loaded.state === "loading" && <p className="text-muted">Loading…</p>}
           {loaded.state === "error" && <p className="text-danger">{loaded.message}</p>}
           {description && (
-            <Entry item={description} now={now} collapsible={false} />
+            <Entry item={description} collapsible={false} />
           )}
           {loaded.state === "ready" && shown.length === 0 && (
             <p className="text-muted">
@@ -281,7 +283,7 @@ export function ConversationView({
               {entry.kind === "item" ? (
                 <Entry
                   item={entry.item}
-                  now={now}
+                 
                   collapsible={
                     entry.item.id === walkthrough && isCodeRabbitWalkthrough(entry.item)
                   }
@@ -299,9 +301,7 @@ export function ConversationView({
                         ? "1 comment"
                         : `${entry.threads.length} comments`}
                     </span>
-                    <span className="text-subtle" title={absoluteTime(entry.at)}>
-                      · {relativeTime(entry.at, now)}
-                    </span>
+                    <RelativeTime className="text-subtle" at={entry.at} prefix="· " />
                   </header>
                   {threadCards(entry.threads)}
                 </section>
@@ -360,12 +360,10 @@ function TimelineItem({
 
 function Entry({
   item,
-  now,
   collapsible,
   children,
 }: {
   item: ConversationItem;
-  now: number;
   /** CodeRabbit's walkthrough: one line until expanded. */
   collapsible: boolean;
   /** Under the body: a review's threads. */
@@ -392,9 +390,7 @@ function Entry({
         {verb.icon}
         <span className="text-muted">{verb.text}</span>
         {collapsible && <span className="text-muted">· walkthrough</span>}
-        <span className="text-subtle" title={absoluteTime(item.at)}>
-          · {relativeTime(item.at, now)}
-        </span>
+        <RelativeTime className="text-subtle" at={item.at} prefix="· " />
         <span className="ml-auto flex items-center gap-1">
           {reactable && reactions.shown.length === 0 && (
             <AddReaction
