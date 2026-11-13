@@ -14,6 +14,7 @@ export function DiscussionsTab({
   loaded,
   threads,
   onReply,
+  onShowInCode,
   outbox,
 }: {
   pr: FollowedPr;
@@ -21,6 +22,8 @@ export function DiscussionsTab({
   /** The PR's review threads; null while loading. */
   threads: PullRequestThreads | null;
   onReply: (thread: Thread) => void;
+  /** Goes to a thread in the Changes tab. */
+  onShowInCode: (thread: Thread) => void;
   /** The PR's queued outbox items; null while loading. */
   outbox: OutboxItem[] | null;
 }) {
@@ -32,6 +35,7 @@ export function DiscussionsTab({
           showDescription={false}
           threads={threads ? [...threads.placed, ...threads.outdated] : null}
           onReply={onReply}
+          onShowInCode={onShowInCode}
         />
       </div>
       <TopLevelComments pr={pr} items={outbox} />

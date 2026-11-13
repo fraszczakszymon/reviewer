@@ -8,8 +8,8 @@ import {
   type PullRequestThreads,
   type Thread,
 } from "../../lib/core";
-import { originLocation } from "../threads/format";
-import { ThreadCard } from "../threads/ThreadCard";
+import { originLines } from "../threads/format";
+import { PathLocation, ThreadCard } from "../threads/ThreadCard";
 import { absoluteTime, relativeTime, useNow } from "../prs/format";
 import { Badge } from "../ui";
 import { isCodeRabbitWalkthrough, walkthroughId, walkthroughSummary } from "./coderabbit";
@@ -114,6 +114,7 @@ export function ConversationView({
   showDescription = true,
   threads = null,
   onReply,
+  onShowInCode,
 }: {
   loaded: ConversationState;
   showDescription?: boolean;
@@ -121,6 +122,8 @@ export function ConversationView({
   threads?: Thread[] | null;
   /** Reply on a thread (the outbox). */
   onReply?: (thread: Thread) => void;
+  /** Goes to a thread in the Changes tab. */
+  onShowInCode?: (thread: Thread) => void;
 }) {
   const [hideBots, setHideBots] = useState(readHideBots);
   const online = useOnline();
@@ -152,8 +155,9 @@ export function ConversationView({
                 return next;
               })
             }
-            location={<span className="font-mono">{originLocation(thread)}</span>}
+            location={<PathLocation path={thread.origin.path} where={originLines(thread)} />}
             onReply={onReply}
+            onShowInCode={onShowInCode}
             snippet
           />
         ))}

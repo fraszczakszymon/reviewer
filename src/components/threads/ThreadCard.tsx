@@ -13,11 +13,12 @@ import clsx from "clsx";
 import {
   CheckCircleIcon,
   ChevronRightIcon,
+  CodeIcon,
   CommentDiscussionIcon,
   LinkExternalIcon,
   ReplyIcon,
 } from "@primer/octicons-react";
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useState, type MouseEvent, type ReactNode } from "react";
 import {
   core,
   errorMessage,
@@ -28,6 +29,8 @@ import {
 } from "../../lib/core";
 import { Avatar } from "../avatar/Avatar";
 import "../conversation/conversation.css";
+import { popUpMenu, type MenuEntry } from "../diff/codeLinks";
+import { copyText } from "../pr/CopyChip";
 import { Markdown } from "../conversation/Markdown";
 import { Reactions } from "../conversation/Reactions";
 import { OutboxItemCard } from "../outbox/OutboxItemCard";
@@ -46,6 +49,7 @@ export function ThreadCard({
   location,
   extra,
   onReply,
+  onShowInCode,
   snippet = false,
 }: {
   thread: Thread;
@@ -59,6 +63,8 @@ export function ThreadCard({
   onReply?: (thread: Thread) => void;
   /** Shows the code it was written on above the comments (away from the diff: Discussions). */
   snippet?: boolean;
+  /** Away from the diff (Discussions): goes to the thread in the Changes tab. */
+  onShowInCode?: (thread: Thread) => void;
 }) {
   const now = useNow(30_000);
   const [first, ...replies] = thread.comments;
@@ -78,9 +84,25 @@ export function ThreadCard({
   const canResolve =
     !!outbox && (thread.isResolved ? thread.viewerCanUnresolve : thread.viewerCanResolve);
 
+  // Right-click: go to the code, or copy the link to the thread's first comment.
+  const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
+    const url = thread.comments[0]?.url;
+    if (!onShowInCode && !url) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const entries: (MenuEntry | null)[] = [];
+    if (onShowInCode) entries.push({ text: "Show in Changes", action: () => onShowInCode(thread) });
+    if (url) {
+      entries.push({ text: "Copy Link to Comment", action: () => void copyText(url) });
+      entries.push({ text: "Open on GitHub", action: () => void core.openUrl(url).catch(() => {}) });
+    }
+    void popUpMenu({ x: event.clientX, y: event.clientY }, entries).catch(() => {});
+  };
+
   return (
     <div
       data-thread-id={thread.id}
+      onContextMenu={onContextMenu}
       className={clsx(
         "rounded-md border bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.04)]",
         thread.isResolved ? "border-separator" : "border-fg/20",
@@ -104,7 +126,23 @@ export function ThreadCard({
           className={clsx("shrink-0 text-subtle transition-transform", !collapsed && "rotate-90")}
         />
         <CommentDiscussionIcon size={12} className="shrink-0 text-muted" />
-        <span className="font-medium text-muted">{location ?? threadLocation(thread)}</span>
+        <span className="flex min-w-0 max-w-full font-medium text-muted">
+          {location ?? threadLocation(thread)}
+        </span>
+        {onShowInCode && (
+          <button
+            type="button"
+            aria-label="Show in Changes"
+            title="Show in Changes: the code this thread is on"
+            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle hover:bg-fg/10 hover:text-fg"
+            onClick={(event) => {
+              event.stopPropagation();
+              onShowInCode(thread);
+            }}
+          >
+            <CodeIcon size={12} />
+          </button>
+        )}
         {thread.isResolved && (
           <span title={thread.resolvedBy ? `Resolved by ${thread.resolvedBy}` : "Resolved"}>
             <Badge tone="success">Resolved</Badge>
@@ -391,4 +429,21 @@ function Comment({
 function rangeLength(thread: Thread): number {
   const { startLine, endLine } = thread.origin;
   return startLine !== null && endLine !== null ? endLine - startLine + 1 : 1;
+}
+
+/**
+ * Where a thread was written, on one line: the directory gives way (ellipsis), the file name and
+ * the line never do; the whole path on hover.
+ */
+export function PathLocation({ path, where }: { path: string; where: string }) {
+  const cut = path.lastIndexOf("/");
+  const dir = cut >= 0 ? path.slice(0, cut + 1) : "";
+  const name = cut >= 0 ? path.slice(cut + 1) : path;
+  return (
+    <span className="flex min-w-0 items-baseline font-mono" title={`${path} · ${where}`}>
+      {dir && <span className="min-w-0 truncate text-subtle">{dir}</span>}
+      <span className="shrink-0">{name}</span>
+      <span className="shrink-0 whitespace-pre font-sans"> · {where}</span>
+    </span>
+  );
 }

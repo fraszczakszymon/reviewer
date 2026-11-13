@@ -840,6 +840,53 @@ export function useReviewStream<M extends ArrangedModel>({
     setScrollTarget(null);
   }, [model, scrollTarget]);
 
+  // "Show in Changes" from a thread in Discussions: scroll to the thread (the line above it too).
+  // A thread in a collapsed (viewed) item opens it first; one the diff doesn't show (outdated, or
+  // in a folded section) lands on its file.
+  const threadReveal = threadsSource?.reveal ?? null;
+  const onThreadRevealed = threadsSource?.onRevealed;
+  const threadData = threadsSource?.data ?? null;
+  const expandedForThread = useRef<string | null>(null);
+  useEffect(() => {
+    // Once the Changes tab shows: a hidden stream can't scroll.
+    if (!threadReveal || !onThreadRevealed || !active) return;
+    const stream = streamRef.current;
+    const rows = arrangedRef.current?.rows;
+    if (!stream || !rows) return;
+    const id = threadReveal.threadId;
+    const index = rows.findIndex((row) => {
+      if (row.type !== "thread") return false;
+      const { item } = row as Extract<Row, { type: "thread" }>;
+      return item.kind === "thread"
+        ? item.thread.id === id
+        : item.threads.some((thread) => thread.id === id);
+    });
+    if (index >= 0) {
+      const above = (rows[index - 1] as Row | undefined)?.type === "line" ? index - 1 : index;
+      stream.scrollToRow(above);
+      onThreadRevealed();
+      return;
+    }
+    const thread = [...(threadData?.placed ?? []), ...(threadData?.outdated ?? [])].find(
+      (other) => other.id === id,
+    );
+    const path = thread
+      ? thread.position.kind === "placed"
+        ? thread.position.path
+        : thread.origin.path
+      : null;
+    const item = path
+      ? files.findIndex((file) => file.path === path || file.oldPath === path)
+      : -1;
+    if (item >= 0 && shownStatesRef.current[item]?.collapsed && expandedForThread.current !== id) {
+      expandedForThread.current = id;
+      expandItem(item);
+      return;
+    }
+    if (item >= 0 && model.fileRows[item] !== undefined) stream.scrollToFile(item);
+    onThreadRevealed();
+  }, [threadReveal, onThreadRevealed, threadData, model, files, expandItem, active]);
+
   // An item was expanded: put its header at the top, on the rebuilt rows (`scrollToFile` settles
   // again once the rows around it are measured).
   useEffect(() => {

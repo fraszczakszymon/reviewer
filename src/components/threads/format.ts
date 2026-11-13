@@ -12,6 +12,12 @@ export function threadLocation(thread: Thread): string {
 }
 
 /** "app/service.py · line 52": where a thread was written, for the Outdated section. */
+/** Which lines a thread was written on ("line 12", "lines 3–5", "file comment"). */
+export function originLines(thread: Thread): string {
+  const { origin } = thread;
+  return lines(origin.side, origin.startLine, origin.endLine);
+}
+
 export function originLocation(thread: Thread): string {
   const { origin } = thread;
   const where = lines(origin.side, origin.startLine, origin.endLine);

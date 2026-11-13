@@ -118,9 +118,24 @@ export function FollowedPrView({
     active,
   });
   const { openReply } = threadOutbox;
+  // "Show in Changes" from a thread in Discussions: the diff scrolls to it.
+  const [threadReveal, setThreadReveal] = useState<{ threadId: string } | null>(null);
+  const showInCode = useCallback(
+    (thread: { id: string }) => {
+      setThreadReveal({ threadId: thread.id });
+      selectTab("changes");
+    },
+    [selectTab],
+  );
+  const onThreadRevealed = useCallback(() => setThreadReveal(null), []);
   const threadsSource = useMemo<ThreadsSource>(
-    () => ({ data: prThreads.threads, onReply: (thread) => openReply(thread.id) }),
-    [prThreads.threads, openReply],
+    () => ({
+      data: prThreads.threads,
+      onReply: (thread) => openReply(thread.id),
+      reveal: threadReveal,
+      onRevealed: onThreadRevealed,
+    }),
+    [prThreads.threads, openReply, threadReveal, onThreadRevealed],
   );
   useMarkOpened(pr, active, prThreads.generation, onSeen);
   const comments = conversationCount(conversation, prThreads.threads);
@@ -189,6 +204,7 @@ export function FollowedPrView({
             loaded={conversation}
             threads={prThreads.threads}
             onReply={(thread) => openReply(thread.id)}
+            onShowInCode={showInCode}
             outbox={outbox}
           />
         );

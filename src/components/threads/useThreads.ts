@@ -15,6 +15,9 @@ export interface ThreadsSource {
   data: PullRequestThreads | null;
   /** Replying (ticket 18): when set, thread cards show a Reply button. */
   onReply?: (thread: Thread) => void;
+  /** A thread to scroll to ("Show in Changes" from Discussions); `onRevealed` once done. */
+  reveal?: { threadId: string } | null;
+  onRevealed?: () => void;
 }
 
 /** What rows need to draw threads. */
