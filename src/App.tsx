@@ -53,6 +53,10 @@ export default function App() {
     setHomeMounted(true);
   }, []);
   const closeAside = useCallback(() => setView(mainView.current), []);
+  /** A Settings section a link asked for: its tab opens, scrolled to it. */
+  const [settingsSection, setSettingsSection] = useState<{ id: string; serial: number } | null>(
+    null,
+  );
   const [environment, setEnvironment] = useState<Environment | null>(null);
   const [githubStatus, setGithubStatus] = useState<GitHubStatus | null>(null);
   const [catalog, setCatalog] = useState<Loadable<CatalogOperation[]>>({
@@ -301,9 +305,7 @@ export default function App() {
     const onOpen = (event: Event) => {
       const section = (event as CustomEvent<string>).detail;
       setView("settings");
-      if (section) {
-        window.setTimeout(() => document.getElementById(section)?.scrollIntoView(), 50);
-      }
+      if (section) setSettingsSection({ id: section, serial: Date.now() });
     };
     window.addEventListener("reviewer:open-settings", onOpen);
     return () => window.removeEventListener("reviewer:open-settings", onOpen);
@@ -478,6 +480,7 @@ export default function App() {
               banner={banner}
               onClose={closeAside}
               onOpenUsage={() => setView("usage")}
+              section={settingsSection}
             />
           ) : openPr ? null : selected ? (
             <FollowedPrsContext.Provider value={followed}>

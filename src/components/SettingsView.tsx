@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   editors as detectEditors,
@@ -18,7 +19,10 @@ import { ViewerSettings } from "./diff/ViewerSettings";
 import { LlmSettingsSection } from "./llm/LlmSettings";
 import { PricingSection } from "./llm/PricingSettings";
 import { AuditLogSection } from "./publish/AuditLog";
-import { Badge, Button, Kbd, RichText } from "./ui";
+import { Badge, Button, Kbd, RichText, focusRing } from "./ui";
+import { usePreference } from "./diff/preferences";
+
+const SETTINGS_TAB = "settings.tab";
 import { toggleShortcutsOverlay } from "./shortcuts/ShortcutsOverlay";
 
 export type Loadable<T> =
@@ -26,6 +30,33 @@ export type Loadable<T> =
   | { state: "ready"; value: T }
   | { state: "error"; message: string };
 
+/** Settings' tabs; the one shown is remembered on this Mac. */
+const SETTINGS_TABS = [
+  { id: "general", label: "General" },
+  { id: "github", label: "GitHub" },
+  { id: "audit", label: "Audit log" },
+  { id: "llm", label: "LLM" },
+  { id: "system", label: "System" },
+] as const;
+type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
+
+/** Which tab holds a section a link asks for ("Set up in Settings › LLM"). */
+function tabOf(section: string): SettingsTab | null {
+  if (section.startsWith("llm")) return "llm";
+  if (section === "audit-log") return "audit";
+  if (section.startsWith("github")) return "github";
+  if (section === "tools") return "system";
+  if (section === "open-in" || section === "diff-viewer" || section.endsWith("-choice")) {
+    return "general";
+  }
+  return null;
+}
+
+/**
+ * Settings, in tabs: General (Open in, the diff viewer), GitHub (access and the operation
+ * catalog), Audit log, LLM (key, model, pricing) and System (tools and storage). A link to a
+ * section (`section`, e.g. from "Set up in Settings › LLM") opens its tab and scrolls to it.
+ */
 export function SettingsView({
   catalog,
   environment,
@@ -33,6 +64,7 @@ export function SettingsView({
   banner,
   onClose,
   onOpenUsage,
+  section,
 }: {
   catalog: Loadable<CatalogOperation[]>;
   environment: Environment | null;
@@ -40,7 +72,24 @@ export function SettingsView({
   banner?: ReactNode;
   onClose: () => void;
   onOpenUsage?: () => void;
+  /** A section to show (its element id), with a serial so the same link works twice. */
+  section?: { id: string; serial: number } | null;
 }) {
+  const [stored, setTab] = usePreference(SETTINGS_TAB, "general");
+  const tab: SettingsTab = SETTINGS_TABS.some((t) => t.id === stored)
+    ? (stored as SettingsTab)
+    : "general";
+  useEffect(() => {
+    if (!section) return;
+    const target = tabOf(section.id);
+    if (target) setTab(target);
+    const timer = window.setTimeout(
+      () => document.getElementById(section.id)?.scrollIntoView({ block: "start" }),
+      50,
+    );
+    return () => window.clearTimeout(timer);
+  }, [section, setTab]);
+
   return (
     <div className="flex h-full flex-col">
       <header
@@ -49,7 +98,6 @@ export function SettingsView({
       >
         <h1 className="text-base font-semibold">Settings</h1>
         <div className="ml-auto flex items-center gap-2">
-          {onOpenUsage && <Button onClick={onOpenUsage}>LLM usage</Button>}
           <Button onClick={toggleShortcutsOverlay} title="Show keyboard shortcuts (⌘.)">
             Keyboard shortcuts <Kbd>⌘.</Kbd>
           </Button>
@@ -59,9 +107,34 @@ export function SettingsView({
         </div>
       </header>
       {banner}
+      <div
+        role="tablist"
+        aria-label="Settings"
+        className="flex shrink-0 items-end gap-4 border-b border-separator px-4"
+      >
+        {SETTINGS_TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={clsx(
+              "-mb-px inline-flex h-9 items-center border-b-2 px-0.5 text-sm",
+              tab === id
+                ? "border-accent font-medium text-fg"
+                : "border-transparent text-muted hover:text-fg",
+              focusRing,
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div className="flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-8 px-6 py-5">
+          {tab === "github" && (
           <section aria-labelledby="github-access">
             <h2 id="github-access" className="text-lg font-semibold">
               GitHub access
@@ -71,9 +144,12 @@ export function SettingsView({
             </p>
             <GitHubAccessControls initialStatus={githubStatus} />
             <CatalogTable catalog={catalog} />
-            <AuditLogSection />
           </section>
+          )}
+          {tab === "audit" && <AuditLogSection />}
 
+          {tab === "general" && (
+          <>
           <section aria-labelledby="open-in">
             <h2 id="open-in" className="text-lg font-semibold">
               Open in
@@ -106,9 +182,21 @@ export function SettingsView({
             </div>
           </section>
           <ViewerSettings />
-          <LlmSettingsSection />
-          <PricingSection />
+          </>
+          )}
+          {tab === "llm" && (
+            <>
+              {onOpenUsage && (
+                <div className="flex justify-end">
+                  <Button onClick={onOpenUsage}>Usage: what each run cost</Button>
+                </div>
+              )}
+              <LlmSettingsSection />
+              <PricingSection />
+            </>
+          )}
 
+          {tab === "system" && (
           <section aria-labelledby="tools">
             <h2 id="tools" className="text-lg font-semibold">
               Tools and storage
@@ -119,6 +207,7 @@ export function SettingsView({
               <p className="mt-2 text-muted">Loading…</p>
             )}
           </section>
+          )}
         </div>
       </div>
     </div>

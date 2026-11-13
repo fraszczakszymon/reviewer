@@ -1,5 +1,5 @@
 /**
- * Settings › GitHub access › Audit log (spec: user story 80): every write the app made on GitHub,
+ * Settings › Audit log (spec: user story 80): every write the app made on GitHub,
  * newest first, as the GitHub client recorded it: when, which operation, which PR, what was sent
  * (in short) and what GitHub answered.
  */
@@ -32,11 +32,11 @@ export function AuditLogSection() {
   }, [generation]);
 
   return (
-    <div className="mt-6">
+    <div>
       <div className="flex items-center gap-2">
-        <h3 id="audit-log" className="text-base font-semibold">
+        <h2 id="audit-log" className="text-lg font-semibold">
           Audit log
-        </h3>
+        </h2>
         <Button className="ml-auto" onClick={() => setGeneration((n) => n + 1)}>
           Reload
         </Button>
