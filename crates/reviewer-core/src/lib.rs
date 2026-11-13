@@ -42,6 +42,7 @@ pub mod catalog;
 pub mod commits;
 pub mod conversation;
 pub mod diff;
+pub mod disk_usage;
 pub mod drafts;
 pub mod editor;
 pub mod environment;

@@ -56,5 +56,5 @@ pub use noise::{
     DEFAULT_NOISE_PATTERNS, NoiseAttributes, NoiseReason, NoiseRules, glob_match, is_migration,
 };
 pub use oid::Oid;
-pub use repo::{Repo, Revision, refs};
+pub use repo::{Repo, ReviewerStorage, Revision, refs};
 pub use worktree::Worktree;

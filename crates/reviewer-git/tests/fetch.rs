@@ -351,3 +351,27 @@ fn every_folder_of_a_clone_opens_the_same_repository() {
     ));
     assert!(git(&fx).version().unwrap().is_supported());
 }
+
+#[test]
+fn reviewer_storage_counts_private_refs_and_the_objects_only_they_reach() {
+    let fx = Fixture::new();
+    let pr = feature_pr(&fx);
+    let repo = open(&fx);
+    assert_eq!(
+        repo.reviewer_storage().unwrap(),
+        reviewer_git::ReviewerStorage { refs: 0, bytes: 0 }
+    );
+
+    let revision = repo.fetch_pr("origin", pr, "main").unwrap();
+    repo.record_revision(pr, 1, &revision).unwrap();
+    let kept = repo.reviewer_storage().unwrap();
+    assert_eq!(kept.refs, 3);
+    // The PR's own commit and blobs are reached only through the private refs.
+    assert!(kept.bytes > 0, "{kept:?}");
+
+    repo.delete_pr_refs(pr).unwrap();
+    assert_eq!(
+        repo.reviewer_storage().unwrap(),
+        reviewer_git::ReviewerStorage { refs: 0, bytes: 0 }
+    );
+}

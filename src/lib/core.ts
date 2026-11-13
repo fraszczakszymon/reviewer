@@ -203,6 +203,30 @@ export interface AvatarSource {
   url: string | null;
 }
 
+/** Settings → System → Storage (`core.diskUsage`). */
+export interface DiskUsage {
+  dataDir: string;
+  /** The database with its write-ahead log. */
+  databaseBytes: number;
+  /** Free space inside the database that compacting gives back. */
+  databaseReclaimableBytes: number;
+  /** Everything else in the data folder (downloaded avatars and attachments). */
+  cacheBytes: number;
+  repositories: RepositoryDiskUsage[];
+}
+
+export interface RepositoryDiskUsage {
+  repositoryId: RepositoryId;
+  fullName: string;
+  followed: number;
+  /** Refs under `refs/reviewer/` in the clone. */
+  refs: number;
+  /** Disk size of the objects only those refs reach. */
+  bytes: number;
+  /** The clone couldn't be read. */
+  error: string | null;
+}
+
 export interface Avatar {
   login: string;
   /** `data:image/png;base64,…`. */
@@ -1446,6 +1470,10 @@ export const core = {
   cachedAvatars: (logins: string[]) => call<Avatar[]>("cached_avatars", { logins }),
   /** Downloads missing or day-old avatars, then returns every cached one of them. */
   downloadAvatars: (sources: AvatarSource[]) => call<Avatar[]>("download_avatars", { sources }),
+  /** What Reviewer keeps on this Mac: the data folder and its share of each clone. */
+  diskUsage: () => call<DiskUsage>("disk_usage"),
+  /** Rewrites the database without its free space; then measures again. */
+  compactDatabase: () => call<DiskUsage>("compact_database"),
   followPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<FollowedPr>("follow_pull_request", { repositoryId, number }),
   unfollowPullRequest: (repositoryId: RepositoryId, number: number) =>

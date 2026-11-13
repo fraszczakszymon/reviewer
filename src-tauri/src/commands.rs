@@ -5,6 +5,7 @@
 
 use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
+use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
 use reviewer_core::{Assignable, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
@@ -217,6 +218,18 @@ pub async fn download_avatars(
     sources: Vec<AvatarSource>,
 ) -> Result<Vec<Avatar>, ErrorMessage> {
     with_core(app, move |core| core.download_avatars(&sources)).await
+}
+
+// ─── Disk usage ─────────────────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn disk_usage(app: AppHandle) -> Result<DiskUsage, ErrorMessage> {
+    with_core(app, move |core| core.disk_usage()).await
+}
+
+#[tauri::command]
+pub async fn compact_database(app: AppHandle) -> Result<DiskUsage, ErrorMessage> {
+    with_core(app, move |core| core.compact_database()).await
 }
 
 // ─── Followed PRs ───────────────────────────────────────────────────────────

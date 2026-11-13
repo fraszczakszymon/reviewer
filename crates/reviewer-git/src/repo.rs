@@ -35,6 +35,15 @@ pub mod refs {
     }
 }
 
+/// Reviewer's share of a clone ([`Repo::reviewer_storage`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewerStorage {
+    /// Refs under `refs/reviewer/`.
+    pub refs: usize,
+    /// Disk size of the objects only those refs reach.
+    pub bytes: u64,
+}
+
 /// One observed state of a followed PR. The diff of a revision is GitHub's
 /// three-dot diff: `merge_base` → `head`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -300,6 +309,34 @@ impl Repo {
                     .map_or(true, |(name, _)| name.starts_with(&prefix))
             })
             .collect()
+    }
+
+    /// What Reviewer keeps in this clone: its refs under `refs/reviewer/` and the disk size of
+    /// the objects only they reach (not the clone's own branches, tags, remotes or worktree
+    /// HEADs). Unfollowing deletes the refs; their objects then wait for git's own cleanup.
+    pub fn reviewer_storage(&self) -> Result<ReviewerStorage> {
+        let refs = self
+            .git_text(&["for-each-ref", "--format=%(refname)", "refs/reviewer/"])?
+            .lines()
+            .filter(|line| !line.is_empty())
+            .count();
+        if refs == 0 {
+            return Ok(ReviewerStorage { refs: 0, bytes: 0 });
+        }
+        let usage = self.git_text(&[
+            "rev-list",
+            "--objects",
+            "--disk-usage",
+            "--glob=refs/reviewer/*",
+            "--not",
+            "--exclude=refs/reviewer/*",
+            "--all",
+        ])?;
+        let bytes = usage
+            .trim()
+            .parse()
+            .map_err(|_| Error::Parse(format!("rev-list --disk-usage printed {usage:?}")))?;
+        Ok(ReviewerStorage { refs, bytes })
     }
 
     /// Delete every ref of a PR (head, base and all revisions) in one

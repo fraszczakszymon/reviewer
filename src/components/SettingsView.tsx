@@ -20,6 +20,7 @@ import { ViewerSettings } from "./diff/ViewerSettings";
 import { LlmSettingsSection } from "./llm/LlmSettings";
 import { PricingSection } from "./llm/PricingSettings";
 import { AuditLogSection } from "./publish/AuditLog";
+import { StorageSection } from "./settings/StorageSection";
 import { Badge, Button, Kbd, RichText, focusRing } from "./ui";
 import { usePreference } from "./diff/preferences";
 
@@ -200,13 +201,14 @@ export function SettingsView({
           {tab === "system" && (
           <section aria-labelledby="tools">
             <h2 id="tools" className="text-lg font-semibold">
-              Tools and storage
+              Tools
             </h2>
             {environment ? (
               <EnvironmentList environment={environment} />
             ) : (
               <p className="mt-2 text-muted">Loading…</p>
             )}
+            <StorageSection />
           </section>
           )}
         </div>
