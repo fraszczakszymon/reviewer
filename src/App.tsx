@@ -420,6 +420,11 @@ export default function App() {
                     onFollow: (number) => followPr(pr.repositoryId, number),
                     onFollowMany: (numbers, onProgress) =>
                       followPrs(pr.repositoryId, numbers, onProgress),
+                    followedOf: (number) =>
+                      followed?.find(
+                        (other) =>
+                          other.repositoryId === pr.repositoryId && other.number === number,
+                      ) ?? null,
                   }}
                 />
               </div>

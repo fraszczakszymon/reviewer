@@ -35,6 +35,7 @@ import {
   stackNumbers,
   type FollowMany,
 } from "./followStack";
+import { announceListRefreshed } from "./listEvents";
 import { useFollowedPrsOf } from "./sync";
 
 // ─── Remembered preferences ─────────────────────────────────────────────────
@@ -244,6 +245,7 @@ export function PullRequestList({
       if (request !== latestRequest.current) return;
       setList(fresh);
       setProblem(null);
+      announceListRefreshed(repository.id);
       // GitHub was reachable: a good moment to fetch avatars missed while offline.
       prefetchAvatars(
         fresh.pullRequests.flatMap((pr) => [

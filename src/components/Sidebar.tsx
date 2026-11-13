@@ -94,6 +94,9 @@ export function Sidebar({
         {/* Room for the traffic lights; drags the window. */}
         <div data-tauri-drag-region className="h-11 w-full shrink-0" />
         <div className="flex flex-col items-center gap-1">
+          <RailButton label="Home" current={homeOpen} onClick={onOpenHome}>
+            <HomeIcon size={16} />
+          </RailButton>
           <IconButton
             label="Show sidebar (⌃⌘S)"
             onClick={() => setCollapsed(false)}
@@ -101,9 +104,6 @@ export function Sidebar({
           >
             <SidebarIcon width={16} height={16} />
           </IconButton>
-          <RailButton label="Home" current={homeOpen} onClick={onOpenHome}>
-            <HomeIcon size={16} />
-          </RailButton>
         </div>
         <div data-tauri-drag-region className="w-full flex-1" />
         <div className="flex flex-col items-center gap-1 pb-3">

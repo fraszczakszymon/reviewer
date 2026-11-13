@@ -9,6 +9,7 @@ import {
 } from "../../lib/core";
 import { focusRing } from "../ui";
 import { FollowEye, batchProgress, stackNumbers, type FollowMany } from "./followStack";
+import { PR_LIST_REFRESHED, announceListRefreshed } from "./listEvents";
 import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
 
 /** Wiring for the breadcrumb's followed / unfollowed PRs. */
@@ -20,6 +21,8 @@ export interface StackLinks {
   onFollow: (number: number) => Promise<void>;
   /** Follows several PRs in sequence (⌘-click on Follow: the whole stack). */
   onFollowMany?: FollowMany;
+  /** A followed PR of this repository (its review status is the sync's, the freshest). */
+  followedOf?: (number: number) => FollowedPr | null;
 }
 
 interface Stack {
@@ -32,15 +35,29 @@ interface Stack {
 /** Where a PR of the stack stands with its reviewers; null when unknown. */
 type StatusOf = (number: number) => ReviewStatus | null;
 
+/** Repositories whose list the breadcrumb refreshed this session for missing review statuses. */
+const refreshedForStatus = new Set<number>();
+
 /**
- * Finds the stack containing the PR in the *cached* list of every open PR (no network:
- * `pullRequestList` reads the last loaded list, the one the repository's PR tab shows).
+ * Finds the stack containing the PR in the *cached* list of every open PR (`pullRequestList`
+ * reads the last loaded list, the one the repository's PR tab and Home show), read again whenever
+ * a list of the repository refreshes. A list cached before PRs carried their review status is
+ * refreshed once (R3, R11), so the stack's statuses show.
  */
 function useCachedStack(pr: FollowedPr): Stack | null {
   const [stack, setStack] = useState<Stack | null>(null);
+  const [version, setVersion] = useState(0);
+  const repositoryId = pr.repositoryId;
+  useEffect(() => {
+    const onRefreshed = (event: Event) => {
+      if ((event as CustomEvent<number>).detail === repositoryId) setVersion((n) => n + 1);
+    };
+    window.addEventListener(PR_LIST_REFRESHED, onRefreshed);
+    return () => window.removeEventListener(PR_LIST_REFRESHED, onRefreshed);
+  }, [repositoryId]);
   useEffect(() => {
     let cancelled = false;
-    core.pullRequestList(pr.repositoryId, "allOpen").then(
+    core.pullRequestList(repositoryId, "allOpen").then(
       (list) => {
         if (cancelled) return;
         const found = list.stacks.find((s) => contains(s.root, pr.number));
@@ -49,6 +66,17 @@ function useCachedStack(pr: FollowedPr): Stack | null {
             ? { ...found, rows: new Map(list.pullRequests.map((row) => [row.number, row])) }
             : null,
         );
+        const unknown =
+          found &&
+          stackNumbers(found.root).some(
+            (number) => list.pullRequests.find((row) => row.number === number)?.reviewStatus == null,
+          );
+        if (unknown && !refreshedForStatus.has(repositoryId)) {
+          refreshedForStatus.add(repositoryId);
+          core
+            .refreshPullRequestList(repositoryId, "allOpen")
+            .then(() => announceListRefreshed(repositoryId), () => {});
+        }
       },
       () => {
         if (!cancelled) setStack(null);
@@ -58,7 +86,7 @@ function useCachedStack(pr: FollowedPr): Stack | null {
       cancelled = true;
     };
     // The PR's base can change on a sync, which may also have refreshed the cached list.
-  }, [pr.repositoryId, pr.number, pr.baseRefName, pr.lastSyncedAt]);
+  }, [repositoryId, pr.number, pr.baseRefName, pr.lastSyncedAt, version]);
   return stack;
 }
 
@@ -107,12 +135,12 @@ export function StackBreadcrumb({
 
   const base = path && stack ? stack.baseRefName : pr.baseRefName;
   const ancestors = path ? path.slice(0, -1).map((n) => n.number) : [];
-  const statusOf: StatusOf = (number) =>
-    number === pr.number
-      ? pr.state === "open"
-        ? (pr.reviewStatus ?? stack?.rows.get(number)?.reviewStatus ?? null)
-        : null
-      : (stack?.rows.get(number)?.reviewStatus ?? null);
+  // A followed PR's status is the sync's (the freshest); the others', the cached list's.
+  const statusOf: StatusOf = (number) => {
+    const followed = number === pr.number ? pr : (links?.followedOf?.(number) ?? null);
+    if (followed && followed.state !== "open") return null;
+    return followed?.reviewStatus ?? stack?.rows.get(number)?.reviewStatus ?? null;
+  };
 
   return (
     <nav
