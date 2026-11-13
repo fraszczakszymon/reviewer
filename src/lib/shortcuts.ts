@@ -35,9 +35,10 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Global", keys: ["⌘", "O"], description: "Add repository" },
   { section: "Global", keys: ["⌘", ","], description: "Settings" },
   { section: "Global", keys: ["⌘", "⇧", "R"], description: "Sync now" },
-  { section: "Global", keys: ["⌘", "⇧", "D"], description: "Drafts panel" },
+  { section: "Global", keys: ["⌘", "⇧", "D"], description: "Show / hide the drafts panel" },
   { section: "Global", keys: ["⌘", "."], description: "Keyboard shortcuts" },
-  { section: "Global", keys: ["⌃", "⌘", "S"], description: "Show / hide the sidebar" },
+  { section: "Global", keys: ["⌘", "⇧", "S"], description: "Show / hide the sidebar" },
+  { section: "Global", keys: ["⌘", "⇧", "O"], description: "Show / hide the outline (Guided) or file tree (Tree)" },
   { section: "Global", keys: ["Esc"], description: "Dismiss / close Settings or panel" },
 
   { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request lists (also Home)" },
@@ -58,7 +59,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["c"], description: "Comment on selection, hovered line or focus" },
   { section: "Diff", keys: ["o"], description: "Open selection, hovered line or focus in editor" },
   { section: "Diff", keys: ["r"], description: "Reply to the hovered or focused thread" },
-  { section: "Diff", keys: ["⌥", "click"], description: "Resolve / Unresolve a thread now" },
+  { section: "Diff", keys: ["⌘", "click"], description: "Resolve / Unresolve a thread now" },
   {
     section: "Diff",
     keys: ["⌘", "F"],

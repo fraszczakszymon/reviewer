@@ -8,7 +8,7 @@
  *   keyboard focus), opens the reply box (`ReplyBox`). A queued reply shows in the card as a
  *   dashed "Queued reply" until it's sent.
  * - **Resolve / Unresolve**: a button in the card's footer queues the action for your next
- *   publish; `⌥`-click applies it on GitHub at once (Send now; while offline, `⌥`-click queues
+ *   publish; `⌘`-click applies it on GitHub at once (Send now; while offline, `⌘`-click queues
  *   it too). A queued action shows as "Resolve queued" with Undo, and as a chip in the card's
  *   header, so it's visible on a folded thread.
  */

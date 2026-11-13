@@ -14,6 +14,7 @@ import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
+import { VIEWER_PANEL_OPEN, togglePreference } from "./components/diff/preferences";
 import {
   confirmRemoveRepository,
   confirmUnfollowPullRequest,
@@ -311,14 +312,19 @@ export default function App() {
     return () => window.removeEventListener("reviewer:open-settings", onOpen);
   }, []);
 
-  // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, Esc dismiss / close settings.
+  // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, ⌘⇧O the viewer's outline or file tree,
+  // Esc dismiss / close settings.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const commandShift = event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey;
       if (command && event.key.toLowerCase() === "o") {
         event.preventDefault();
         void addRepository();
+      } else if (commandShift && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        togglePreference(VIEWER_PANEL_OPEN, true);
       } else if (command && event.key === ",") {
         event.preventDefault();
         setView((current) => (current === "settings" ? "repositories" : "settings"));

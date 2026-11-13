@@ -57,7 +57,7 @@ import type { CodeLinks } from "./codeLinks";
 import { DiffStream } from "./DiffStream";
 import { FileTree } from "./FileTree";
 import type { StreamModel } from "./model";
-import { usePreference } from "./preferences";
+import { VIEWER_PANEL_OPEN, usePreference } from "./preferences";
 import {
   HIDE_WHITESPACE,
   KeyHints,
@@ -159,7 +159,7 @@ export function DiffViewer({
     };
   }, [repositoryId, sourceKey, hideWhitespace, reviewNumber, attempt, noiseVersion]);
 
-  const [treeOpen, setTreeOpen] = usePreference("viewer.fileTreeOpen", true);
+  const [treeOpen, setTreeOpen] = usePreference(VIEWER_PANEL_OPEN, true);
   const view = load.state === "ready" ? load.view : null;
 
   const onViewChangeRef = useRef(onViewChange);
@@ -175,7 +175,7 @@ export function DiffViewer({
         progress={progress}
         sidebar={{
           open: treeOpen,
-          label: treeOpen ? "Hide file tree" : "Show file tree",
+          label: treeOpen ? "Hide file tree (⌘⇧O)" : "Show file tree (⌘⇧O)",
           onToggle: () => setTreeOpen(!treeOpen),
         }}
         viewedFold={load.state === "ready" ? viewedFold : null}

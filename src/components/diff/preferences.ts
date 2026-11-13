@@ -13,6 +13,9 @@ export const FULL_FILES_BY_DEFAULT = "viewer.fullFilesByDefault";
 /** Show one hunk at a time instead of every hunk in one scroll. */
 export const ONE_HUNK_AT_A_TIME = "viewer.oneHunkAtATime";
 
+/** The viewer's side panel is open: the file tree (Tree) or the outline (Guided). ⌘⇧O toggles it. */
+export const VIEWER_PANEL_OPEN = "viewer.fileTreeOpen";
+
 /** ⌘F matches case (otherwise ASCII letters fold). */
 export const FIND_CASE_SENSITIVE = "viewer.findCaseSensitive";
 
@@ -45,6 +48,11 @@ function write(key: string, value: Preference) {
     // Storage unavailable: the session value above still applies until restart.
   }
   window.dispatchEvent(new CustomEvent(CHANGE_EVENT, { detail: { key } }));
+}
+
+/** Flips a yes/no preference from outside React (a shortcut); every component using it follows. */
+export function togglePreference(key: string, fallback: boolean) {
+  write(key, !read(key, fallback));
 }
 
 /** A preference and its setter, kept in sync across components. */

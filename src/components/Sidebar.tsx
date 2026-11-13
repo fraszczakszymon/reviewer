@@ -1,7 +1,7 @@
 /**
  * The sidebar: Home, followed PRs (as stack trees), and the footer (sync, drafts, usage,
  * settings). Repositories are managed on Home's Repositories tab. Its width is dragged at its right edge and remembered on this Mac (double-click the
- * edge for the default). It collapses (its button, or ⌃⌘S) to a rail of the footer's icons, to
+ * edge for the default). It collapses (its button, or ⌘⇧S) to a rail of the footer's icons, to
  * leave the review more room; that's remembered too.
  */
 import clsx from "clsx";
@@ -11,7 +11,7 @@ import type { FollowedPr, GitHubStatus, Repository, SyncProgress } from "../lib/
 import { DraftsFooterButton } from "./drafts/DraftsButtons";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter, SyncRailButton } from "./prs/sync";
-import { GearIcon, HomeIcon } from "@primer/octicons-react";
+import { CreditCardIcon, GearIcon, HomeIcon } from "@primer/octicons-react";
 import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
 import { IconButton, Kbd, focusRing } from "./ui";
@@ -55,11 +55,11 @@ export function Sidebar({
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const width = clampWidth(dragWidth ?? savedWidth);
 
-  // ⌃⌘S: show or hide the sidebar (the macOS shortcut for it).
+  // ⌘⇧S: show or hide the sidebar (with ⌘⇧D for the drafts panel and ⌘⇧O for the outline).
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.metaKey && event.ctrlKey && !event.altKey && event.key.toLowerCase() === "s") {
+      if (event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "s") {
         event.preventDefault();
         setCollapsed(!collapsed);
       }
@@ -78,7 +78,7 @@ export function Sidebar({
             <HomeIcon size={16} />
           </RailButton>
           <IconButton
-            label="Show sidebar (⌃⌘S)"
+            label="Show sidebar (⌘⇧S)"
             onClick={() => setCollapsed(false)}
             className="h-8 w-8"
           >
@@ -91,9 +91,7 @@ export function Sidebar({
           <DraftsFooterButton followed={followed} compact />
           {onOpenUsage && (
             <RailButton label="Usage" current={usageOpen} onClick={onOpenUsage}>
-              <span aria-hidden className="text-sm">
-                $
-              </span>
+              <CreditCardIcon size={16} />
             </RailButton>
           )}
           <RailButton label="Settings (⌘,)" current={settingsOpen} onClick={onOpenSettings}>
@@ -119,7 +117,7 @@ export function Sidebar({
         >
           <HomeIcon size={14} />
         </IconButton>
-        <IconButton label="Hide sidebar (⌃⌘S)" onClick={() => setCollapsed(true)}>
+        <IconButton label="Hide sidebar (⌘⇧S)" onClick={() => setCollapsed(true)}>
           <SidebarIcon />
         </IconButton>
       </div>
@@ -150,9 +148,7 @@ export function Sidebar({
               focusRing,
             )}
           >
-            <span aria-hidden className="w-4 text-center text-muted">
-              $
-            </span>
+            <CreditCardIcon size={14} className="text-muted" />
             <span className="flex-1">Usage</span>
           </button>
         )}

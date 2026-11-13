@@ -55,7 +55,7 @@ import { useAppliedCollapse } from "../diff/appliedCollapse";
 import "../diff/diff.css";
 import { DiffStream, type HostRow } from "../diff/DiffStream";
 import type { FileState, Row, StreamModel } from "../diff/model";
-import { ONE_HUNK_AT_A_TIME, usePreference } from "../diff/preferences";
+import { ONE_HUNK_AT_A_TIME, VIEWER_PANEL_OPEN, usePreference } from "../diff/preferences";
 import { codeLinksOf, type CodeLinks } from "../diff/codeLinks";
 import { ToolbarIconButton } from "../diff/toolbarControls";
 import {
@@ -206,7 +206,7 @@ export function GuidedView({
   const [hideWhitespace] = usePreference(HIDE_WHITESPACE, false);
   const [direction, setDirection] = useReadingDirection();
   // The depth rail replaces the file tree, so one toggle shows either.
-  const [sidebarOpen, setSidebarOpen] = usePreference("viewer.fileTreeOpen", true);
+  const [sidebarOpen, setSidebarOpen] = usePreference(VIEWER_PANEL_OPEN, true);
   const [progress, setProgress] = useState<ReviewProgressSummary | null>(null);
   const [viewedFold, setViewedFold] = useState<ViewedFold | null>(null);
   const noiseVersion = useNoiseVersion(repositoryId);
@@ -328,7 +328,7 @@ export function GuidedView({
         progress={progress}
         sidebar={{
           open: sidebarOpen,
-          label: sidebarOpen ? "Hide outline" : "Show outline",
+          label: sidebarOpen ? "Hide outline (⌘⇧O)" : "Show outline (⌘⇧O)",
           onToggle: () => setSidebarOpen(!sidebarOpen),
         }}
         end={<GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />}

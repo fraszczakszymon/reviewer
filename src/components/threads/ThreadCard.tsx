@@ -7,7 +7,7 @@
  * The outbox (ticket 18, `ThreadOutbox.tsx`): pass `onReply` and the card shows a Reply button
  * (and `r` opens the same box). Under the PR view's `ThreadOutboxContext` it also shows what's
  * queued on the thread (dashed, like drafts), the reply box while it's open (the card unfolds
- * for it), and Resolve / Unresolve (`⌥`-click: now).
+ * for it), and Resolve / Unresolve (`⌘`-click: now).
  */
 import clsx from "clsx";
 import {
@@ -289,7 +289,7 @@ function QueuedChip({ title, children }: { title: string; children: ReactNode })
 }
 
 /**
- * Resolve / Unresolve: a click queues it for your next publish, `⌥`-click applies it on GitHub
+ * Resolve / Unresolve: a click queues it for your next publish, `⌘`-click applies it on GitHub
  * now (offline, it's queued either way). A queued action shows with Undo instead; one following
  * a queued reply is changed by editing that reply.
  */
@@ -355,11 +355,11 @@ function ResolveControl({
         className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-muted hover:bg-fg/10 hover:text-fg disabled:opacity-50"
         title={
           outbox.offline
-            ? `${label} when you publish your review (offline or read-only: ⌥-click queues it too)`
-            : `${label} when you publish your review · ⌥-click to ${action} on GitHub now`
+            ? `${label} when you publish your review (offline or read-only: ⌘-click queues it too)`
+            : `${label} when you publish your review · ⌘-click to ${action} on GitHub now`
         }
         onClick={(event) => {
-          const now = event.altKey && !outbox.offline;
+          const now = event.metaKey && !outbox.offline;
           void run(() => outbox.resolve(thread, action, now));
         }}
       >
