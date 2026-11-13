@@ -10,7 +10,7 @@ import {
 } from "../../lib/core";
 import { IconButton } from "../ui";
 import { absoluteTime, relativeTime, useNow } from "./format";
-import { AirplaneIcon, DotIcon, RefreshIcon } from "./icons";
+import { CloudOfflineIcon, DotIcon, RefreshIcon } from "./icons";
 
 /**
  * Every followed PR, for badges deep in the tree (the PR list) without threading props through
@@ -96,7 +96,7 @@ export function useSync(onSynced: () => void): {
 type Connection = "online" | "offline" | "problem" | "unknown";
 
 /**
- * The connection: a blue airplane when offline (airplane mode: no internet, no syncing); else a
+ * The connection: a blue crossed-out cloud when offline (no internet, no syncing); else a
  * dot, green when online, blinking green while a sync runs, orange when online but syncing fails,
  * grey while it's being checked.
  */
@@ -113,7 +113,7 @@ export function ConnectionIcon({
 }) {
   if (connection === "offline" && !syncing) {
     return (
-      <AirplaneIcon
+      <CloudOfflineIcon
         width={size}
         height={size}
         className={clsx("shrink-0 text-accent", className)}
@@ -200,7 +200,7 @@ export function SyncFooter({
   );
 }
 
-/** The collapsed sidebar's sync button: the airplane alone; the details in its tooltip. */
+/** The collapsed sidebar's sync button: the connection icon alone; the details in its tooltip. */
 export function SyncRailButton({
   progress,
   githubStatus,

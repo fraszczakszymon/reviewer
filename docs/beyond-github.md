@@ -19,7 +19,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 ## 3. Drafts and offline mode
 
 - Follow PRs: commits fetched into private refs in your own clone (never checked out; working copies untouched), metadata, conversations and threads cached; the whole review works offline (14–20).
-- Background sync with "Sync now", a connection indicator (airplane offline, green dot online, blinking while syncing), and a sync of the PR right after you publish (15–17, 167, 171).
+- Background sync with "Sync now", a connection indicator (a crossed-out cloud offline, a green dot online, blinking while syncing), and a sync of the PR right after you publish (15–17, 167, 171).
 - Reviews pinned to a revision: the code never changes under you; a banner counts what a newer revision changes; you move when you choose; earlier revisions survive force-pushes (21–24).
 - Comments are local drafts, written offline (lines, ranges, suggestions, file comments; lines outside the diff become file comments with a quote and permalink), listed in one drafts panel across PRs (51–58).
 - Moving to a new revision re-anchors drafts: unchanged ones carry over, the rest go through a triage flow (59–63).
