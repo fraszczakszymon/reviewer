@@ -173,7 +173,8 @@ export function ThreadCard({
           </QueuedChip>
         )}
         {collapsed && first && (
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          // At least ~10rem wide: narrower, it wraps to its own line rather than squeezing.
+          <span className="flex min-w-[10rem] flex-1 basis-40 items-center gap-1.5">
             <Author comment={first} size={14} />
             <span className="min-w-0 truncate text-muted">{excerpt(first.body)}</span>
           </span>
@@ -370,9 +371,11 @@ function lastComment(thread: Thread): ThreadComment {
 function Author({ comment, size }: { comment: ThreadComment; size: number }) {
   const login = comment.author ?? "ghost";
   return (
-    <span className="flex shrink-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1.5">
       <Avatar login={login} avatarUrl={comment.avatarUrl} size={size} title="" />
-      <span className="font-semibold text-fg">{login}</span>
+      <span className="min-w-0 truncate font-semibold text-fg" title={login}>
+        {login}
+      </span>
       {comment.isBot && <Badge>bot</Badge>}
     </span>
   );
