@@ -398,7 +398,7 @@ export function PullRequestList({
         showDrafts,
       ),
     };
-  }, [list, byNumber, showDrafts]);
+  }, [list, byNumber, showDrafts, query]);
   // New revisions and merged/closed state of followed PRs, kept current by the background sync.
   const followedPrs = useFollowedPrsOf(repository.id);
   const [folded, setFolded] = useFoldedListStacks();
