@@ -1,4 +1,4 @@
-//! The attachment cache's index (`attachments`, migration 0024), and reading the cached bodies
+//! The attachment cache's index (`attachments`, migration 0025), and reading the cached bodies
 //! that link attachments.
 
 use std::collections::HashMap;

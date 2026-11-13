@@ -1,5 +1,5 @@
 //! Images and videos attached to comments, cached on this machine so they show offline (spec:
-//! user story 186; catalog operation R13).
+//! user story 187; catalog operation R13).
 //!
 //! In a comment's markdown an attachment is a `github.com/user-attachments/assets/<uuid>` link
 //! (see [`reviewer_github::attachments`]). On a private repository that link only opens in a

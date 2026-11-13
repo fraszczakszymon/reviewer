@@ -107,8 +107,8 @@ const MIGRATIONS: &[Migration] = &[
         sql: include_str!("migrations/0023_reactions.sql"),
     },
     Migration {
-        version: 24,
-        sql: include_str!("migrations/0024_attachments.sql"),
+        version: 25,
+        sql: include_str!("migrations/0025_attachments.sql"),
     },
 ];
 

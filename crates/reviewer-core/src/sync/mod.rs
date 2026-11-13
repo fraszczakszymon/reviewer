@@ -1,4 +1,4 @@
-//! Sync and new revisions (spec: user stories 12, 13, 15–17, 22, 24, 186; Implementation
+//! Sync and new revisions (spec: user stories 12, 13, 15–17, 22, 24, 187; Implementation
 //! Decisions › Sync engine, Revision tracker, Git store (cleanup); catalog operations R5, R6,
 //! R13).
 //!
