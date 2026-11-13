@@ -29,6 +29,7 @@ import {
 import { Avatar } from "../avatar/Avatar";
 import "../conversation/conversation.css";
 import { Markdown } from "../conversation/Markdown";
+import { Reactions } from "../conversation/Reactions";
 import { OutboxItemCard } from "../outbox/OutboxItemCard";
 import { outboxActions } from "../outbox/store";
 import { absoluteTime, relativeTime, useNow } from "../prs/format";
@@ -381,6 +382,7 @@ function Comment({
       <div className={clsx("mt-1 pl-[26px] text-sm", comment.isMinimized && "opacity-60")}>
         <Markdown>{comment.body}</Markdown>
       </div>
+      <Reactions subjectId={comment.id} reactions={comment.reactions} className="mt-1 pl-[26px]" />
     </div>
   );
 }

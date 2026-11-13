@@ -15,6 +15,7 @@ import { Badge } from "../ui";
 import { isCodeRabbitWalkthrough, walkthroughId, walkthroughSummary } from "./coderabbit";
 import "./conversation.css";
 import { Markdown } from "./Markdown";
+import { Reactions, onReactionsChanged } from "./Reactions";
 import { buildTimeline, isBotEntry } from "./timeline";
 
 const HIDE_BOTS_KEY = "reviewer.conversation.hideBots";
@@ -51,6 +52,7 @@ export function notifyConversationChanged() {
 export function useConversation(pr: FollowedPr): ConversationState {
   const [loaded, setLoaded] = useState<ConversationState>({ state: "loading" });
   const [reloads, setReloads] = useState(0);
+  useEffect(() => onReactionsChanged(() => setReloads((n) => n + 1)), []);
   useEffect(() => {
     const reload = () => setReloads((n) => n + 1);
     window.addEventListener(CHANGED, reload);
@@ -295,6 +297,9 @@ function Entry({
             <Markdown>{body}</Markdown>
           </div>
         )
+      )}
+      {item.kind !== "description" && (
+        <Reactions subjectId={item.id} reactions={item.reactions} className="px-3 pb-2" />
       )}
       {children}
     </section>

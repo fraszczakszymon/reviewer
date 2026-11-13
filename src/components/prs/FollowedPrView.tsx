@@ -10,6 +10,7 @@ import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { useReviewDialog } from "../publish/ReviewButton";
+import { ReactionsPr } from "../conversation/Reactions";
 import { ChangesView } from "../structure/ChangesView";
 import { useMarkOpened, usePrThreads } from "../threads/store";
 import { ThreadOutboxContext, useThreadOutbox } from "../threads/ThreadOutbox";
@@ -124,6 +125,12 @@ export function FollowedPrView({
   useMarkOpened(pr, active, prThreads.generation, onSeen);
   const comments = conversationCount(conversation, prThreads.threads);
 
+  // Reactions under comments, in the Discussions tab and the diff's threads.
+  const reactionsPr = useMemo(
+    () => ({ repositoryId: pr.repositoryId, number: pr.number }),
+    [pr.repositoryId, pr.number],
+  );
+
   // Publishing (ticket 17): "Review (N)" in the header, or ⌘↵.
   const review = useReviewDialog({
     pr,
@@ -201,6 +208,7 @@ export function FollowedPrView({
   };
 
   return (
+    <ReactionsPr.Provider value={reactionsPr}>
     <div className="flex h-full min-h-0 flex-col">
       <PrHeader
         pr={pr}
@@ -267,5 +275,6 @@ export function FollowedPrView({
       </ThreadOutboxContext.Provider>
       {review.element}
     </div>
+    </ReactionsPr.Provider>
   );
 }

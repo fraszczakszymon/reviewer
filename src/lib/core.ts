@@ -215,6 +215,24 @@ export interface Avatar {
 
 export type ConversationItemKind = "description" | "review" | "comment";
 
+/** GitHub's reactions. */
+export type ReactionContent =
+  | "THUMBS_UP"
+  | "THUMBS_DOWN"
+  | "LAUGH"
+  | "HOORAY"
+  | "CONFUSED"
+  | "HEART"
+  | "ROCKET"
+  | "EYES";
+
+/** One kind of reaction on a comment: how many left it, and whether you did. */
+export interface Reaction {
+  content: ReactionContent;
+  count: number;
+  viewerReacted: boolean;
+}
+
 export interface ConversationItem {
   kind: ConversationItemKind;
   id: string;
@@ -228,6 +246,8 @@ export interface ConversationItem {
   /** Created (description, comments) or submitted (reviews) time. */
   at: string;
   url: string;
+  /** Reactions people left (none on the description). */
+  reactions: Reaction[];
 }
 
 export interface Conversation {
@@ -778,6 +798,8 @@ export interface ThreadComment {
   isNew: boolean;
   /** The review it was submitted with (Discussions groups a thread under its first comment's). */
   reviewId: string | null;
+  /** Reactions people left. */
+  reactions: Reaction[];
 }
 
 /** An existing GitHub review thread. */
@@ -1466,6 +1488,15 @@ export const core = {
     call<DiffLine[][]>("diff_full_file", { repository, request }),
   /** Wakes the background sync and returns at once; results arrive via `onSyncProgress`. */
   syncNow: () => call<SyncProgress>("sync_now"),
+  /** Reacts to a comment or review of a PR (W10), or takes your reaction back. */
+  setReaction: (
+    repositoryId: RepositoryId,
+    number: number,
+    subjectId: string,
+    content: ReactionContent,
+    reacted: boolean,
+  ) =>
+    call<Reaction[]>("set_reaction", { repositoryId, number, subjectId, content, reacted }),
   /** Brings one followed PR up to date now (after publishing a review). */
   syncFollowedPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<SyncReport>("sync_followed_pull_request", { repositoryId, number }),
