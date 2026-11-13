@@ -160,6 +160,7 @@ export function ReplyBox({
             <Kbd>⌘↵</Kbd> queue <Kbd>⌘⇧↵</Kbd> send now
           </span>
           <Button
+            title="Cancel (Esc)"
             onClick={() => {
               written.delete(thread.id);
               onClose();
@@ -174,7 +175,7 @@ export function ReplyBox({
                 ? READ_ONLY_TITLE
                 : offline
                   ? OFFLINE_SEND_TITLE
-                  : "Post the reply on GitHub right away (⌘⇧↵)"
+                  : "Send now (⌘⇧↵)"
             }
             onClick={() => void submit("send")}
           >
@@ -183,7 +184,7 @@ export function ReplyBox({
           <Button
             variant="primary"
             disabled={busy !== null || !draft.body.trim()}
-            title="Put it in the outbox: it goes out inside your next review (⌘↵)"
+            title="Queue (⌘↵)"
             onClick={() => void submit("queue")}
           >
             {busy === "queue" ? "Queueing…" : "Queue"}

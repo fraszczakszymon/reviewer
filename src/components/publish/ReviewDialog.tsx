@@ -405,7 +405,7 @@ export function ReviewDialog({
                   type="button"
                   onClick={() => void core.syncNow().catch(() => {})}
                   className="rounded-sm text-accent hover:underline"
-                  title="Sync now to check whether GitHub can be reached (⌘⇧R)"
+                  title="Sync now (⌘⇧R)"
                 >
                   Check again
                 </button>
@@ -421,7 +421,7 @@ export function ReviewDialog({
           <span className="flex items-center gap-1 text-2xs text-subtle">
             <Kbd>⌘↵</Kbd> publish
           </span>
-          <Button onClick={onClose} disabled={publishing}>
+          <Button onClick={onClose} disabled={publishing} title="Cancel (Esc)">
             Cancel
           </Button>
           <Button
@@ -431,7 +431,7 @@ export function ReviewDialog({
             title={
               offline
                 ? "You're offline. Drafts stay saved."
-                : (blocked?.message ?? "Publish the review on GitHub (⌘↵)")
+                : (blocked?.message ?? "Publish (⌘↵)")
             }
           >
             {publishing ? "Publishing…" : "Publish"}

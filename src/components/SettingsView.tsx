@@ -98,7 +98,7 @@ export function SettingsView({
       >
         <h1 className="text-base font-semibold">Settings</h1>
         <div className="ml-auto flex items-center gap-2">
-          <Button onClick={toggleShortcutsOverlay} title="Show keyboard shortcuts (⌘.)">
+          <Button onClick={toggleShortcutsOverlay} title="Keyboard shortcuts (⌘.)">
             Keyboard shortcuts <Kbd>⌘.</Kbd>
           </Button>
           <Button onClick={onClose} title="Close Settings (Esc)">

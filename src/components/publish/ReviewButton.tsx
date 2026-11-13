@@ -87,7 +87,7 @@ export function useReviewDialog({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Publish your drafts and outbox as one review on GitHub (⌘↵)"
+        title="Review (⌘↵)"
         className={clsx(
           "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors",
           draftCount

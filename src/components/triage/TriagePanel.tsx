@@ -281,7 +281,7 @@ function TriagePanel({ state, pr }: { state: TriageState; pr: FollowedPr | null 
           </span>
         )}
         <IconButton
-          label={finished ? "Close (Esc)" : "Pause: the rest keep waiting (Esc)"}
+          label={finished ? "Close (Esc)" : "Pause (Esc)"}
           onClick={close}
           className={clsx(!(triage && remaining > 0) && "ml-auto")}
         >
@@ -345,7 +345,7 @@ function TriagePanel({ state, pr }: { state: TriageState; pr: FollowedPr | null 
               variant="primary"
               disabled={busy}
               onClick={confirm}
-              title="Put the draft at the suggested place (↵)"
+              title="Confirm (↵)"
             >
               Confirm <Kbd>↵</Kbd>
             </Button>
@@ -355,7 +355,7 @@ function TriagePanel({ state, pr }: { state: TriageState; pr: FollowedPr | null 
             aria-pressed={moving}
             className={clsx(moving && "border-accent/60 bg-accent/10")}
             onClick={() => setMoving((value) => !value)}
-            title="Pick the new place in the diff (m)"
+            title="Move (m)"
           >
             Move… <Kbd>m</Kbd>
           </Button>
@@ -373,7 +373,7 @@ function TriagePanel({ state, pr }: { state: TriageState; pr: FollowedPr | null 
             disabled={busy}
             onClick={dismiss}
             className={clsx("ml-auto", armed && "bg-danger/15")}
-            title="Delete the draft (d, twice)"
+            title="Dismiss (d twice)"
           >
             {armed ? "Dismiss? Press again" : "Dismiss"} <Kbd>d</Kbd>
           </Button>

@@ -167,7 +167,12 @@ export function Composer({
           >
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !body.trim()} onClick={() => void save()}>
+          <Button
+            variant="primary"
+            disabled={busy || !body.trim()}
+            title="Save draft (⌘↵)"
+            onClick={() => void save()}
+          >
             {busy ? "Saving…" : saveLabel}
           </Button>
         </div>

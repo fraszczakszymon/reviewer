@@ -207,7 +207,7 @@ export function HomeView({
             <Button
               className="ml-auto"
               onClick={() => setRefreshKey((key) => key + 1)}
-              title="Refresh every list (⌘R)"
+              title="Refresh (⌘R)"
             >
               <RefreshIcon width={14} height={14} />
               Refresh

@@ -265,14 +265,11 @@ export function OpenInEditorButton({
 }) {
   if (!file.newPath) return null;
   const label = `Open in ${editor.name ?? "editor"}`;
-  const where = editor.last
-    ? `Last opened in ${describeLocation(editor.last).replace(/`/g, "")}.`
-    : "Opens in your worktree at the pinned head, or in a worktree Reviewer manages.";
   return (
     <button
       type="button"
       aria-label={label}
-      title={`${label} (o), at the focused hunk\n${where}`}
+      title={`${label} (o)`}
       className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-fg/10 hover:text-fg"
       onClick={(event) => {
         event.stopPropagation();

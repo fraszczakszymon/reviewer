@@ -20,7 +20,7 @@ export function DraftsHeaderButton({
   return (
     <button
       type="button"
-      title="Your unpublished comments (⌘⇧D shows every PR's)"
+      title="Drafts (⌘⇧D)"
       onClick={() => openDraftsPanel({ repositoryId, number })}
       className={clsx(
         "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-dashed px-2.5 text-sm font-medium transition-colors",

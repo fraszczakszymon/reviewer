@@ -155,6 +155,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={onOpenSettings}
+          title="Settings (⌘,)"
           aria-current={settingsOpen ? "page" : undefined}
           className={clsx(
             "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",

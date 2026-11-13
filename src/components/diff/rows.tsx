@@ -305,10 +305,10 @@ function FileHeaderRow({
               }
               title={
                 context.find?.shown?.has(fileIndex)
-                  ? "Shown in full while finding (Esc closes the find bar)"
+                  ? "Shown in full while finding"
                   : !context.fullFile[fileIndex] && !context.fullFileAvailable[fileIndex]
                     ? "The whole file is already shown"
-                    : "Show the whole file with changes inline (f, on the current hunk)"
+                    : "Full file (f)"
               }
               onClick={() => context.onToggleFullFile(fileIndex)}
             >

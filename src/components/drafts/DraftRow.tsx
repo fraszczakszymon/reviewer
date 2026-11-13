@@ -248,7 +248,7 @@ export function CommentGutter({ row, comments }: { row: LineRow; comments: RowCo
       <button
         type="button"
         aria-label="Comment on this line"
-        title="Comment on this line (c) · drag to take in more lines"
+        title="Comment (c)"
         className="absolute left-[85px] top-0 z-[1] flex h-5 w-5 items-center justify-center rounded bg-accent text-on-accent opacity-0 shadow-sm transition-opacity focus-visible:opacity-100 group-hover/line:opacity-100"
         onMouseDown={(event) => comments.onNumberDown(row, event, true)}
         onMouseEnter={() => comments.onNumberEnter(row)}

@@ -13,7 +13,7 @@ export interface PrTabInfo {
 export const PR_TABS: readonly PrTabInfo[] = [
   { id: "overview", label: "Overview", shortcut: "⌥⌘1" },
   { id: "commits", label: "Commits", shortcut: "⌥⌘2" },
-  { id: "discussions", label: "Discussions", shortcut: "⌥⌘3" },
+  { id: "discussions", label: "Discussions", shortcut: "⌥⌘3 or ⌘⇧C" },
   { id: "changes", label: "Changes", shortcut: "⌥⌘4" },
 ];
 

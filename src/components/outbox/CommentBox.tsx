@@ -113,7 +113,7 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
                   ? READ_ONLY_TITLE
                   : offline
                     ? OFFLINE_SEND_TITLE
-                    : "Post it on GitHub right away (⌘⇧↵)"
+                    : "Send now (⌘⇧↵)"
               }
               onClick={() => void submit("send")}
             >
@@ -122,7 +122,7 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
             <Button
               variant="primary"
               disabled={busy !== null || !body.trim()}
-              title="Put it in the outbox: it's posted after your next review (⌘↵)"
+              title="Queue (⌘↵)"
               onClick={() => void submit("queue")}
             >
               {busy === "queue" ? "Queueing…" : "Queue"}
