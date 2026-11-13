@@ -100,7 +100,7 @@ button {
    stops overflowing (WebKit may only notice that on the next pointer move). With nothing to
    scroll, the transparent track shows nothing. */
 .page-scroll {
-  overflow-x: hidden;
+  overflow-x: auto;
   overflow-y: scroll;
 }
 
