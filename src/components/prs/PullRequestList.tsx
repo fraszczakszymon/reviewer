@@ -182,7 +182,7 @@ export function ListFilterToggles() {
         <InboxIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
-        label="Mine: opened by me"
+        label="Opened by me"
         aria-pressed={filters.mine}
         active={filters.mine}
         onClick={() => filters.setMine(!filters.mine)}
@@ -201,7 +201,7 @@ function emptyText(
   viewerLogin: string | null,
 ): string {
   if ((filters.assigned || filters.mine) && !viewerLogin) {
-    return "Assigned to me and Mine work once Reviewer has reached GitHub to learn your login.";
+    return "Assigned to me and Opened by me work once Reviewer has reached GitHub to learn your login.";
   }
   const narrowed = [
     query.trim() && `matches “${query.trim()}”`,
