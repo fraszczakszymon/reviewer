@@ -36,6 +36,7 @@ import {
   type FollowMany,
 } from "./followStack";
 import { announceListRefreshed } from "./listEvents";
+import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
 import { useFollowedPrsOf } from "./sync";
 
 // ─── Remembered preferences ─────────────────────────────────────────────────
@@ -721,6 +722,12 @@ function PrRow({
   onError: (error: unknown) => void;
 }) {
   const { base, head } = branches(pr);
+  // Where it stands with its reviewers: the sync's for a followed PR (the freshest), else the
+  // list's.
+  const reviewStatus =
+    followedPr && followedPr.state !== "open"
+      ? null
+      : (followedPr?.reviewStatus ?? pr.reviewStatus);
   return (
     <div
       role={followed ? "button" : undefined}
@@ -764,6 +771,11 @@ function PrRow({
             {pr.title}
           </span>
           <span className="shrink-0 text-muted">#{pr.number}</span>
+          {reviewStatus && (
+            <span title={REVIEW_LABEL[reviewStatus]} className="inline-flex shrink-0">
+              <ReviewMark status={reviewStatus} />
+            </span>
+          )}
           {pr.isDraft && <Badge>Draft</Badge>}
           {pr.reviewRequested && (
             <span title="Your review is requested (requests to your teams aren't shown)">
@@ -782,7 +794,9 @@ function PrRow({
           )}
           {followed && followedPr && <NewRepliesBadge pr={followedPr} />}
           {followed && followedPr && followedPr.state !== "open" && (
-            <Badge>{followedPr.state === "merged" ? "Merged" : "Closed"}</Badge>
+            <Badge tone={followedPr.state === "merged" ? "done" : "neutral"}>
+              {followedPr.state === "merged" ? "Merged" : "Closed"}
+            </Badge>
           )}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
