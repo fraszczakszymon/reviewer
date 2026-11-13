@@ -1,9 +1,9 @@
 /**
- * The PR lists' title filter (Home, a repository's Pull requests): a search field with Clear,
- * and `⌘F` shown while empty. Esc clears it, or leaves it when it's empty. `useFilterShortcut`
+ * The PR lists' title filter (Home, a repository's Pull requests): a search field with an ×
+ * that clears it, and `⌘F` shown while empty. Esc clears it, or leaves it when it's empty. `useFilterShortcut`
  * focuses it on ⌘F while its list is on screen.
  */
-import { SearchIcon } from "@primer/octicons-react";
+import { SearchIcon, XIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { forwardRef, useEffect, type RefObject } from "react";
 import { Kbd, focusRing } from "./ui";
@@ -49,11 +49,18 @@ export const FilterBox = forwardRef<
       {value ? (
         <button
           type="button"
-          onClick={() => onChange("")}
+          onClick={() => {
+            onChange("");
+            input?.current?.focus();
+          }}
           aria-label="Clear the filter"
-          className={clsx("rounded px-1 text-xs text-muted hover:text-fg", focusRing)}
+          title="Clear (Esc)"
+          className={clsx(
+            "-mr-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-fg/10 hover:text-fg",
+            focusRing,
+          )}
         >
-          Clear
+          <XIcon size={12} />
         </button>
       ) : (
         <Kbd>⌘F</Kbd>

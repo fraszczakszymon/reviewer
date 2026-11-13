@@ -8,6 +8,7 @@
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
  */
+import { usePreference } from "./diff/preferences";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
 import type { FollowMany } from "./prs/followStack";
@@ -47,7 +48,8 @@ export function HomeView({
   onUnfollow: (repositoryId: RepositoryId, number: number) => void;
 }) {
   const filters = useListFilters();
-  const [query, setQuery] = useState("");
+  // Remembered on this Mac, like the filter toggles.
+  const [query, setQuery] = usePreference("home.query", "");
   const [refreshKey, setRefreshKey] = useState(0);
   /** Per repository: how many PRs its list shows now (null while not loaded). */
   const [counts, setCounts] = useState<ReadonlyMap<RepositoryId, number | null>>(new Map());

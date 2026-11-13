@@ -461,8 +461,9 @@ export function PullRequestList({
     }
     return pending;
   }, [list, followedNumbers]);
-  // The filter: the home screen's, else this list's own (its toolbar's box, ⌘F).
-  const [ownQuery, setOwnQuery] = useState("");
+  // The filter: the home screen's, else this list's own (its toolbar's box, ⌘F), remembered on
+  // this Mac per repository.
+  const [ownQuery, setOwnQuery] = usePreference(`prList.query.${repository.id}`, "");
   const filterInput = useRef<HTMLInputElement>(null);
   useFilterShortcut(filterInput, active && !home);
   const query = home?.query ?? ownQuery;
