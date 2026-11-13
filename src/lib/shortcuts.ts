@@ -43,7 +43,6 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request lists (also Home)" },
   { section: "Repository", keys: ["⌘", "F"], description: "Home: filter PRs by title or #number" },
   { section: "Repository", keys: ["⌘", "⌫"], description: "Remove repository" },
-  { section: "Repository", keys: ["↑", "↓"], description: "Move between repositories (sidebar)" },
 
   { section: "Pull request", keys: ["⌥", "⌘", "1–4"], description: "Switch PR view tab" },
   { section: "Pull request", keys: ["⌘", "⇧", "C"], description: "Toggle Discussions" },

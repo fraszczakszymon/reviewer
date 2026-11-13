@@ -383,18 +383,12 @@ export default function App() {
       <ShortcutsOverlay />
       <Sidebar
         repositories={repositories}
-        selectedId={openPr || view === "home" ? null : selectedId}
         homeOpen={view === "home"}
         onOpenHome={goHome}
         settingsOpen={view === "settings"}
         usageOpen={view === "usage"}
-        adding={adding}
-        onSelect={selectRepository}
-        onAdd={() => void addRepository()}
-        onRemove={(repository) => void removeRepository(repository)}
         onOpenSettings={() => setView("settings")}
         onOpenUsage={() => setView("usage")}
-        onError={showError}
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
         onSelectPr={selectPr}
@@ -464,6 +458,9 @@ export default function App() {
                     );
                   }}
                   onUnfollow={unfollowByNumber}
+                  adding={adding}
+                  onAdd={() => void addRepository()}
+                  onRemove={(repository) => void removeRepository(repository)}
                 />
               </FollowedPrsContext.Provider>
             </div>
