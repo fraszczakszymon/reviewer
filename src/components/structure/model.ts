@@ -500,6 +500,13 @@ export function layoutStream(
     const to = model.fileRows[index + 1] ?? model.rows.length;
     const header = rows.length;
     fileRows.push(header);
+    /** Shown in full (its hunk headers are compact): the code runs on without node labels; a
+     * node is found at the hunk it would label. */
+    let inFull = false;
+    for (let row = from; row < to && !inFull; row++) {
+      const at = model.rows[row];
+      if (at.type === "hunk") inFull = !!at.compact;
+    }
     const first = card.firstNode;
     const end = first + card.nodes.length;
     /** The next node whose label isn't placed yet. */
@@ -518,6 +525,7 @@ export function layoutStream(
     const label = (node: number, trails = false) => {
       if (!nodes[node].labelled) return;
       nodeRows[node] = rows.length;
+      if (inFull) return;
       rows.push({ type: "node", key: `${index}n${node - first}`, file: index, node, trails });
       notes(node, trails);
     };
