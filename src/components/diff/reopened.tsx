@@ -2,10 +2,9 @@
  * Reopened blocks (ticket 11): a block that was applied before the review moved to this revision
  * and changed since. It renders with a "changed since you applied it" label and, by default, as
  * a **diff of the diffs**: the lines of what was applied and of what the block says now, marked
- * where they differ ("new" since you applied it, "gone" from what you applied, in the left
- * column; each row tinted by the line's own change), so only the change since applying needs
- * reading. The label toggles back to the normal diff, and viewing the block (the label's eye, the
- * hunk's eye, `v`) clears the reopened state.
+ * where they differ, so only the change since applying needs reading. The label toggles back to
+ * the normal diff, and applying the block (the label's eye, the hunk's eye, `v`) clears the
+ * reopened state.
  *
  * This is a pass over the stream model (`withReopened`) plus two row kinds, so the base model
  * stays as it is: the label row goes right before the block's first line (or after the notice of
@@ -221,30 +220,19 @@ function ModeButton({
   );
 }
 
-/**
- * The left column says how a line changed since you applied the block, in words, so it doesn't
- * read as a second diff: "new" (only in the change now), "gone" (only in what you applied, struck
- * through). The row's colour is the line's own change, as in the normal diff.
- */
 const CHANGE = {
-  unchanged: { mark: "", markTone: "", label: undefined },
+  unchanged: { row: "", mark: "", label: undefined },
   removed: {
-    mark: "gone",
-    markTone: "text-subtle",
-    label: "Gone: only in the version you applied",
+    row: "bg-danger/[0.07]",
+    mark: "−",
+    label: "Only in the version you applied",
   },
   added: {
-    mark: "new",
-    markTone: "text-accent",
+    row: "bg-success/[0.08]",
+    mark: "+",
     label: "New since you applied it",
   },
 } as const;
-
-/** The line's own change (its `-`/`+`), as the normal diff tints it. */
-const LINE_TINT: Record<string, string> = {
-  "-": "bg-danger/[0.07]",
-  "+": "bg-success/[0.08]",
-};
 
 /**
  * One line of a diff of diffs: the outer mark says how it changed since applying, the inner sign
@@ -267,16 +255,13 @@ export function DiffOfDiffsLineRow({ row }: { row: DiffOfDiffsRow }) {
   return (
     <Card>
       <div
-        className={clsx(
-          "flex min-h-5 font-mono text-[12px] leading-5",
-          change === "removed" ? "opacity-60" : LINE_TINT[sign],
-        )}
+        className={clsx("flex min-h-5 font-mono text-[12px] leading-5", tone.row)}
         title={tone.label}
       >
         <span
           className={clsx(
-            "w-[5.5rem] shrink-0 select-none pr-3 text-right font-sans text-2xs font-medium uppercase tracking-wide",
-            tone.markTone,
+            "w-[5.5rem] shrink-0 select-none pr-3 text-right",
+            change === "removed" ? "text-danger" : change === "added" ? "text-success" : "",
           )}
         >
           {tone.mark}
