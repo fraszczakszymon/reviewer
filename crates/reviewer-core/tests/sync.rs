@@ -587,20 +587,24 @@ fn reviews_on_github_set_the_review_status() {
     assert_eq!(followed.review_status, Some(ReviewStatus::Waiting));
 
     let r = s.repo.pr(pr);
-    s.github.add_review(&r, "carol", ReviewState::Commented, "A question");
+    s.github
+        .add_review(&r, "carol", ReviewState::Commented, "A question");
     assert_online(&sync(&core));
     assert_eq!(status(&core), Some(ReviewStatus::Waiting));
 
-    s.github.add_review(&r, "carol", ReviewState::Approved, "Looks good");
+    s.github
+        .add_review(&r, "carol", ReviewState::Approved, "Looks good");
     assert_online(&sync(&core));
     assert_eq!(status(&core), Some(ReviewStatus::Approved));
 
-    s.github.add_review(&r, "dave", ReviewState::ChangesRequested, "Not yet");
+    s.github
+        .add_review(&r, "dave", ReviewState::ChangesRequested, "Not yet");
     assert_online(&sync(&core));
     assert_eq!(status(&core), Some(ReviewStatus::ChangesRequested));
 
     // Each reviewer's latest approval or change request counts.
-    s.github.add_review(&r, "dave", ReviewState::Approved, "Now yes");
+    s.github
+        .add_review(&r, "dave", ReviewState::Approved, "Now yes");
     assert_online(&sync(&core));
     assert_eq!(status(&core), Some(ReviewStatus::Approved));
 }
@@ -611,20 +615,27 @@ fn prs_synced_before_the_review_status_was_read_get_it_once() {
     let pr = feature_pr(&s);
     let (core, id) = s.core_with_repository();
     core.follow_pull_request(id, pr).unwrap();
-    s.github.add_review(&s.repo.pr(pr), "carol", ReviewState::Approved, "Looks good");
+    s.github
+        .add_review(&s.repo.pr(pr), "carol", ReviewState::Approved, "Looks good");
     assert_online(&sync(&core));
     // As a database from before migration 0022 has it.
     rusqlite::Connection::open(core.database_path())
         .unwrap()
         .execute("UPDATE pull_request_details SET review_status = NULL", [])
         .unwrap();
-    assert_eq!(core.followed_pull_request(id, pr).unwrap().review_status, None);
+    assert_eq!(
+        core.followed_pull_request(id, pr).unwrap().review_status,
+        None
+    );
 
     s.github.clear_log();
     let report = sync(&core);
     assert_online(&report);
     assert!(report.updated.is_empty());
-    assert_eq!(s.github.read_operations(), [OperationId::R5, OperationId::R6]);
+    assert_eq!(
+        s.github.read_operations(),
+        [OperationId::R5, OperationId::R6]
+    );
     assert_eq!(
         core.followed_pull_request(id, pr).unwrap().review_status,
         Some(ReviewStatus::Approved)

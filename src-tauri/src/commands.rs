@@ -405,7 +405,10 @@ pub async fn sync_followed_pull_request(
     repository_id: RepositoryId,
     number: u64,
 ) -> Result<SyncReport, ErrorMessage> {
-    with_core(app, move |core| core.sync_followed_pull_request(repository_id, number)).await
+    with_core(app, move |core| {
+        core.sync_followed_pull_request(repository_id, number)
+    })
+    .await
 }
 
 /// Whether a sync is running, and the last one's result.

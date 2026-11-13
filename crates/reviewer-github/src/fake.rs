@@ -280,7 +280,10 @@ fn summary_of(p: &Pr) -> PullRequestSummary {
 fn review_status(reviews: &[Review]) -> ReviewStatus {
     let mut latest: Vec<(Option<&str>, ReviewState)> = Vec::new();
     for review in reviews {
-        if !matches!(review.state, ReviewState::Approved | ReviewState::ChangesRequested) {
+        if !matches!(
+            review.state,
+            ReviewState::Approved | ReviewState::ChangesRequested
+        ) {
             continue;
         }
         let author = review.author.as_ref().map(|a| a.login.as_str());

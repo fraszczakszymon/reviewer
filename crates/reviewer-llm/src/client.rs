@@ -193,7 +193,9 @@ impl Stream {
             }
             Some("message_delta") => {
                 let Some(message) = self.message.as_mut() else {
-                    return Err(LlmError::Protocol("message_delta before message_start".into()));
+                    return Err(LlmError::Protocol(
+                        "message_delta before message_start".into(),
+                    ));
                 };
                 if let Some(delta) = event.get("delta").and_then(Value::as_object) {
                     for (key, value) in delta {
@@ -233,8 +235,12 @@ impl Stream {
                 "the connection closed before the answer was complete".into(),
             ));
         };
-        message["content"] =
-            Value::Array(self.blocks.into_iter().filter(|block| !block.is_null()).collect());
+        message["content"] = Value::Array(
+            self.blocks
+                .into_iter()
+                .filter(|block| !block.is_null())
+                .collect(),
+        );
         Ok(message)
     }
 }
@@ -257,7 +263,11 @@ fn append_delta(block: &mut Value, delta: &Value) {
     let Some(piece) = piece.and_then(Value::as_str) else {
         return;
     };
-    let mut text = block.get(field).and_then(Value::as_str).unwrap_or("").to_owned();
+    let mut text = block
+        .get(field)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
     text.push_str(piece);
     block[field] = Value::String(text);
 }

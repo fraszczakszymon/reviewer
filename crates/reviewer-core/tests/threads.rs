@@ -232,7 +232,11 @@ fn following_fetches_the_threads_and_places_them_on_the_pinned_revision() {
     assert!(reviews.iter().all(Option::is_some), "{reviews:?}");
     assert_ne!(reviews[0], reviews[1]);
     // The diff lines GitHub shows above a line thread; none for a file-level one.
-    assert!(retry.diff_hunk.contains(&format!("{SERVICE}:31")), "{}", retry.diff_hunk);
+    assert!(
+        retry.diff_hunk.contains(&format!("{SERVICE}:31")),
+        "{}",
+        retry.diff_hunk
+    );
     assert_eq!(find(&threads, "Split this file?").diff_hunk, "");
     assert_eq!(retry.origin.path, SERVICE);
     assert_eq!(retry.origin.end_line, Some(31));

@@ -61,7 +61,10 @@ fn sse(message: &Value) -> String {
         empty[field] = json!("");
         events.push(json!({"type": "content_block_start", "index": index, "content_block": empty}));
         let text = block[field].as_str().unwrap_or_default();
-        let half = text.char_indices().nth(text.chars().count() / 2).map_or(0, |(at, _)| at);
+        let half = text
+            .char_indices()
+            .nth(text.chars().count() / 2)
+            .map_or(0, |(at, _)| at);
         for piece in [&text[..half], &text[half..]] {
             events.push(json!({
                 "type": "content_block_delta",
@@ -86,7 +89,12 @@ fn sse(message: &Value) -> String {
     events.push(json!({"type": "message_stop"}));
     events
         .iter()
-        .map(|event| format!("event: {}\ndata: {event}\n\n", event["type"].as_str().unwrap()))
+        .map(|event| {
+            format!(
+                "event: {}\ndata: {event}\n\n",
+                event["type"].as_str().unwrap()
+            )
+        })
         .collect()
 }
 
@@ -159,7 +167,11 @@ fn stub(responses: Vec<Canned>) -> (String, Arc<Mutex<Vec<Captured>>>) {
             let mut resp = format!(
                 "HTTP/1.1 {} X\r\n{}connection: close\r\ncontent-length: {}\r\n",
                 canned.status,
-                if content_type { "" } else { "content-type: application/json\r\n" },
+                if content_type {
+                    ""
+                } else {
+                    "content-type: application/json\r\n"
+                },
                 canned.body.len()
             );
             for (k, v) in canned.headers {
@@ -583,7 +595,10 @@ fn a_stream_that_stops_early_is_a_network_failure() {
         headers: vec![("content-type", "text/event-stream")],
         body: cut,
     });
-    assert!(matches!(e, LlmError::Network(ref m) if m.contains("closed")), "{e:?}");
+    assert!(
+        matches!(e, LlmError::Network(ref m) if m.contains("closed")),
+        "{e:?}"
+    );
 }
 
 #[test]

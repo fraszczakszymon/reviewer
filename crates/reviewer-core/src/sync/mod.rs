@@ -158,7 +158,8 @@ impl Core {
 
         let mut targets = self.store.with(|conn| store::targets(conn))?;
         if let Some((repository_id, number)) = only {
-            targets.retain(|target| target.repository_id == repository_id && target.number == number);
+            targets
+                .retain(|target| target.repository_id == repository_id && target.number == number);
         }
         if !targets.is_empty() {
             let prs: Vec<_> = targets.iter().map(Target::pr_ref).collect();
@@ -272,9 +273,8 @@ impl Core {
             .store
             .with(|conn| store::followed_pr_id(conn, target.repository_id, number))?;
         if still_followed == Some(target.followed_pr_id) {
-            self.store.with(|conn| {
-                crate::follow::save_details(conn, target.followed_pr_id, &details)
-            })?;
+            self.store
+                .with(|conn| crate::follow::save_details(conn, target.followed_pr_id, &details))?;
         }
         Ok(())
     }

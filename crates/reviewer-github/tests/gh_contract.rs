@@ -229,7 +229,10 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
     // waiting.)
     let query = gh.body(1)["query"].as_str().unwrap_or_default().to_owned();
     assert!(query.contains("reviewDecision") && query.contains("latestOpinionatedReviews"));
-    assert!(prs.iter().all(|pr| pr.review_status == ReviewStatus::Waiting));
+    assert!(
+        prs.iter()
+            .all(|pr| pr.review_status == ReviewStatus::Waiting)
+    );
 
     let first = &prs[0];
     assert_eq!(first.state, PrState::Open);
@@ -467,13 +470,25 @@ fn review_status_follows_the_decision_else_the_latest_reviews() {
     let status = |decision: Option<&str>, latest: &[ReviewState]| {
         ReviewStatus::from_github(decision, latest.iter().copied())
     };
-    assert_eq!(status(Some("APPROVED"), &[ChangesRequested]), ReviewStatus::Approved);
-    assert_eq!(status(Some("CHANGES_REQUESTED"), &[]), ReviewStatus::ChangesRequested);
+    assert_eq!(
+        status(Some("APPROVED"), &[ChangesRequested]),
+        ReviewStatus::Approved
+    );
+    assert_eq!(
+        status(Some("CHANGES_REQUESTED"), &[]),
+        ReviewStatus::ChangesRequested
+    );
     // Required reviews not met yet, approvals or not.
-    assert_eq!(status(Some("REVIEW_REQUIRED"), &[Approved]), ReviewStatus::Waiting);
+    assert_eq!(
+        status(Some("REVIEW_REQUIRED"), &[Approved]),
+        ReviewStatus::Waiting
+    );
     assert_eq!(status(None, &[]), ReviewStatus::Waiting);
     assert_eq!(status(None, &[Approved, Approved]), ReviewStatus::Approved);
-    assert_eq!(status(None, &[Approved, ChangesRequested]), ReviewStatus::ChangesRequested);
+    assert_eq!(
+        status(None, &[Approved, ChangesRequested]),
+        ReviewStatus::ChangesRequested
+    );
 }
 
 #[test]
