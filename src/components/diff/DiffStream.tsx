@@ -127,6 +127,11 @@ export function isDiffRow(row: StreamRow | undefined): row is Row {
   return !!row && DIFF_ROW_TYPES.has(row.type);
 }
 
+/** A hunk header of a file shown in full: no height (see the `hunk` row's `compact`). */
+function isCompactHunk(row: StreamRow | undefined): boolean {
+  return isDiffRow(row) && row.type === "hunk" && !!row.compact;
+}
+
 interface Anchor {
   key: string;
   file: number;
@@ -617,6 +622,7 @@ const StreamView = forwardRef<
       if (row.type === "loading") {
         return Math.max(ROW_HEIGHT.expander, row.lines * ROW_HEIGHT.line);
       }
+      if (isCompactHunk(row)) return 0;
       return ROW_HEIGHT[row.type];
     },
     [rows, estimateHost],
@@ -787,10 +793,13 @@ const StreamView = forwardRef<
   const pinLine = scrollOffset + pinnedHeight;
   const topHeader = top && sticky >= 0 ? (hunks.headerOf[top.index] ?? -1) : -1;
   const topHeaderStart = startOf(topHeader);
+  const topHeaderRow = rows[topHeader];
   const stickyHunk =
     topHeaderStart !== undefined &&
     topHeaderStart < pinLine &&
-    rows[topHeader]?.file === pinnedFile
+    topHeaderRow?.file === pinnedFile &&
+    // A file shown in full has no hunk headers to pin.
+    !isCompactHunk(topHeaderRow)
       ? topHeader
       : -1;
   const hunkEnd = stickyHunk >= 0 ? hunks.endOf.get(stickyHunk) : undefined;
@@ -825,7 +834,13 @@ const StreamView = forwardRef<
                 : {
                     position: "absolute",
                     transform: `translateY(${item.start}px)`,
-                    zIndex: row.type === "file" || bandSet.has(item.index) ? 2 : undefined,
+                    zIndex:
+                      row.type === "file" || bandSet.has(item.index)
+                        ? 2
+                        : // A compact hunk header's eye sits over the line below it.
+                          isCompactHunk(row)
+                          ? 1
+                          : undefined,
                   };
           return (
             <div

@@ -55,7 +55,9 @@ export type Row =
   | { type: "file"; key: string; file: number }
   | { type: "notice"; key: string; file: number; notice: NoticeKind }
   | { type: "error"; key: string; file: number; message: string }
-  | { type: "hunk"; key: string; file: number; hunk: number }
+  /** `compact`: in a file shown in full, where the `@@` line would cut the code: no height, only
+   * the hunk's eye over the right end of its first line. */
+  | { type: "hunk"; key: string; file: number; hunk: number; compact?: boolean }
   /** A reopened block's label (ticket 11; added by `withReopened` in `reopened.tsx`). */
   | { type: "reopened"; key: string; file: number; hunk: number | null; block: number }
   /** A line of a reopened block's diff of diffs; `line` null folds `skipped` unchanged lines. */
@@ -294,6 +296,7 @@ export function buildModel(
         key: `${fileIndex}h${hunkId(hunk)}`,
         file: fileIndex,
         hunk: hunkIndex,
+        ...(full ? { compact: true } : {}),
       });
       const { refs } = hunkLayout(fileIndex, hunk);
       const peek = !!applied?.peek;

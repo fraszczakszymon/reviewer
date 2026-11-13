@@ -149,7 +149,14 @@ export const RowView = memo(function RowView({
         </Card>
       );
     case "hunk":
-      return <HunkHeaderRow file={row.file} hunk={row.hunk} context={context} />;
+      return (
+        <HunkHeaderRow
+          file={row.file}
+          hunk={row.hunk}
+          compact={!!row.compact}
+          context={context}
+        />
+      );
     case "line":
       return <LineRow row={row} context={context} />;
     case "expander":
@@ -520,10 +527,12 @@ function describe(file: DiffFile, notice: NoticeKind): string {
 function HunkHeaderRow({
   file: fileIndex,
   hunk: hunkIndex,
+  compact,
   context,
 }: {
   file: number;
   hunk: number;
+  compact: boolean;
   context: RowContext;
 }) {
   const file = context.files[fileIndex];
@@ -531,6 +540,33 @@ function HunkHeaderRow({
   const focused = context.focus?.file === fileIndex && context.focus.hunk === hunkIndex;
   const { review } = context;
   const state = review ? stateOf(review.flags[fileIndex], hunk.blocks) : null;
+  if (compact) {
+    // In a file shown in full the code runs on: no `@@` line, only the hunk's controls over the
+    // right end of its first line (the row itself has no height).
+    const actions = context.hunkActions?.(file, fileIndex, hunkIndex);
+    const eye = review && state && hunk.blocks.length > 0 && !file.noise;
+    if (!actions && !eye) return <div className="h-0" />;
+    return (
+      <div className="relative h-0">
+        <div className="absolute right-2 top-0 flex h-5 items-center gap-1 rounded-md bg-window/85 px-0.5 shadow-sm ring-1 ring-separator/60">
+          {actions}
+          {review?.inherited && review.number !== undefined && (
+            <AppliedSourceBadge
+              sources={hunk.blocks.map((block) => review.inherited?.[fileIndex]?.[block] ?? null)}
+              number={review.number}
+            />
+          )}
+          {eye && (
+            <ApplyToggle
+              state={state}
+              scope="hunk"
+              onToggle={() => review.onToggle(fileIndex, hunkIndex)}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <Card>
       <div
