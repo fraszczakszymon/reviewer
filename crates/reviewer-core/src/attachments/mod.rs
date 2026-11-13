@@ -5,8 +5,9 @@
 //! (see [`reviewer_github::attachments`]). On a private repository that link only opens in a
 //! browser logged in to github.com, so the app downloads the files instead:
 //!
-//! 1. After a sync brought a followed PR's conversation and review threads up to date, the
-//!    cached bodies (the description, reviews, conversation and thread comments) are scanned for
+//! 1. When a PR is followed, and when it's refreshed on its own (its header's Refresh, ⌘R, after
+//!    publishing; never in the background sync of every followed PR), once its conversation and
+//!    review threads are stored, the cached bodies (the description, reviews, conversation and thread comments) are scanned for
 //!    attachment keys (the asset's uuid). Keys already stored, recorded as too large, or that
 //!    failed less than a day ago are skipped.
 //! 2. For the comments that link the rest, R13 asks GitHub for their rendered bodies, where each
@@ -22,9 +23,9 @@
 //! `attachments` table. They're keyed by the asset, not by PR, so the same screenshot in two PRs
 //! is downloaded once, and unfollowing a PR leaves them.
 //!
-//! Attachments are best effort: a failure never fails the sync. While GitHub or the attachment
-//! host can't be reached nothing is recorded, so the next sync tries again; any other failure is
-//! recorded and tried again after [`ATTACHMENT_RETRY_SECONDS`]. [`Core::cached_attachments`]
+//! Attachments are best effort: a failure never fails the follow or the refresh. While GitHub or
+//! the attachment host can't be reached nothing is recorded, so the next refresh tries again; any
+//! other failure is recorded and tried again after [`ATTACHMENT_RETRY_SECONDS`]. [`Core::cached_attachments`]
 //! hands the UI what's on this machine.
 
 mod fetch;
@@ -156,8 +157,8 @@ impl Core {
     }
 
     /// Downloads the attachments the cached bodies of `followed_pr_ids` link that aren't on this
-    /// machine yet (see the module docs). Called by the sync once those PRs are up to date; only
-    /// local storage failing makes it fail, and the sync ignores that too.
+    /// machine yet (see the module docs). Called once those PRs are stored and up to date (following
+    /// one, refreshing one); only local storage failing makes it fail, and callers ignore that too.
     pub(crate) fn cache_attachments(&self, followed_pr_ids: &[i64], now: SystemTime) -> Result<()> {
         let bodies = self
             .store

@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { core, errorMessage, type FollowedPr } from "../../lib/core";
 import { BackIcon } from "../diff/icons";
 import { useElementWidth } from "../useWidth";
+import { recheckAttachments } from "../conversation/attachments";
 import { branches, revisionName } from "../prs/format";
 import { PinIcon, RefreshIcon } from "../prs/icons";
 import { EyeClosedIcon, LinkExternalIcon } from "@primer/octicons-react";
@@ -41,6 +42,7 @@ export function usePrRefresh(pr: FollowedPr, onSynced?: () => void): PrRefresh {
             : (report.problems[0]?.message ?? null);
         running.current = false;
         setState({ busy: false, problem });
+        recheckAttachments();
         synced.current?.();
       },
       (error) => {

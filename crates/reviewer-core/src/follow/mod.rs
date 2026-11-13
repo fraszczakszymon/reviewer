@@ -189,6 +189,15 @@ impl Core {
             let _ = repo.delete_pr_refs(number);
             return Err(error);
         }
+        // The images and videos its comments link come with following it (R13, then each file;
+        // see `crate::attachments`). Best effort: a failure is recorded per attachment and tried
+        // again when the PR is refreshed; it never fails the follow.
+        if let Ok(Some(id)) = self
+            .store
+            .with(|conn| crate::sync::followed_pr_id(conn, repository_id, number))
+        {
+            let _ = self.cache_attachments(&[id], std::time::SystemTime::now());
+        }
         self.followed_pull_request(repository_id, number)
     }
 

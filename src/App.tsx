@@ -221,8 +221,6 @@ export default function App() {
       try {
         const pr = await core.followPullRequest(repositoryId, number);
         await reloadFollowed();
-        // The images and videos in its comments come with a sync (R13): don't wait for the next.
-        void core.syncNow().catch(() => {});
         showNotice(
           "info",
           `Following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
@@ -255,7 +253,6 @@ export default function App() {
         onProgress(++done, numbers.length);
       }
       await reloadFollowed();
-      if (failures.length < numbers.length) void core.syncNow().catch(() => {});
       const followedCount = numbers.length - failures.length;
       if (failures.length === 0) {
         showNotice("info", `Following ${followedCount} PRs of the stack, ready offline.`);

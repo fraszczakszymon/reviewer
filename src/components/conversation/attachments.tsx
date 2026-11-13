@@ -11,9 +11,9 @@ import {
 /**
  * Images and videos attached to comments, shown from this Mac (story 187). In markdown an
  * attachment is a link with the asset's uuid (`https://github.com/user-attachments/assets/<uuid>`),
- * which on a private repository only opens in a browser logged in to github.com. The sync
- * downloads the files (R13, see `reviewer-core`'s `attachments`); here each link is matched to its
- * file by that uuid, the key. Too-large files and ones not downloaded yet show a link to GitHub.
+ * which on a private repository only opens in a browser logged in to github.com. Following a PR
+ * downloads the files, and so does refreshing it (⌘R; R13, see `reviewer-core`'s `attachments`);
+ * here each link is matched to its file by that uuid, the key. Too-large files and ones not downloaded yet show a link to GitHub.
  */
 
 const SIGNED_HOST = "private-user-images.githubusercontent.com";
@@ -117,18 +117,23 @@ async function flush() {
   if (changed) listeners.forEach((listener) => listener());
 }
 
-/** Once a sync finishes, keys not on this Mac yet are looked up again: it may have downloaded
- * them. Stored and too-large ones are settled. */
+/** After a PR was refreshed (⌘R, after publishing): keys not on this Mac yet are looked up again,
+ * as the refresh may have downloaded them. Stored and too-large ones are settled. */
+export function recheckAttachments() {
+  const unsettled = [...asked].filter((key) => {
+    const status = entries.get(key)?.status;
+    return status !== "stored" && status !== "tooLarge";
+  });
+  lookUp(unsettled, true);
+}
+
+/** Once a sync finishes, keys not on this Mac yet are looked up again too. */
 function watchSyncs() {
   if (watchingSyncs) return;
   watchingSyncs = true;
   onSyncProgress((progress) => {
     if (progress.syncing) return;
-    const unsettled = [...asked].filter((key) => {
-      const status = entries.get(key)?.status;
-      return status !== "stored" && status !== "tooLarge";
-    });
-    lookUp(unsettled, true);
+    recheckAttachments();
   }).catch(() => {
     watchingSyncs = false;
   });
@@ -217,7 +222,7 @@ export function Attachment({
   const label =
     attachment?.status === "tooLarge"
       ? `${what} (${size(attachment.bytes, kind)})`
-      : `${what} not downloaded yet`;
+      : `${what} not downloaded yet · ⌘R fetches it`;
   const Icon = kind === "video" ? VideoIcon : kind === "image" ? ImageIcon : FileMediaIcon;
   return (
     <span className="my-1 inline-flex max-w-full items-center gap-1.5 rounded-md border border-separator bg-fg/[0.03] px-2 py-1 align-middle text-xs text-muted">

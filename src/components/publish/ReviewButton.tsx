@@ -5,6 +5,7 @@
  * `useReviewDialog` owns the dialog and toast; the PR view puts `button` in its header and
  * renders `element` once.
  */
+import { recheckAttachments } from "../conversation/attachments";
 import clsx from "clsx";
 import { CodeReviewIcon } from "@primer/octicons-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -115,7 +116,13 @@ export function useReviewDialog({
             // What was published shows here at once: the PR is read again from GitHub.
             core
               .syncFollowedPullRequest(review.repositoryId, review.number)
-              .then(() => onSyncedRef.current?.(), () => onSyncedRef.current?.());
+              .then(
+                () => {
+                  recheckAttachments();
+                  onSyncedRef.current?.();
+                },
+                () => onSyncedRef.current?.(),
+              );
           }}
           onMoved={(report) => {
             onMoved(report);

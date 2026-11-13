@@ -10,15 +10,16 @@
 //!    `refs/reviewer/pr/<N>/` and records the next revision (`refs/reviewer/pr/<N>/rev/<n>`), so
 //!    earlier revisions stay readable after a force-push. It then checks for your pending review
 //!    on the PR (R10) and adopts it ([`crate::adopt`], ticket 19);
-//! 3. downloads the images and videos the polled PRs' cached comments link that aren't on this
-//!    machine yet (R13, then each file from its signed link; [`crate::attachments`]). Best
-//!    effort: it never fails the sync or adds a problem;
+//! 3. when one PR is refreshed ([`Core::sync_followed_pull_request`]: its header's Refresh, ⌘R,
+//!    after publishing), downloads the images and videos its comments link that aren't on this
+//!    machine yet (R13, then each file from its signed link; [`crate::attachments`]). The
+//!    background sync of every followed PR downloads none: attachments come with following a PR
+//!    and with refreshing it. Best effort: it never fails the sync or adds a problem;
 //! 4. deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days ago, keeping
 //!    their stored data, marked ([`crate::FollowedPr::refs_deleted_at`]).
 //!
 //! Nothing else is fetched: a PR the poll shows unchanged costs nothing but its alias (once, a
-//! PR followed before review threads were cached also gets its threads; and R13 when its
-//! comments link attachments not downloaded yet).
+//! PR followed before review threads were cached also gets its threads).
 //!
 //! Being offline is a normal state, not an error: the sync reports [`SyncStatus::Offline`] and
 //! changes nothing. The pinned revision never changes here; moving to a newer revision is the
@@ -31,6 +32,7 @@ mod newer;
 mod store;
 mod time;
 
+pub(crate) use store::followed_pr_id;
 pub(crate) use time::rfc3339;
 
 pub use newer::NewerRevision;
@@ -143,6 +145,17 @@ impl Core {
         self.sync_at(SystemTime::now(), Some((repository_id, number)))
     }
 
+    /// [`Core::sync_followed_pull_request`] as if the clock said `now` (when attachments that
+    /// failed are tried again).
+    pub fn sync_followed_pull_request_at(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        now: SystemTime,
+    ) -> Result<SyncReport> {
+        self.sync_at(now, Some((repository_id, number)))
+    }
+
     /// Every followed PR, or (`only`) one, always read in full.
     fn sync_at(&self, now: SystemTime, only: Option<(RepositoryId, u64)>) -> Result<SyncReport> {
         let _sync = self
@@ -186,7 +199,8 @@ impl Core {
             report.checked = targets.len();
 
             let mut unchanged = Vec::new();
-            // PRs GitHub answered for: their attachments are checked once they're up to date.
+            // PRs GitHub answered for (refreshing one PR: its attachments are checked once it's
+            // up to date).
             let mut polled = Vec::new();
             // PRs followed before review threads were cached get theirs now, changed or not.
             let without_threads = self
@@ -262,8 +276,11 @@ impl Core {
             }
             self.store
                 .with(|conn| store::mark_synced(conn, &unchanged, &now))?;
-            // Best effort: what failed is recorded per attachment, and tried again later.
-            let _ = self.cache_attachments(&polled, clock);
+            // Refreshing one PR brings its attachments; the background sync leaves them to
+            // following and refreshing. Best effort: what failed is recorded per attachment.
+            if only.is_some() {
+                let _ = self.cache_attachments(&polled, clock);
+            }
             if only.is_none() {
                 report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
             }

@@ -99,7 +99,7 @@ pub(super) fn targets(conn: &Connection) -> Result<Vec<Target>> {
 }
 
 /// The row id of a followed PR, if it is (still) followed.
-pub(super) fn followed_pr_id(
+pub(crate) fn followed_pr_id(
     conn: &Connection,
     repository_id: RepositoryId,
     number: u64,

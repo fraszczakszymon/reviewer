@@ -131,8 +131,18 @@ struct Setup {
     fetcher: Arc<StubFetcher>,
 }
 
-/// PR #1, followed, with `place` adding its comments (on the fake GitHub, before following).
+/// PR #1, followed, then `place` adding its comments on the fake GitHub (they come with the
+/// next refresh of the PR).
 fn setup(place: impl FnOnce(&FakeGitHub, &PrRef)) -> Setup {
+    let t = followed(|_, _| {});
+    place(&t.s.github, &t.pr);
+    t.s.github.clear_log();
+    t
+}
+
+/// PR #1 with `place` adding its comments before following it; the GitHub log and the
+/// downloads stay as following left them.
+fn followed(place: impl FnOnce(&FakeGitHub, &PrRef)) -> Setup {
     let s = Scenario::new();
     s.fx.create_branch("fix", "main");
     s.fx.commit("fix", "fix", vec![write("fix.txt", "fix\n")]);
@@ -143,7 +153,6 @@ fn setup(place: impl FnOnce(&FakeGitHub, &PrRef)) -> Setup {
     let core = s.open_core_with(|config| config.attachment_fetcher(fetcher.clone()));
     let id = s.register(&core).id;
     core.follow_pull_request(id, 1).unwrap();
-    s.github.clear_log();
     Setup {
         s,
         core,
@@ -153,8 +162,12 @@ fn setup(place: impl FnOnce(&FakeGitHub, &PrRef)) -> Setup {
     }
 }
 
-fn sync_at(core: &Core, at: SystemTime) -> SyncReport {
-    let report = core.sync_followed_pull_requests_at(at).expect("sync");
+/// Refreshes PR #1 on its own (its header's Refresh, ⌘R), as if the clock said `at`.
+fn refresh_at(t: &Setup, at: SystemTime) -> SyncReport {
+    let report = t
+        .core
+        .sync_followed_pull_request_at(t.id, 1, at)
+        .expect("refresh");
     assert_eq!(report.status, SyncStatus::Online, "{report:?}");
     assert!(report.problems.is_empty(), "{:?}", report.problems);
     report
@@ -181,8 +194,8 @@ fn r13_reads(github: &FakeGitHub) -> usize {
 }
 
 #[test]
-fn the_sync_downloads_attachments_from_every_kind_of_comment_and_they_read_offline() {
-    let t = setup(|gh, pr| {
+fn following_downloads_attachments_from_every_kind_of_comment_and_they_read_offline() {
+    let t = followed(|gh, pr| {
         gh.add_attachment(SCREENSHOT, "png", PNG);
         gh.add_attachment(DIAGRAM, "jpg", JPEG);
         gh.add_attachment(RECORDING, "mp4", MP4);
@@ -218,10 +231,7 @@ fn the_sync_downloads_attachments_from_every_kind_of_comment_and_they_read_offli
         gh.add_conversation_comment(pr, "dave", &format!("![again]({})", asset(SCREENSHOT)));
     });
     let all = [SCREENSHOT, DIAGRAM, RECORDING, PHOTO];
-    // Following doesn't download anything; the sync does.
-    assert!(cached(&t.core, &all).is_empty());
-
-    sync_at(&t.core, hour(0));
+    // Following brought them: one R13 read, then each file once.
     assert_eq!(r13_reads(&t.s.github), 1);
     let mut expected = all.map(str::to_owned).to_vec();
     expected.sort();
@@ -292,9 +302,9 @@ fn the_sync_downloads_attachments_from_every_kind_of_comment_and_they_read_offli
         assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
 
-    // Stored attachments aren't asked about again.
+    // Stored attachments aren't asked about again when the PR is refreshed.
     t.s.github.clear_log();
-    sync_at(&t.core, hour(1));
+    refresh_at(&t, hour(1));
     assert_eq!(r13_reads(&t.s.github), 0);
     assert!(t.fetcher.take_requests().is_empty());
 
@@ -308,14 +318,14 @@ fn the_sync_downloads_attachments_from_every_kind_of_comment_and_they_read_offli
 }
 
 #[test]
-fn a_new_comment_with_an_attachment_is_downloaded_with_the_sync_that_brings_it() {
+fn a_new_comment_with_an_attachment_comes_with_refreshing_its_pr() {
     let t = setup(|gh, _| gh.add_attachment(SCREENSHOT, "png", PNG));
-    sync_at(&t.core, hour(0));
+    refresh_at(&t, hour(0));
     assert_eq!(r13_reads(&t.s.github), 0);
 
     t.s.github
         .add_conversation_comment(&t.pr, "alice", &format!("![shot]({})", asset(SCREENSHOT)));
-    sync_at(&t.core, hour(1));
+    refresh_at(&t, hour(1));
     assert_eq!(t.fetcher.take_requests(), [SCREENSHOT]);
     assert_eq!(
         statuses(&t.core, &[SCREENSHOT]),
@@ -344,7 +354,7 @@ fn a_video_too_large_is_recorded_and_never_downloaded_again() {
         .unwrap()
         .insert(RECORDING.to_owned(), EIGHTY_MB);
 
-    sync_at(&t.core, hour(0));
+    refresh_at(&t, hour(0));
     assert_eq!(t.fetcher.take_requests(), [RECORDING]);
     let found = cached(&t.core, &[RECORDING]);
     assert_eq!(found.len(), 1);
@@ -355,13 +365,13 @@ fn a_video_too_large_is_recorded_and_never_downloaded_again() {
 
     // Not even days later.
     t.s.github.clear_log();
-    sync_at(&t.core, hour(24 * 7));
+    refresh_at(&t, hour(24 * 7));
     assert_eq!(r13_reads(&t.s.github), 0);
     assert!(t.fetcher.take_requests().is_empty());
 }
 
 #[test]
-fn a_download_that_found_the_host_offline_is_tried_on_the_next_sync() {
+fn a_download_that_found_the_host_offline_is_tried_on_the_next_refresh() {
     let t = setup(|gh, pr| {
         gh.add_attachment(SCREENSHOT, "png", PNG);
         gh.add_attachment(PHOTO, "png", PNG);
@@ -372,7 +382,7 @@ fn a_download_that_found_the_host_offline_is_tried_on_the_next_sync() {
         );
     });
     t.fetcher.set_offline(true);
-    sync_at(&t.core, hour(0));
+    refresh_at(&t, hour(0));
     assert_eq!(r13_reads(&t.s.github), 1);
     assert!(!t.fetcher.take_requests().is_empty());
     // Nothing recorded: not even a failure.
@@ -380,14 +390,14 @@ fn a_download_that_found_the_host_offline_is_tried_on_the_next_sync() {
 
     // Back online a few minutes later: fresh links, downloaded.
     t.fetcher.set_offline(false);
-    sync_at(&t.core, hour(0) + Duration::from_secs(180));
+    refresh_at(&t, hour(0) + Duration::from_secs(180));
     assert_eq!(r13_reads(&t.s.github), 2);
     assert_eq!(t.fetcher.take_requests(), [PHOTO, SCREENSHOT]);
     assert_eq!(cached(&t.core, &[SCREENSHOT, PHOTO]).len(), 2);
 }
 
 #[test]
-fn failures_are_recorded_tried_again_a_day_later_and_never_fail_the_sync() {
+fn failures_are_recorded_tried_again_a_day_later_and_never_fail_the_refresh() {
     const NEVER_UPLOADED: &str = "00000000-0000-4000-8000-000000000000";
     let t = setup(|gh, pr| {
         gh.add_attachment(SCREENSHOT, "png", PNG);
@@ -407,7 +417,7 @@ fn failures_are_recorded_tried_again_a_day_later_and_never_fail_the_sync() {
 
     // An expired link, a file that isn't what it says, and a link GitHub doesn't render as an
     // attachment: all recorded as failed, and the sync is fine.
-    sync_at(&t.core, hour(0));
+    refresh_at(&t, hour(0));
     assert_eq!(t.fetcher.take_requests(), [PHOTO, SCREENSHOT]);
     let failed = |key: &str| (key.to_owned(), AttachmentStatus::Failed);
     assert_eq!(
@@ -418,13 +428,13 @@ fn failures_are_recorded_tried_again_a_day_later_and_never_fail_the_sync() {
 
     // Not again the same day.
     t.s.github.clear_log();
-    sync_at(&t.core, hour(23));
+    refresh_at(&t, hour(23));
     assert_eq!(r13_reads(&t.s.github), 0);
     assert!(t.fetcher.take_requests().is_empty());
 
     // A day later they're tried again, and the screenshot's link works now.
     t.fetcher.broken.lock().unwrap().clear();
-    sync_at(&t.core, hour(25));
+    refresh_at(&t, hour(25));
     assert_eq!(r13_reads(&t.s.github), 1);
     assert_eq!(t.fetcher.take_requests(), [PHOTO, SCREENSHOT]);
     assert_eq!(
@@ -452,7 +462,7 @@ fn github_refusing_the_links_is_recorded_while_github_being_unreachable_is_not()
             reset_at: None,
         },
     );
-    sync_at(&t.core, hour(0));
+    refresh_at(&t, hour(0));
     assert!(cached(&t.core, &[SCREENSHOT]).is_empty());
     assert!(t.fetcher.take_requests().is_empty());
 
@@ -464,12 +474,12 @@ fn github_refusing_the_links_is_recorded_while_github_being_unreachable_is_not()
             accepted_permissions: None,
         },
     );
-    sync_at(&t.core, hour(1));
+    refresh_at(&t, hour(1));
     assert_eq!(
         statuses(&t.core, &[SCREENSHOT]),
         [(SCREENSHOT.to_owned(), AttachmentStatus::Failed)]
     );
-    sync_at(&t.core, hour(26));
+    refresh_at(&t, hour(26));
     assert_eq!(
         statuses(&t.core, &[SCREENSHOT]),
         [(SCREENSHOT.to_owned(), AttachmentStatus::Stored)]
@@ -483,13 +493,36 @@ fn a_stored_file_that_went_missing_is_downloaded_again() {
         gh.add_attachment(SCREENSHOT, "png", PNG);
         gh.add_conversation_comment(pr, "alice", &format!("![shot]({})", asset(SCREENSHOT)));
     });
-    sync_at(&t.core, hour(0));
+    refresh_at(&t, hour(0));
     let path = cached(&t.core, &[SCREENSHOT])[0].path.clone().unwrap();
     t.fetcher.take_requests();
 
     std::fs::remove_file(&path).unwrap();
     assert!(cached(&t.core, &[SCREENSHOT]).is_empty());
-    sync_at(&t.core, hour(1));
+    refresh_at(&t, hour(1));
     assert_eq!(t.fetcher.take_requests(), [SCREENSHOT]);
     assert_eq!(std::fs::read(&path).unwrap(), PNG);
+}
+
+#[test]
+fn the_background_sync_downloads_no_attachments() {
+    let t = setup(|gh, pr| {
+        gh.add_attachment(SCREENSHOT, "png", PNG);
+        gh.add_conversation_comment(pr, "alice", &format!("![shot]({})", asset(SCREENSHOT)));
+    });
+
+    // The background sync brings the comment, not its attachment.
+    let report = t.core.sync_followed_pull_requests_at(hour(0)).unwrap();
+    assert_eq!(report.status, SyncStatus::Online);
+    assert_eq!(r13_reads(&t.s.github), 0);
+    assert!(t.fetcher.take_requests().is_empty());
+    assert!(cached(&t.core, &[SCREENSHOT]).is_empty());
+
+    // Refreshing the PR does.
+    refresh_at(&t, hour(1));
+    assert_eq!(t.fetcher.take_requests(), [SCREENSHOT]);
+    assert_eq!(
+        statuses(&t.core, &[SCREENSHOT]),
+        [(SCREENSHOT.to_owned(), AttachmentStatus::Stored)]
+    );
 }
