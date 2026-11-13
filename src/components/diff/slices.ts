@@ -16,7 +16,8 @@
  * label never shows under the hunk before the one it introduces. Rows before the first file (the
  * Guided view's summary card) show with the first slice.
  *
- * A file shown in full (`whole`) is one slice: the whole file, holding all of its stops.
+ * A file shown in full (`whole`), or a noise file's diff, is one slice: the whole file, holding
+ * all of its stops.
  */
 import type { HostRow, StreamLayout, StreamRow } from "./DiffStream";
 

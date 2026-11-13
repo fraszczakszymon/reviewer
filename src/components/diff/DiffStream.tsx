@@ -300,8 +300,12 @@ export const DiffStream = forwardRef<StreamHandle, StreamProps & SingleProps>(fu
   const { model, band, activeAt, context } = props;
   const inner = useRef<StreamHandle>(null);
   const hunkEnds = useMemo(() => (single ? hunkSpans(model.rows).endOf : null), [single, model]);
-  // Files shown in full are one slice each.
-  const whole = context.fullFile;
+  // Files shown in full are one slice each, and so is a noise file with its diff shown: it's one
+  // item (one block, viewed at once), so its hunks show together.
+  const whole = useMemo(
+    () => context.fullFile.map((full, index) => full || !!context.files[index]?.noise),
+    [context.fullFile, context.files],
+  );
   const slices = useMemo(
     () => (hunkEnds ? sliceStream(model, band?.rows ?? [], hunkEnds, isDiffRow, whole) : []),
     [hunkEnds, model, band, whole],
