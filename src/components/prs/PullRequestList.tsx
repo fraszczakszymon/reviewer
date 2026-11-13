@@ -771,11 +771,7 @@ function PrRow({
             {pr.title}
           </span>
           <span className="shrink-0 text-muted">#{pr.number}</span>
-          {reviewStatus && (
-            <span title={REVIEW_LABEL[reviewStatus]} className="inline-flex shrink-0">
-              <ReviewMark status={reviewStatus} />
-            </span>
-          )}
+          {pr.ci && <CiIndicator ci={pr.ci} />}
           {pr.isDraft && <Badge>Draft</Badge>}
           {pr.reviewRequested && (
             <span title="Your review is requested (requests to your teams aren't shown)">
@@ -829,7 +825,13 @@ function PrRow({
           onError={onError}
         />
       </span>
-      <CiIndicator ci={pr.ci} />
+      {/* A fixed cell, so the marks line up from row to row. */}
+      <span
+        className="flex w-3.5 shrink-0 justify-center"
+        title={reviewStatus ? REVIEW_LABEL[reviewStatus] : undefined}
+      >
+        {reviewStatus && <ReviewMark status={reviewStatus} size={14} />}
+      </span>
       <span className="flex min-w-[20px] shrink-0 justify-center">
         <FollowEye
           number={pr.number}
@@ -859,8 +861,8 @@ function PrRow({
   );
 }
 
-function CiIndicator({ ci }: { ci: CiSummary | null }) {
-  if (!ci) return <span className="w-3.5 shrink-0" aria-hidden="true" />;
+/** CI on the head commit, after the PR's number (nothing when it has no checks). */
+function CiIndicator({ ci }: { ci: CiSummary }) {
   const label = describeCi(ci);
   const [Icon, tone] =
     ci.state === "success"
@@ -869,8 +871,13 @@ function CiIndicator({ ci }: { ci: CiSummary | null }) {
         ? [CrossIcon, "text-danger"]
         : [DotIcon, "text-warning"];
   return (
-    <span title={label} aria-label={label} role="img" className={clsx("shrink-0", tone)}>
-      <Icon width={14} height={14} />
+    <span
+      title={label}
+      aria-label={label}
+      role="img"
+      className={clsx("inline-flex shrink-0", tone)}
+    >
+      <Icon width={13} height={13} />
     </span>
   );
 }
