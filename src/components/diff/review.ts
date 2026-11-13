@@ -119,6 +119,8 @@ export interface ReviewProgressSummary {
   left?: LineCounts & { done: boolean };
   /** Blocks that reopened after a revision move and aren't applied again yet. */
   reopened?: number;
+  /** Noise files (generated, lockfiles): each counts as one hunk, however many it has. */
+  noiseFiles?: number;
 }
 
 export function reviewProgress(files: DiffFile[], flags: AppliedFlags): ReviewProgressSummary {
@@ -130,7 +132,7 @@ export function reviewProgress(files: DiffFile[], flags: AppliedFlags): ReviewPr
     hunks.total += progress.total;
     if (fileState(flags[index]) === "applied") done.applied++;
   });
-  return { hunks, files: done };
+  return { hunks, files: done, noiseFiles: files.filter((file) => file.noise).length };
 }
 
 export interface Review {

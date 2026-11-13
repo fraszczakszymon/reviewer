@@ -98,6 +98,13 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
               ? "No files left"
               : `${filesLeft} ${filesLeft === 1 ? "file" : "files"} left`}
           </p>
+          {!!progress.noiseFiles && (
+            <p className="text-subtle">
+              {progress.noiseFiles === 1
+                ? "The generated file counts as one hunk"
+                : `${progress.noiseFiles} generated files count as one hunk each`}
+            </p>
+          )}
           {left && !left.done && (
             <p className="font-mono text-muted">
               <span className="text-success">+{left.additions}</span>{" "}

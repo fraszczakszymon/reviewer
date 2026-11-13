@@ -276,7 +276,24 @@ function FileHeaderRow({
           <OpenInEditorButton file={file} fileIndex={fileIndex} editor={context.editor} />
         )}
         <Counts additions={file.additions} deletions={file.deletions} />
-        {file.noise && <Badge>generated</Badge>}
+        {file.noise && (
+          <span
+            className="flex shrink-0"
+            title={
+              "Generated or lock file: it counts as one change, viewed with its eye in one go, " +
+              "so it doesn't outweigh the real changes."
+            }
+          >
+            <Badge>
+              generated
+              {file.hunks.length > 1 && (
+                <span className="font-normal text-subtle">
+                  · {file.hunks.length} hunks, viewed as one
+                </span>
+              )}
+            </Badge>
+          </span>
+        )}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {context.fileActions?.(file, fileIndex)}
           {context.threads && (
@@ -541,7 +558,8 @@ function HunkHeaderRow({
               number={review.number}
             />
           )}
-          {review && state && hunk.blocks.length > 0 && (
+          {/* A noise file is one change: only its file header has an eye. */}
+          {review && state && hunk.blocks.length > 0 && !file.noise && (
             <ApplyToggle
               state={state}
               scope="hunk"
