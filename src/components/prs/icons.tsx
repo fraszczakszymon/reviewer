@@ -61,9 +61,8 @@ export const ArrowLeftIcon = (props: IconProps) => (
 );
 
 /**
- * The connection, as airplane mode: no internet, so no syncing. Drawn on a 24-unit grid (the plane
- * outline after Lucide's `plane`, ISC licence), with a line about as heavy as the Octicons beside
- * it.
+ * Offline, as airplane mode: no internet, so no syncing. Drawn on a 24-unit grid (the plane outline
+ * after Lucide's `plane`, ISC licence), with a line about as heavy as the Octicons beside it.
  */
 export const AirplaneIcon = (props: IconProps) => (
   <svg

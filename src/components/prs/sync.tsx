@@ -10,7 +10,7 @@ import {
 } from "../../lib/core";
 import { IconButton } from "../ui";
 import { absoluteTime, relativeTime, useNow } from "./format";
-import { AirplaneIcon, RefreshIcon } from "./icons";
+import { AirplaneIcon, DotIcon, RefreshIcon } from "./icons";
 
 /**
  * Every followed PR, for badges deep in the tree (the PR list) without threading props through
@@ -96,9 +96,9 @@ export function useSync(onSynced: () => void): {
 type Connection = "online" | "offline" | "problem" | "unknown";
 
 /**
- * The connection as an airplane, as in airplane mode: blue when offline (no internet, so no
- * syncing); when online (syncing works) much dimmer than the icons around it; orange when online
- * but syncing fails. While a sync runs it pulses green.
+ * The connection: a blue airplane when offline (airplane mode: no internet, no syncing); else a
+ * dot, green when online, blinking green while a sync runs, orange when online but syncing fails,
+ * grey while it's being checked.
  */
 export function ConnectionIcon({
   connection,
@@ -111,19 +111,28 @@ export function ConnectionIcon({
   size?: number;
   className?: string;
 }) {
+  if (connection === "offline" && !syncing) {
+    return (
+      <AirplaneIcon
+        width={size}
+        height={size}
+        className={clsx("shrink-0 text-accent", className)}
+      />
+    );
+  }
   return (
-    <AirplaneIcon
+    <DotIcon
       width={size}
       height={size}
       className={clsx(
         "shrink-0",
         syncing
           ? "animate-pulse text-success"
-          : connection === "offline"
-            ? "text-accent"
+          : connection === "online"
+            ? "text-success"
             : connection === "problem"
               ? "text-warning"
-              : "text-fg/25",
+              : "text-subtle",
         className,
       )}
     />
