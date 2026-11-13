@@ -74,12 +74,16 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
       <span
         tabIndex={0}
         aria-label={summary}
-        className={clsx("flex shrink-0 rounded-full", focusRing)}
+        className={clsx("flex shrink-0 items-center gap-1.5 rounded-full", focusRing)}
         onPointerEnter={(event) => setAnchor(event.currentTarget)}
         onPointerLeave={() => setAnchor(null)}
         onFocus={(event) => setAnchor(event.currentTarget)}
         onBlur={() => setAnchor(null)}
       >
+        {/* Rounded down: 100% only once every hunk is viewed. */}
+        <span className={clsx("tabular-nums", done ? "text-success" : "text-muted")}>
+          {hunks.total ? Math.floor((hunks.applied / hunks.total) * 100) : 0}%
+        </span>
         <ProgressRing fraction={hunks.total ? hunks.applied / hunks.total : 0} done={done} />
       </span>
       {anchor && (
