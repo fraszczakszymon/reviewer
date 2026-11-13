@@ -7,9 +7,24 @@
  * Components keep writing plain `title`s. While an element is hovered (or has keyboard focus) its
  * `title` is taken off, so the system tooltip never shows, and put back when the pointer leaves.
  * Mount once.
+ *
+ * `flashTooltip` shows a short confirmation in the same card on an element ("Copied", with a
+ * tick), right away, for a moment.
  */
+import { AlertIcon, CheckIcon } from "@primer/octicons-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+
+const FLASH_EVENT = "reviewer:tooltip-flash";
+/** How long a confirmation stays. */
+const FLASH_MS = 1200;
+
+type Tone = "success" | "danger";
+
+/** A confirmation on `element` in the tooltip card: "Copied", or what went wrong. */
+export function flashTooltip(element: Element, text: string, tone: Tone = "success") {
+  window.dispatchEvent(new CustomEvent(FLASH_EVENT, { detail: { element, text, tone } }));
+}
 
 /** Before a control's tooltip shows (buttons, links, fields). */
 const CONTROL_DELAY = 500;
@@ -24,6 +39,8 @@ const MARGIN = 8;
 interface Shown {
   element: Element;
   text: string;
+  /** A confirmation (`flashTooltip`), not the element's tooltip. */
+  tone?: Tone;
 }
 
 const CONTROL = "button, a, input, select, [role='button'], [role='tab'], [role='switch']";
@@ -41,6 +58,7 @@ export function Tooltips() {
     /** The element hovered or focused now, with the title taken from it. */
     let current: Element | null = null;
     let timer: number | undefined;
+    let flashTimer: number | undefined;
     let hiddenAt = 0;
     // A component re-rendering a new title while hovered: take that one too, and show it.
     const watcher = new MutationObserver(() => {
@@ -67,6 +85,7 @@ export function Tooltips() {
     };
     const hide = () => {
       window.clearTimeout(timer);
+      window.clearTimeout(flashTimer);
       setShown((was) => {
         if (was) hiddenAt = Date.now();
         return null;
@@ -116,6 +135,16 @@ export function Tooltips() {
     };
     // Acting on it, typing or scrolling dismisses the tooltip (the title stays off until leaving).
     const dismiss = () => hide();
+    const onFlash = (event: Event) => {
+      const { element, text, tone } = (event as CustomEvent<Required<Shown>>).detail;
+      if (!element.isConnected) return;
+      window.clearTimeout(timer);
+      window.clearTimeout(flashTimer);
+      setShown({ element, text, tone });
+      flashTimer = window.setTimeout(() => {
+        setShown((was) => (was?.tone ? null : was));
+      }, FLASH_MS);
+    };
 
     document.addEventListener("pointerover", onOver, true);
     document.addEventListener("pointerout", onOut, true);
@@ -125,7 +154,9 @@ export function Tooltips() {
     document.addEventListener("keydown", dismiss, true);
     document.addEventListener("scroll", dismiss, true);
     window.addEventListener("blur", leave);
+    window.addEventListener(FLASH_EVENT, onFlash);
     return () => {
+      window.removeEventListener(FLASH_EVENT, onFlash);
       leave();
       document.removeEventListener("pointerover", onOver, true);
       document.removeEventListener("pointerout", onOut, true);
@@ -174,9 +205,21 @@ function TooltipCard({ shown }: { shown: Shown }) {
           : { left: -9999, top: -9999, visibility: "hidden" }
       }
     >
-      {shown.text.split("\n").map((line, index) => (
-        <TooltipLine key={index} line={line} muted={index > 0} />
-      ))}
+      {shown.tone ? (
+        <div
+          role="status"
+          className={`flex items-center gap-1.5 font-medium ${
+            shown.tone === "success" ? "text-success" : "text-danger"
+          }`}
+        >
+          {shown.tone === "success" ? <CheckIcon size={12} /> : <AlertIcon size={12} />}
+          <span className="text-fg">{shown.text}</span>
+        </div>
+      ) : (
+        shown.text.split("\n").map((line, index) => (
+          <TooltipLine key={index} line={line} muted={index > 0} />
+        ))
+      )}
     </div>
   );
 }

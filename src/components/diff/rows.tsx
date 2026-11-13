@@ -19,6 +19,7 @@
  * - Review threads (ticket 14, `../threads/`): with `threads`, `thread` rows show published
  *   threads (and the marker for threads an applied hunk hides), and file headers count them.
  */
+import { flashTooltip } from "../Tooltips";
 import clsx from "clsx";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CheckIcon, CopyIcon } from "@primer/octicons-react";
@@ -826,14 +827,18 @@ function CopyPathButton({ path }: { path: string }) {
     <button
       type="button"
       aria-label={copied ? "Path copied" : "Copy path"}
-      title={copied ? "Copied" : "Copy path"}
+      title="Copy path"
       className={clsx(
         "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-fg/10",
         copied ? "text-success" : "text-muted",
       )}
       onClick={(event) => {
         event.stopPropagation();
-        void copyText(path).then((ok) => ok && setCopied(true));
+        const button = event.currentTarget;
+        void copyText(path).then((ok) => {
+          flashTooltip(button, ok ? "Copied" : "Couldn't copy", ok ? "success" : "danger");
+          if (ok) setCopied(true);
+        });
       }}
     >
       {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}

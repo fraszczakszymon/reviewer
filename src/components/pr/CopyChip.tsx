@@ -1,9 +1,7 @@
 import clsx from "clsx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { flashTooltip } from "../Tooltips";
 import { focusRing } from "../ui";
-
-/** How long the "Copied" bubble stays. */
-const FEEDBACK_MS = 1200;
 
 /**
  * Copies text on a click. The async Clipboard API works in the Tauri webview on a user gesture;
@@ -44,8 +42,8 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 /**
- * A chip that copies `text` when clicked, with a brief "Copied" bubble under it. Long content
- * truncates; the tooltip carries the full text.
+ * A chip that copies `text` when clicked, confirmed by a brief "Copied" in the tooltip card.
+ * Long content truncates; the tooltip carries the full text.
  */
 export function CopyChip({
   text,
@@ -61,22 +59,16 @@ export function CopyChip({
   title?: string;
   className?: string;
 }) {
-  const [feedback, setFeedback] = useState<"copied" | "failed" | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const copy = async () => {
+  const copy = async (button: HTMLButtonElement) => {
     const ok = await copyText(text);
-    setFeedback(ok ? "copied" : "failed");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setFeedback(null), FEEDBACK_MS);
+    flashTooltip(button, ok ? "Copied" : "Couldn't copy", ok ? "success" : "danger");
   };
 
   return (
     <span className="relative inline-flex min-w-0">
       <button
         type="button"
-        onClick={() => void copy()}
+        onClick={(event) => void copy(event.currentTarget)}
         title={title ?? `${text}\nClick to copy`}
         className={clsx(
           "min-w-0 truncate rounded px-1.5 py-px font-mono text-xs transition-colors",
@@ -86,17 +78,6 @@ export function CopyChip({
       >
         {children ?? text}
       </button>
-      {feedback && (
-        <span
-          role="status"
-          className={clsx(
-            "pointer-events-none absolute left-1/2 top-full z-40 mt-1 -translate-x-1/2 whitespace-nowrap rounded px-1.5 py-px text-2xs font-medium shadow",
-            feedback === "copied" ? "bg-fg text-window" : "bg-danger text-on-accent",
-          )}
-        >
-          {feedback === "copied" ? "Copied" : "Couldn't copy"}
-        </span>
-      )}
     </span>
   );
 }
