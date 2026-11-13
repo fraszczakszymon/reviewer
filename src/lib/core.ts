@@ -114,6 +114,8 @@ export type PrFilter = "reviewRequested" | "mine" | "involvesMe" | "allOpen";
 export interface PrAuthor {
   login: string;
   isBot: boolean;
+  /** Their profile name, when they have one. */
+  name?: string | null;
 }
 
 export type CiState = "success" | "failure" | "error" | "pending" | "expected";

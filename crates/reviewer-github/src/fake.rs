@@ -67,6 +67,8 @@ pub struct NewPullRequest {
     pub title: String,
     pub body: String,
     pub author: Author,
+    /// The author's profile name (none by default).
+    pub author_name: Option<String>,
     pub base_ref_name: String,
     pub base_ref_oid: String,
     pub head_ref_name: String,
@@ -98,6 +100,7 @@ impl NewPullRequest {
             title: format!("PR #{number}"),
             body: String::new(),
             author: Author::user("author"),
+            author_name: None,
             base_ref_name: base_ref_name.to_owned(),
             base_ref_oid: fake_oid(&format!("base:{base_ref_name}")),
             head_ref_name: head_ref_name.to_owned(),
@@ -121,6 +124,10 @@ impl NewPullRequest {
     }
     pub fn author(mut self, author: impl Into<Author>) -> Self {
         self.author = author.into();
+        self
+    }
+    pub fn author_name(mut self, name: &str) -> Self {
+        self.author_name = Some(name.to_owned());
         self
     }
     pub fn base_oid(mut self, oid: &str) -> Self {
@@ -799,6 +806,7 @@ impl FakeGitHub {
             title: new.title,
             url: format!("https://github.com/{repo}/pull/{}", new.number),
             author_avatar_url: Some(avatar_url(&new.author.login)),
+            author_name: new.author_name,
             author: Some(new.author),
             is_draft: new.is_draft,
             state: PrState::Open,

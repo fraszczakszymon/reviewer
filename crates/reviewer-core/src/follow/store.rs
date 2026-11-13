@@ -95,9 +95,9 @@ pub(crate) fn save_details(
              (followed_pr_id, node_id, title, body, url, author_login, author_is_bot, state,
               is_draft, base_ref_name, head_ref_name, is_cross_repository, head_repository,
               head_repository_url, labels, created_at, updated_at, merged_at, closed_at,
-              head_ref_oid, base_ref_oid, review_status)
+              head_ref_oid, base_ref_oid, review_status, author_name)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-                 ?19, ?20, ?21, ?22)",
+                 ?19, ?20, ?21, ?22, ?23)",
         params![
             followed_pr_id,
             summary.id,
@@ -121,6 +121,7 @@ pub(crate) fn save_details(
             summary.head_ref_oid,
             summary.base_ref_oid,
             review_status_text(details.review_status),
+            summary.author_name,
         ],
     )?;
     Ok(())
@@ -222,7 +223,7 @@ pub(super) fn load(
                 f.refs_deleted_at,
                 {new_replies},
                 {drafts}, {needing_triage},
-                d.review_status
+                d.review_status, d.author_name
            FROM followed_pull_requests f
            JOIN repositories rp ON rp.id = f.repository_id
            JOIN pull_request_details d ON d.followed_pr_id = f.id
@@ -267,6 +268,7 @@ fn followed_pr(row: &Row<'_>) -> rusqlite::Result<FollowedPr> {
                 Ok(PrAuthor {
                     login,
                     is_bot: row.get(8)?,
+                    name: row.get(38)?,
                 })
             })
             .transpose()?,

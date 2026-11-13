@@ -147,6 +147,9 @@ pub struct PullRequestRow {
 pub struct PrAuthor {
     pub login: String,
     pub is_bot: bool,
+    /// Their profile name, when they have one.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 /// Someone assigned to a PR.
@@ -401,6 +404,7 @@ impl PullRequestRow {
             author: pr.author.map(|author| PrAuthor {
                 login: author.login,
                 is_bot: author.is_bot,
+                name: pr.author_name,
             }),
             author_avatar_url: pr.author_avatar_url,
             is_draft: pr.is_draft,

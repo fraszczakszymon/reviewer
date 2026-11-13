@@ -240,10 +240,10 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
     assert!(first.author.is_some());
     assert!(prs.iter().any(|p| p.is_draft));
 
-    // Authors and assignees come with their 64-pixel avatars.
+    // Authors (with their profile name) and assignees come with their 64-pixel avatars.
     let query = gh.body(1)["query"].as_str().unwrap().to_owned();
     assert!(
-        query.contains("author { __typename login avatarUrl(size: 64) }"),
+        query.contains("author { __typename login avatarUrl(size: 64) ... on User { name } }"),
         "{query}"
     );
     assert!(
@@ -450,6 +450,8 @@ fn r6_details() {
     assert!(d.merged_at.is_some());
     // Recorded before the review fields were asked for: waiting.
     assert_eq!(d.review_status, ReviewStatus::Waiting);
+    // Recorded before the author's name was asked for: none.
+    assert_eq!(d.summary.author_name, None);
 }
 
 /// Synthetic: a repository without required reviews (`reviewDecision` null), two approvals.
@@ -462,6 +464,9 @@ fn r6_review_status_comes_from_latest_reviews_without_a_decision() {
     assert!(query.contains("reviewDecision"));
     assert!(query.contains("latestOpinionatedReviews"));
     assert_eq!(d.review_status, ReviewStatus::Approved);
+    // The author's profile name (users only).
+    assert!(query.contains("... on User { name }"));
+    assert_eq!(d.summary.author_name.as_deref(), Some("Dev Five"));
 }
 
 #[test]

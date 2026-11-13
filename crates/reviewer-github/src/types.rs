@@ -197,6 +197,9 @@ pub struct PullRequestSummary {
     pub author: Option<Author>,
     /// The author's [`AVATAR_SIZE`]-pixel avatar.
     pub author_avatar_url: Option<String>,
+    /// The author's full name, when their GitHub profile has one (users only, not bots).
+    #[serde(default)]
+    pub author_name: Option<String>,
     pub is_draft: bool,
     pub state: PrState,
     pub base_ref_name: String,

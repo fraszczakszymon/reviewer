@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { REVIEW_LABEL, ReviewMark } from "../prs/ReviewMark";
 import type { DiffView, FollowedPr, Repository } from "../../lib/core";
 import "../conversation/conversation.css";
 import { Markdown } from "../conversation/Markdown";
@@ -61,11 +62,26 @@ export function OverviewTab({
 
         <aside className="w-full shrink-0 space-y-4 text-sm lg:w-72" aria-label="Details">
           <Detail label="Author">
-            <span className="selectable">{author}</span>
+            {pr.author?.name ? (
+              <>
+                <span className="selectable">{pr.author.name}</span>{" "}
+                <span className="selectable text-muted">{author}</span>
+              </>
+            ) : (
+              <span className="selectable">{author}</span>
+            )}
             {pr.author?.isBot && <Badge className="ml-1.5">bot</Badge>}
           </Detail>
           <Detail label="State">
-            <PrStateBadge pr={pr} />
+            <span className="flex flex-wrap items-center gap-2">
+              <PrStateBadge pr={pr} />
+              {pr.reviewStatus && pr.state === "open" && (
+                <span className="flex items-center gap-1.5 text-muted">
+                  <ReviewMark status={pr.reviewStatus} size={14} />
+                  {REVIEW_LABEL[pr.reviewStatus]}
+                </span>
+              )}
+            </span>
           </Detail>
           <Detail label="Labels">
             {pr.labels.length === 0 ? (

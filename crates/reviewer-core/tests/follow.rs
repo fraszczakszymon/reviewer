@@ -429,3 +429,24 @@ fn removing_a_repository_unfollows_its_prs() {
     assert!(core.list_followed_pull_requests().unwrap().is_empty());
     core.follow_pull_request(id, pr).unwrap();
 }
+
+#[test]
+fn a_followed_pr_knows_its_authors_name() {
+    let s = Scenario::new();
+    s.fx.create_branch("named", "main");
+    s.fx.commit("named", "named work", vec![write("named.txt", "named\n")]);
+    let pr = s.fx.open_pr("named", "main");
+    s.publish_with(pr, |new| new.author("alice").author_name("Alice Liddell"));
+    let (core, id) = s.core_with_repository();
+
+    let followed = core.follow_pull_request(id, pr).unwrap();
+    let author = followed.author.expect("an author");
+    assert_eq!(author.login, "alice");
+    assert_eq!(author.name.as_deref(), Some("Alice Liddell"));
+    // And after a restart, from this machine only.
+    let again = core.followed_pull_request(id, pr).unwrap();
+    assert_eq!(
+        again.author.and_then(|author| author.name).as_deref(),
+        Some("Alice Liddell")
+    );
+}

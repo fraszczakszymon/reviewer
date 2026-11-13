@@ -19,6 +19,9 @@ pub(crate) struct Actor {
     /// Only where the query asks for it (the PR list).
     #[serde(rename = "avatarUrl")]
     avatar_url: Option<String>,
+    /// A user's profile name; only where the query asks for it (a PR's author).
+    #[serde(default)]
+    name: Option<String>,
 }
 
 fn author(actor: Option<Actor>) -> Option<Author> {
@@ -232,6 +235,13 @@ impl RequestedReviewerWire {
 impl From<PrSummary> for PullRequestSummary {
     fn from(p: PrSummary) -> Self {
         let author_avatar_url = p.author.as_ref().and_then(|a| a.avatar_url.clone());
+        let author_name = p
+            .author
+            .as_ref()
+            .and_then(|a| a.name.as_deref())
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned);
         PullRequestSummary {
             id: p.id,
             number: p.number,
@@ -239,6 +249,7 @@ impl From<PrSummary> for PullRequestSummary {
             url: p.url,
             author: author(p.author),
             author_avatar_url,
+            author_name,
             is_draft: p.is_draft,
             state: p.state,
             base_ref_name: p.base_ref_name,

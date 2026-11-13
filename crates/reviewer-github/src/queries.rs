@@ -24,7 +24,7 @@ macro_rules! pr_summary_fragment {
         "
 fragment PrSummary on PullRequest {
   id number title url isDraft state
-  author { __typename login avatarUrl(size: 64) }
+  author { __typename login avatarUrl(size: 64) ... on User { name } }
   baseRefName baseRefOid headRefName headRefOid isCrossRepository
   headRepositoryOwner { login }
   createdAt updatedAt

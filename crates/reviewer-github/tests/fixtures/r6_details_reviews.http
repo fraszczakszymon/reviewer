@@ -18,7 +18,8 @@ X-Ratelimit-Used: 62
         "state": "OPEN",
         "author": {
           "__typename": "User",
-          "login": "dev-5"
+          "login": "dev-5",
+          "name": "Dev Five"
         },
         "baseRefName": "main",
         "baseRefOid": "c0ffee6800000000000000000000000000000004",
