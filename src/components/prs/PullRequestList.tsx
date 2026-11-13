@@ -1,4 +1,5 @@
-import { CodeReviewIcon } from "@primer/octicons-react";
+import { CodeReviewIcon, GitPullRequestDraftIcon, PencilIcon, PersonIcon } from "@primer/octicons-react";
+import { ToolbarIconButton } from "../diff/toolbarControls";
 import { FilterBox, useFilterShortcut } from "../FilterBox";
 import clsx from "clsx";
 import {
@@ -53,8 +54,11 @@ import { useFollowedPrsOf } from "./sync";
 
 // ─── Remembered preferences ─────────────────────────────────────────────────
 
-/** One switch for every repository: drafts shown or hidden everywhere. */
+/** The lists' filters, one set for every repository (Home and each repository's list): drafts
+ * shown, only PRs assigned to you, only PRs you opened. */
 const SHOW_DRAFTS_KEY = "reviewer.prList.showDrafts";
+const ASSIGNED_TO_ME_KEY = "reviewer.prList.assignedToMe";
+const MINE_KEY = "reviewer.prList.mine";
 const collapsedKey = (section: string) => `reviewer.prList.collapsed.${section}`;
 const PREFERENCE_EVENT = "reviewer:preference";
 
@@ -119,17 +123,67 @@ function useFoldedListStacks(): [ReadonlySet<string>, (key: string, fold: boolea
   return [folded, set];
 }
 
-/** "Show drafts", the switch every PR list follows (the repository view's, the home screen's). */
-export function ShowDraftsSwitch() {
-  const [showDrafts, setShowDrafts] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
+/** The filters every PR list follows (Home's, each repository's), remembered on this Mac. */
+export function useListFilters() {
+  const [drafts, setDrafts] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
+  const [assigned, setAssigned] = useRememberedFlag(ASSIGNED_TO_ME_KEY, false);
+  const [mine, setMine] = useRememberedFlag(MINE_KEY, false);
+  return { drafts, setDrafts, assigned, setAssigned, mine, setMine };
+}
+
+/**
+ * The filters as toolbar toggles, blue while on: Show drafts, Assigned to me, Mine (opened by
+ * you). They apply to every repository; a PR other PRs are stacked on still shows, dimmed.
+ */
+export function ListFilterToggles() {
+  const filters = useListFilters();
   return (
-    <Switch
-      checked={showDrafts}
-      onChange={setShowDrafts}
-      label="Show drafts"
-      hint="Applies to every repository. Hidden drafts that other PRs are stacked on still show, dimmed."
-    />
+    <span className="flex shrink-0 items-center gap-1">
+      <ToolbarIconButton
+        label="Show drafts"
+        aria-pressed={filters.drafts}
+        active={filters.drafts}
+        onClick={() => filters.setDrafts(!filters.drafts)}
+      >
+        <GitPullRequestDraftIcon size={14} />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        label="Assigned to me"
+        aria-pressed={filters.assigned}
+        active={filters.assigned}
+        onClick={() => filters.setAssigned(!filters.assigned)}
+      >
+        <PersonIcon size={14} />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        label="Mine: opened by me"
+        aria-pressed={filters.mine}
+        active={filters.mine}
+        onClick={() => filters.setMine(!filters.mine)}
+      >
+        <PencilIcon size={14} />
+      </ToolbarIconButton>
+    </span>
   );
+}
+
+/** What an empty list says, given what filters it. */
+function emptyText(
+  query: string,
+  filters: { assigned: boolean; mine: boolean },
+  hiddenDrafts: number,
+  viewerLogin: string | null,
+): string {
+  if ((filters.assigned || filters.mine) && !viewerLogin) {
+    return "Assigned to me and Mine work once Reviewer has reached GitHub to learn your login.";
+  }
+  const narrowed = [
+    query.trim() && `matches “${query.trim()}”`,
+    filters.assigned && "is assigned to you",
+    filters.mine && "was opened by you",
+  ].filter(Boolean);
+  if (narrowed.length > 0) return `No open PR here ${narrowed.join(" and ")}.`;
+  return hiddenDrafts > 0 ? "Only drafts are open. Turn on Show drafts to see them." : "No open PRs.";
 }
 
 /** Whether a PR's title (or `#number`) holds every word of `query` (lower-cased). */
@@ -251,7 +305,8 @@ export function PullRequestList({
   const [following, setFollowing] = useState<ReadonlySet<number>>(() => new Set());
   // A stack being followed: its PRs and how far it is.
   const [batch, setBatch] = useState<{ numbers: number[]; done: number } | null>(null);
-  const [showDrafts, setShowDrafts] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
+  const filters = useListFilters();
+  const showDrafts = filters.drafts;
   const latestRequest = useRef(0);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
@@ -388,23 +443,25 @@ export function PullRequestList({
     if (!list) return null;
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const draftOk = (row: PullRequestRow) => showDrafts || !row.isDraft;
+    const viewer = list.viewerLogin?.toLowerCase() ?? null;
+    const assignedToViewer = (row: PullRequestRow) =>
+      !!viewer && row.assignees.some((assignee) => assignee.login.toLowerCase() === viewer);
+    // Assigned to me and Mine narrow the list; a PR they keep out still shows, dimmed, when a
+    // kept one is stacked on it.
+    const member = (row: PullRequestRow) =>
+      matchesQuery(row, words) &&
+      (!filters.mine || row.byViewer) &&
+      (!filters.assigned || assignedToViewer(row));
     return {
       open: sectionRows(
         list.stacks,
         byNumber,
-        (row) => draftOk(row) && matchesQuery(row, words),
-        (row) => matchesQuery(row, words),
-        showDrafts,
-      ),
-      mine: sectionRows(
-        list.mine,
-        byNumber,
-        (row) => row.byViewer && draftOk(row) && matchesQuery(row, words),
-        (row) => row.byViewer && matchesQuery(row, words),
+        (row) => draftOk(row) && member(row),
+        member,
         showDrafts,
       ),
     };
-  }, [list, byNumber, showDrafts, query]);
+  }, [list, byNumber, showDrafts, query, filters.mine, filters.assigned]);
   // New revisions and merged/closed state of followed PRs, kept current by the background sync.
   const followedPrs = useFollowedPrsOf(repository.id);
   const [folded, setFolded] = useFoldedListStacks();
@@ -494,7 +551,7 @@ export function PullRequestList({
 
   if (home) {
     // Filtered down to nothing: the repository isn't listed at all.
-    if (query.trim() && shownCount === 0) return null;
+    if ((query.trim() || filters.assigned || filters.mine) && shownCount === 0) return null;
     const status = refreshing
       ? "Loading…"
       : loadedAt
@@ -540,9 +597,7 @@ export function PullRequestList({
           renderRows(sections.open, "home")
         ) : (
           <Placeholder>
-            {sections.open.hiddenDrafts > 0
-              ? "Only drafts are open. Turn on Show drafts to see them."
-              : "No open PRs."}
+            {emptyText(query, filters, sections.open.hiddenDrafts, list.viewerLogin)}
           </Placeholder>
         )}
       </Section>
@@ -553,12 +608,7 @@ export function PullRequestList({
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <FilterBox ref={filterInput} value={ownQuery} onChange={setOwnQuery} className="w-72" />
-        <Switch
-          checked={showDrafts}
-          onChange={setShowDrafts}
-          label="Show drafts"
-          hint="Applies to every repository. Hidden drafts that other PRs are stacked on still show, dimmed."
-        />
+        <ListFilterToggles />
         <span
           className="ml-auto text-xs text-subtle"
           title={loadedAt ? absoluteTime(loadedAt) : undefined}
@@ -595,50 +645,15 @@ export function PullRequestList({
           </Placeholder>
         </Framed>
       ) : (
-        <>
-          <Section
-            id="open"
-            title="Open"
-            rows={sections.open}
-            hint="Every open PR in this repository"
-          >
-            {sections.open.stacks.length > 0 ? (
-              renderRows(sections.open, "open")
-            ) : (
-              <Placeholder>
-                {query.trim()
-                  ? `No open PR matches “${query.trim()}”.`
-                  : sections.open.hiddenDrafts > 0
-                    ? "Only drafts are open. Turn on Show drafts to see them."
-                    : "No open PRs."}
-              </Placeholder>
-            )}
-          </Section>
-          <Section
-            id="mine"
-            title="Mine"
-            rows={sections.mine}
-            hint={
-              list.viewerLogin
-                ? `Open PRs by ${list.viewerLogin}`
-                : "Your open PRs, once Reviewer knows your GitHub login"
-            }
-          >
-            {sections.mine.stacks.length > 0 ? (
-              renderRows(sections.mine, "mine")
-            ) : (
-              <Placeholder>
-                {!list.viewerLogin
-                  ? "Your PRs show here once Reviewer has reached GitHub to learn your login."
-                  : query.trim()
-                    ? `None of your open PRs matches “${query.trim()}”.`
-                  : sections.mine.hiddenDrafts > 0
-                    ? "Your open PRs are all drafts. Turn on Show drafts to see them."
-                    : "You have no open PRs here."}
-              </Placeholder>
-            )}
-          </Section>
-        </>
+        <Framed>
+          {sections.open.stacks.length > 0 ? (
+            renderRows(sections.open, "open")
+          ) : (
+            <Placeholder>
+              {emptyText(query, filters, sections.open.hiddenDrafts, list.viewerLogin)}
+            </Placeholder>
+          )}
+        </Framed>
       )}
     </div>
   );
@@ -718,46 +733,6 @@ function Section({
 
 function Framed({ children }: { children: ReactNode }) {
   return <div className="mt-2 rounded-lg border border-separator">{children}</div>;
-}
-
-/** A macOS-style switch with its label. */
-function Switch({
-  checked,
-  onChange,
-  label,
-  hint,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  label: string;
-  hint?: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      title={hint}
-      onClick={() => onChange(!checked)}
-      className={clsx("inline-flex items-center gap-2 rounded text-sm text-fg", focusRing)}
-    >
-      <span
-        aria-hidden="true"
-        className={clsx(
-          "relative inline-flex h-[18px] w-[30px] shrink-0 rounded-full transition-colors",
-          checked ? "bg-accent" : "bg-fg/20",
-        )}
-      >
-        <span
-          className={clsx(
-            "absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-transform",
-            checked ? "translate-x-[14px]" : "translate-x-[2px]",
-          )}
-        />
-      </span>
-      {label}
-    </button>
-  );
 }
 
 function PrRow({

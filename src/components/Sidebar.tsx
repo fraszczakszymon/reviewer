@@ -11,7 +11,7 @@ import type { FollowedPr, GitHubStatus, Repository, SyncProgress } from "../lib/
 import { DraftsFooterButton } from "./drafts/DraftsButtons";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter, SyncRailButton } from "./prs/sync";
-import { CreditCardIcon, GearIcon, HomeIcon } from "@primer/octicons-react";
+import { CreditCardIcon, GearIcon, HomeIcon, RepoIcon } from "@primer/octicons-react";
 import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
 import { IconButton, Kbd, focusRing } from "./ui";
@@ -21,6 +21,8 @@ export function Sidebar({
   repositories,
   homeOpen,
   onOpenHome,
+  repositoriesOpen,
+  onOpenRepositories,
   settingsOpen,
   usageOpen = false,
   onOpenSettings,
@@ -37,6 +39,9 @@ export function Sidebar({
   /** The home screen is showing. */
   homeOpen: boolean;
   onOpenHome: () => void;
+  /** The Repositories page is showing. */
+  repositoriesOpen: boolean;
+  onOpenRepositories: () => void;
   settingsOpen: boolean;
   usageOpen?: boolean;
   onOpenSettings: () => void;
@@ -89,6 +94,9 @@ export function Sidebar({
           <RailButton label="Home (⌘⇧H)" current={homeOpen} onClick={onOpenHome}>
             <HomeIcon size={16} />
           </RailButton>
+          <RailButton label="Repositories" current={repositoriesOpen} onClick={onOpenRepositories}>
+            <RepoIcon size={16} />
+          </RailButton>
           <IconButton
             label="Show sidebar (⌘⇧S)"
             onClick={() => setCollapsed(false)}
@@ -129,6 +137,14 @@ export function Sidebar({
         >
           <HomeIcon size={14} />
         </IconButton>
+        <IconButton
+          label="Repositories"
+          aria-current={repositoriesOpen ? "page" : undefined}
+          onClick={onOpenRepositories}
+          className={clsx(repositoriesOpen && "bg-accent/15 !text-accent")}
+        >
+          <RepoIcon size={14} />
+        </IconButton>
         <IconButton label="Hide sidebar (⌘⇧S)" onClick={() => setCollapsed(true)}>
           <SidebarIcon />
         </IconButton>
@@ -139,7 +155,7 @@ export function Sidebar({
           <FollowedPrsSection
             followed={followed}
             repositories={repositories}
-            selected={settingsOpen || usageOpen || homeOpen ? null : selectedPr}
+            selected={settingsOpen || usageOpen || homeOpen || repositoriesOpen ? null : selectedPr}
             onSelect={onSelectPr}
             onFollow={onFollowPr}
           />

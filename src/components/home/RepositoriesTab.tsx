@@ -1,7 +1,7 @@
 /**
- * Home's Repositories tab: the registered repositories, grouped by owner, to open (a click goes to
- * the repository's view), to open in Finder, the terminal or the editor, and to remove; and
- * "Add Repository…" (⌘O). It took the sidebar's place for this (the sidebar keeps followed PRs).
+ * The registered repositories (the Repositories page, from the sidebar), grouped by owner: open
+ * one (a click goes to the repository's view), open it in Finder, the terminal or the editor,
+ * remove it; and "Add Repository…" (⌘O).
  */
 import clsx from "clsx";
 import type { MouseEvent } from "react";

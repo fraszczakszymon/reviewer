@@ -1,31 +1,21 @@
 /**
- * The home screen, in two tabs. **Pull requests**: every open PR of every added repository, one
- * section per repository (the same rows, stacks and actions as a repository's list), with a
- * filter on titles, Show drafts and Refresh. **Repositories**: the registered repositories, to
- * open, add (⌘O) and remove (they're no longer in the sidebar). It opens from the sidebar's Home
- * button and is where the app starts when no PR was open at the last quit.
+ * The home screen: every open PR of every added repository, one section per repository (the same
+ * rows, stacks and actions as a repository's list), with a filter on titles, the lists' filter
+ * toggles (Show drafts, Assigned to me, Mine) and Refresh. It opens from the sidebar's Home button
+ * and is where the app starts when no PR was open at the last quit. The repositories themselves
+ * are managed from the sidebar's Repositories button.
  *
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
  */
-import clsx from "clsx";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
 import type { FollowMany } from "./prs/followStack";
 import { RefreshIcon } from "./prs/icons";
-import { PullRequestList, ShowDraftsSwitch } from "./prs/PullRequestList";
+import { ListFilterToggles, PullRequestList, useListFilters } from "./prs/PullRequestList";
 import { useScrollAnchor } from "./scrollAnchor";
 import { FilterBox, useFilterShortcut } from "./FilterBox";
-import { usePreference } from "./diff/preferences";
-import { RepositoriesTab } from "./home/RepositoriesTab";
-
-/** Home's tabs; the one shown is remembered on this Mac. */
-const HOME_TABS = [
-  { id: "pullRequests", label: "Pull requests" },
-  { id: "repositories", label: "Repositories" },
-] as const;
-const HOME_TAB = "home.tab";
-import { Button, Kbd, focusRing } from "./ui";
+import { Button, Kbd } from "./ui";
 
 export function HomeView({
   repositories,
@@ -40,9 +30,6 @@ export function HomeView({
   onError,
   onFollowedByAssignment,
   onUnfollow,
-  adding,
-  onAdd,
-  onRemove,
 }: {
   repositories: Repository[];
   /** On screen: ⌘F and ⌘R work. */
@@ -58,13 +45,8 @@ export function HomeView({
   onError: (error: unknown) => void;
   onFollowedByAssignment: (pr: FollowedPr) => void;
   onUnfollow: (repositoryId: RepositoryId, number: number) => void;
-  /** A repository is being added (⌘O, or the Repositories tab). */
-  adding: boolean;
-  onAdd: () => void;
-  /** Removes a repository (asks first). */
-  onRemove: (repository: Repository) => void;
 }) {
-  const [tab, setTab] = usePreference(HOME_TAB, "pullRequests");
+  const filters = useListFilters();
   const [query, setQuery] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   /** Per repository: how many PRs its list shows now (null while not loaded). */
@@ -75,8 +57,8 @@ export function HomeView({
   const content = useRef<HTMLDivElement>(null);
   useScrollAnchor(scroller, content);
 
-  // ⌘F: the filter (on the Pull requests tab).
-  useFilterShortcut(input, active && tab === "pullRequests");
+  // ⌘F: the filter.
+  useFilterShortcut(input, active);
 
   // Stable per repository, so the lists' count effects don't run on every render.
   const countSetters = useMemo(
@@ -94,7 +76,7 @@ export function HomeView({
       ),
     [repositories],
   );
-  const filtering = query.trim().length > 0;
+  const filtering = query.trim().length > 0 || filters.assigned || filters.mine;
   const loaded = repositories.map((repository) => counts.get(repository.id));
   const nothingMatches =
     filtering && loaded.every((count) => count === 0) && loaded.length > 0;
@@ -111,43 +93,11 @@ export function HomeView({
         <h1 className="text-base font-semibold">Home</h1>
       </header>
       {banner}
-      <div
-        role="tablist"
-        aria-label="Home"
-        className="flex shrink-0 items-end gap-4 border-b border-separator px-4"
-      >
-        {HOME_TABS.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={clsx(
-              "-mb-px inline-flex h-9 items-center gap-1.5 border-b-2 px-0.5 text-sm",
-              tab === id
-                ? "border-accent font-medium text-fg"
-                : "border-transparent text-muted hover:text-fg",
-              focusRing,
-            )}
-          >
-            {label}
-            <span className="rounded-full bg-fg/[0.06] px-1.5 text-xs tabular-nums text-muted">
-              {id === "pullRequests" ? total : repositories.length}
-            </span>
-          </button>
-        ))}
-      </div>
       <div ref={scroller} className="page-scroll flex-1">
-        {/* The PR lists stay mounted on the other tab, so coming back doesn't reload them. */}
-        <div
-          ref={content}
-          hidden={tab !== "pullRequests"}
-          className="mx-auto max-w-4xl space-y-6 px-6 py-5"
-        >
+        <div ref={content} className="mx-auto max-w-4xl space-y-6 px-6 py-5">
           <div className="flex flex-wrap items-center gap-3">
             {searchBox}
-            <ShowDraftsSwitch />
+            <ListFilterToggles />
             {filtering && (
               <span className="text-xs tabular-nums text-subtle">
                 {total} matching
@@ -165,14 +115,16 @@ export function HomeView({
           </div>
           {nothingMatches && (
             <p className="py-8 text-center text-muted">
-              No open PR matches “{query.trim()}”.
+              {query.trim()
+                ? `No open PR matches “${query.trim()}” with these filters.`
+                : "No open PR matches these filters."}
             </p>
           )}
           {repositories.map((repository) => (
             <PullRequestList
               key={repository.id}
               repository={repository}
-              active={active && tab === "pullRequests"}
+              active={active}
               followedNumbers={followedNumbersOf(repository.id)}
               onFollow={(number) => onFollow(repository.id, number)}
               onFollowMany={(numbers, onProgress) =>
@@ -192,18 +144,6 @@ export function HomeView({
             />
           ))}
         </div>
-        {tab === "repositories" && (
-          <div className="mx-auto max-w-4xl px-6 py-5">
-            <RepositoriesTab
-              repositories={repositories}
-              adding={adding}
-              onAdd={onAdd}
-              onOpen={onOpenRepository}
-              onRemove={onRemove}
-              onError={onError}
-            />
-          </div>
-        )}
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
 import { useDraftsChanged } from "./components/drafts/store";
 import { TriagePanelHost } from "./components/triage/TriagePanel";
+import { RepositoriesView } from "./components/home/RepositoriesView";
 import { Tooltips } from "./components/Tooltips";
 import { MenuHost } from "./components/menu";
 import { DialogHost, confirmRemoveRepository, confirmUnfollowPullRequest } from "./components/dialogs";
@@ -31,7 +32,8 @@ import {
   type RepositoryId,
 } from "./lib/core";
 
-type View = "home" | "repositories" | "settings" | "usage";
+/** `repositories`: a repository or a PR; `repositoryList`: the registered repositories. */
+type View = "home" | "repositories" | "repositoryList" | "settings" | "usage";
 
 const INFO_NOTICE_MS = 4000;
 
@@ -45,8 +47,12 @@ export default function App() {
   // Home unless a PR reopens from the last quit.
   const [view, setView] = useState<View>(restored ? "repositories" : "home");
   /** Where closing Settings or Usage goes back to. */
-  const mainView = useRef<"home" | "repositories">(restored ? "repositories" : "home");
-  if (view === "home" || view === "repositories") mainView.current = view;
+  const mainView = useRef<"home" | "repositories" | "repositoryList">(
+    restored ? "repositories" : "home",
+  );
+  if (view === "home" || view === "repositories" || view === "repositoryList") {
+    mainView.current = view;
+  }
   /** The home screen stays mounted once opened, so its lists don't reload on every visit. */
   const [homeMounted, setHomeMounted] = useState(!restored);
   const goHome = useCallback(() => {
@@ -409,6 +415,8 @@ export default function App() {
         repositories={repositories}
         homeOpen={view === "home"}
         onOpenHome={goHome}
+        repositoriesOpen={view === "repositoryList"}
+        onOpenRepositories={() => setView("repositoryList")}
         settingsOpen={view === "settings"}
         usageOpen={view === "usage"}
         onOpenSettings={() => setView("settings")}
@@ -482,9 +490,6 @@ export default function App() {
                     );
                   }}
                   onUnfollow={unfollowByNumber}
-                  adding={adding}
-                  onAdd={() => void addRepository()}
-                  onRemove={(repository) => void removeRepository(repository)}
                 />
               </FollowedPrsContext.Provider>
             </div>
@@ -493,6 +498,16 @@ export default function App() {
             <UsageView
               onClose={closeAside}
               onOpenSettings={() => setView("settings")}
+            />
+          ) : view === "repositoryList" && repositories ? (
+            <RepositoriesView
+              repositories={repositories}
+              banner={banner}
+              adding={adding}
+              onAdd={() => void addRepository()}
+              onOpen={selectRepository}
+              onRemove={(repository) => void removeRepository(repository)}
+              onError={showError}
             />
           ) : view === "settings" ? (
             <SettingsView
