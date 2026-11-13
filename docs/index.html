@@ -386,7 +386,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
         <li><span><b>Per hunk, not per file.</b> A viewed hunk reads as the resulting code; hold <span class="kbd">⌥</span> to peek at the diff.</span></li>
         <li><span><b>Survives rebases, retargets and squash-merges,</b> and carries across the PRs of a stack.</span></li>
         <li><span><b>A diff of the diffs:</b> when a change you viewed moves on, you re-read only what changed since.</span></li>
-        <li><span><b>Progress you can trust:</b> a percentage, hunks and lines left, and <span class="kbd">v</span> to view and jump on.</span></li>
+        <li><span><b>Progress you can trust:</b> a percentage, hunks and lines left, and <span class="kbd">v</span> to view and jump on. A regenerated lockfile counts as one change, not two hundred.</span></li>
       </ul>
     </div>
     <div class="panel reveal" aria-hidden="true">
@@ -426,6 +426,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
         <li><span><b>Your own clone, untouched:</b> commits land in private refs; nothing is checked out.</span></li>
         <li><span><b>Pinned revisions:</b> the code never shifts under you; move to the author's new push when you choose.</span></li>
         <li><span><b>Drafts follow the code:</b> moving to a new revision carries them over, and walks you through the ones that need a new place.</span></li>
+        <li><span><b>Screenshots and recordings come along:</b> images and videos in comments are downloaded when you follow, private repositories included, and play offline.</span></li>
         <li><span><b>An outbox</b> for replies and resolves written offline; <b>Send now</b> when you're back.</span></li>
       </ul>
     </div>
@@ -457,10 +458,12 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h2>Reading that keeps up with you.</h2>
       <p class="lead">One continuous stream, a keyboard for everything, and nothing waiting on the network: it all opens from your machine.</p>
       <ul class="points">
-        <li><span><b>One hunk at a time,</b> or the whole PR in one scroll; <span class="kbd">f</span> opens the full file around the hunk.</span></li>
+        <li><span><b>One hunk at a time,</b> or the whole PR in one scroll; <span class="kbd">f</span> opens the full file around the hunk, reading on without <code>@@</code> breaks.</span></li>
+        <li><span><b>A key for everything:</b> <span class="kbd">t</span> <span class="kbd">g</span> switch views, <span class="kbd">h</span> one hunk at a time, <span class="kbd">⌘⇧O</span> the outline; every button's tooltip shows its key.</span></li>
         <li><span><b>⌘F across the whole PR,</b> unchanged code too (git grep on the reviewed commit), showing only the files that match.</span></li>
         <li><span><b>Generated files and lockfiles fold away;</b> migrations never do.</span></li>
         <li><span><b>Right-click for a link or permalink</b> to a line, a selection or a file; open it in your editor at the line.</span></li>
+        <li><span><b>Room for the code:</b> in a small window the sidebar folds to a rail and the drafts and outline open over the code instead of squeezing it.</span></li>
       </ul>
       <div class="speed">
         <div><b>0</b><span>network calls to open a PR</span></div>
@@ -499,7 +502,8 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
         <li><span><b>Trees in every list,</b> the sidebar and each PR's breadcrumb; fold a stack to the PR you're on.</span></li>
         <li><span><b>Follow a whole stack</b> in one go; viewed state carries across it.</span></li>
         <li><span><b>Review status at a glance:</b> waiting, changes requested, approved, on every PR of a stack.</span></li>
-        <li><span><b>Home:</b> every open PR of every repository, filtered by title as you type.</span></li>
+        <li><span><b>Home:</b> every open PR of every repository, filtered by title as you type; <span class="kbd">⌘</span>-click one to follow and open it.</span></li>
+        <li><span><b>Back with a swipe:</b> two fingers on the trackpad leave a PR, as in Safari.</span></li>
       </ul>
     </div>
     <div class="panel reveal" aria-hidden="true">
@@ -531,11 +535,12 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
         <li><span><b>An audit log of every write,</b> and a read-only mode that refuses writes before anything is sent.</span></li>
         <li><span><b>Secrets in the Keychain only,</b> never in its database or logs.</span></li>
         <li><span><b>Your viewed state stays yours,</b> never mirrored to GitHub's Viewed flags.</span></li>
+        <li><span><b>You see what it keeps:</b> the database, downloaded files and each clone's private refs, measured in Settings; unfollowing clears them.</span></li>
       </ul>
     </div>
     <div class="panel reveal" aria-hidden="true">
       <div class="shield-grid">
-        <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>22 operations</b><span>12 reads, 10 writes. That's all.</span></div>
+        <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>23 operations</b><span>13 reads, 10 writes. That's all.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><b>Keychain</b><span>Your token and API key, nowhere else.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b>Audit log</b><span>When, what and what GitHub answered.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg><b>Read-only mode</b><span>Browse and review with no write access at all.</span></div>

@@ -15,6 +15,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - A block that changed since you viewed it shows a diff of the diffs: only what changed since then (25, 174).
 - Progress as a percentage, a ring, hunks and lines left; viewed files collapse, and expand or collapse together (42, 142, 173).
 - `v`: view the hunk and jump to the next unviewed one (40).
+- A generated or lock file counts as one change, viewed in one go ("N hunks, viewed as one"), so a regenerated lockfile doesn't outweigh the real changes.
 
 ## 3. Drafts and offline mode
 
@@ -32,7 +33,9 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - One continuous stream of every file, with sticky file and hunk headers; noise files (generated, lockfiles, `.gitattributes`, per-repository settings) collapsed, migrations never (27–34).
 - One hunk at a time (focus mode), with `f` for the current file in full, keeping the hunk in place (162).
 - ⌘F find across the whole PR (`git grep` on the reviewed commit; only matching files shown, opened and in full) or within the hunk shown (179).
-- Keyboard-first: `j`/`k`, `n`/`p`, `v`, `f`, `c`, `o`, `r`, ⌥ (35, 40).
+- Keyboard-first: `j`/`k`, `n`/`p`, `v`, `f`, `c`, `o`, `r`, ⌥; `t`/`g` for Tree and Guided, `h` one hunk at a time, `s` the reading direction, `x` the viewed files; ⌘⇧S/D/O for the sidebar, drafts and outline; every button's tooltip shows its key (35, 40, 183–184).
+- A file in full reads as code, without `@@` lines or node labels between its hunks.
+- In a narrow window the sidebar folds to a rail and the drafts panel and outline open over the code instead of squeezing it.
 - Open the code in your editor at the line, at the reviewed commit (157–).
 - Threads placed on your pinned revision (re-anchored), an Outdated section for the rest, and "Show in Changes" from a Discussions thread (64–66, 176).
 - Right-click code to copy a link or permalink to the line, the selected lines or the file (172).
@@ -50,6 +53,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - A sidebar of followed PRs with badges (new revision, new replies, drafts to triage, unpublished drafts) and review status marks; resizable and collapsible (12–13, 163–167).
 - Review status on every PR of a stack in the breadcrumb, and in the PR lists (170).
 - Assigning yourself from the PR list also follows the PR (161).
+- ⌘-click a PR you don't follow to follow and open it; a title filter on every PR list; the trackpad's back swipe leaves a PR.
 
 ## 6. Safety
 
@@ -57,3 +61,4 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - Every write is recorded in an audit log; a read-only mode refuses writes before anything is sent.
 - Your `gh` login, or a token kept in the macOS Keychain; secrets never in the database or logs.
 - Viewed state stays on your machine, never mirrored to GitHub's Viewed flags (50).
+- Settings shows what Reviewer keeps on your Mac (the database and its free space, downloaded files, each clone's private refs and the commits only they keep), with Compact; unfollowing clears a PR's refs and data (186).
