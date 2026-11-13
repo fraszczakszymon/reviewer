@@ -142,7 +142,7 @@ function useOnline(): boolean {
  * GitHub's Conversation tab: top-level comments, review summaries and review threads in time
  * order, each thread under the review it came with and showing the code it was written on (see
  * `timeline.ts`). GitHub-flavoured markdown, bots marked, CodeRabbit's walkthrough collapsed and a
- * "Hide bots" (`b`) and "Hide resolved" (`r`) toggles, like the Changes toolbar's. The description
+ * "Show bots" (`b`) and "Show resolved" (`r`) toggles, like the Changes toolbar's (blue while shown). The description
  * comes first unless `showDescription` is off (the Overview tab shows it). Everything comes from
  * the local cache; sync refreshes it.
  */
@@ -242,17 +242,17 @@ export function ConversationView({
         {hidden && <span className="min-w-0 truncate">· {hidden}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <ToolbarIconButton
-            label="Hide resolved (r)"
-            aria-pressed={hideResolved}
-            active={hideResolved}
+            label="Show resolved (r)"
+            aria-pressed={!hideResolved}
+            active={!hideResolved}
             onClick={() => setHideResolved(!hideResolved)}
           >
             <ChecklistIcon size={14} />
           </ToolbarIconButton>
           <ToolbarIconButton
-            label="Hide bots (b)"
-            aria-pressed={hideBots}
-            active={hideBots}
+            label="Show bots (b)"
+            aria-pressed={!hideBots}
+            active={!hideBots}
             onClick={() => setHideBots(!hideBots)}
           >
             <HubotIcon size={14} />
