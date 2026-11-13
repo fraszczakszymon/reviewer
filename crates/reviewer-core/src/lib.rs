@@ -16,7 +16,8 @@
 //!   commit), [`commits`] (a revision's commits), [`sync`]
 //!   (background sync, new revisions, ref cleanup), [`review_state`] (applied change blocks,
 //!   matching across PRs, reopened blocks and progress), [`avatars`] (avatar images cached for
-//!   offline use), [`structure`] (the Layers view's layers and nodes, from
+//!   offline use), [`attachments`] (images and videos in comments, cached for offline use),
+//!   [`structure`] (the Layers view's layers and nodes, from
 //!   `reviewer-structure`), [`drafts`] (local review comments and their anchors), [`editor`]
 //!   (where to open a file in an editor: your worktree at the pinned head, or a managed one),
 //!   [`threads`] (existing review threads placed on the pinned revision, and the new-replies
@@ -36,6 +37,7 @@
 pub mod access;
 pub mod adopt;
 pub mod assignees;
+pub mod attachments;
 pub mod audit;
 pub mod avatars;
 pub mod catalog;
@@ -73,6 +75,10 @@ use reviewer_github::{Client, GitHub};
 pub use access::{AccessMode, ConnectionCheck, ConnectionTest, GitHubAccess};
 pub use adopt::{AdoptedReview, PendingReviewCheck};
 pub use assignees::{Assignable, AssigneeChange};
+pub use attachments::{
+    AttachmentFetchError, AttachmentFetcher, AttachmentKind, AttachmentStatus, CachedAttachment,
+    HttpAttachmentFetcher,
+};
 pub use audit::AuditEntry;
 pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};
 pub use catalog::CatalogOperation;
@@ -141,6 +147,7 @@ pub struct CoreConfig {
     tools: ToolEnv,
     github: Option<SharedGitHub>,
     avatar_fetcher: Option<Arc<dyn AvatarFetcher>>,
+    attachment_fetcher: Option<Arc<dyn AttachmentFetcher>>,
     llm: Option<SharedLlm>,
 }
 
@@ -157,6 +164,10 @@ impl std::fmt::Debug for CoreConfig {
                 "avatar_fetcher",
                 &self.avatar_fetcher.as_ref().map(|_| "custom"),
             )
+            .field(
+                "attachment_fetcher",
+                &self.attachment_fetcher.as_ref().map(|_| "custom"),
+            )
             .field("llm", &self.llm.as_ref().map(|_| "custom"))
             .finish()
     }
@@ -170,6 +181,7 @@ impl CoreConfig {
             tools: ToolEnv::inherited(),
             github: None,
             avatar_fetcher: None,
+            attachment_fetcher: None,
             llm: None,
         }
     }
@@ -185,6 +197,13 @@ impl CoreConfig {
     /// What downloads avatar images. Defaults to [`HttpAvatarFetcher`]; tests pass a stub.
     pub fn avatar_fetcher(mut self, fetcher: Arc<dyn AvatarFetcher>) -> Self {
         self.avatar_fetcher = Some(fetcher);
+        self
+    }
+
+    /// What downloads attachments (images and videos in comments). Defaults to
+    /// [`HttpAttachmentFetcher`]; tests pass a stub.
+    pub fn attachment_fetcher(mut self, fetcher: Arc<dyn AttachmentFetcher>) -> Self {
+        self.attachment_fetcher = Some(fetcher);
         self
     }
 
@@ -220,6 +239,8 @@ pub struct Core {
     diffs: diff::DiffCache,
     /// Cached avatar images (see [`avatars`]).
     avatars: avatars::AvatarCache,
+    /// Cached attachments of comments (see [`attachments`]).
+    attachments: attachments::AttachmentCache,
     /// Recent PR structures for the Layers view (see [`structure`]).
     structures: structure::StructureCache,
     /// Keeps publishes and "Send now" from overlapping (see [`publisher`], [`outbox`]).
@@ -247,6 +268,9 @@ impl Core {
         let avatar_fetcher = config
             .avatar_fetcher
             .unwrap_or_else(|| Arc::new(HttpAvatarFetcher::new()));
+        let attachment_fetcher = config
+            .attachment_fetcher
+            .unwrap_or_else(|| Arc::new(HttpAttachmentFetcher::new()));
         let slot = access::GitHubSlot::new(Arc::clone(&store), github)?;
         Ok(Self {
             store,
@@ -257,6 +281,7 @@ impl Core {
             sync_lock: Mutex::new(()),
             diffs: diff::DiffCache::default(),
             avatars: avatars::AvatarCache::new(&config.data_dir, avatar_fetcher),
+            attachments: attachments::AttachmentCache::new(&config.data_dir, attachment_fetcher),
             structures: structure::StructureCache::default(),
             publish_lock: Mutex::new(()),
             llm: std::sync::RwLock::new(config.llm),

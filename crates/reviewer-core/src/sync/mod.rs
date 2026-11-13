@@ -1,5 +1,6 @@
-//! Sync and new revisions (spec: user stories 12, 13, 15–17, 22, 24; Implementation Decisions ›
-//! Sync engine, Revision tracker, Git store (cleanup); catalog operations R5, R6).
+//! Sync and new revisions (spec: user stories 12, 13, 15–17, 22, 24, 186; Implementation
+//! Decisions › Sync engine, Revision tracker, Git store (cleanup); catalog operations R5, R6,
+//! R13).
 //!
 //! One sync:
 //! 1. polls every followed PR whose refs are still kept with **one** aliased GraphQL query (R5);
@@ -9,11 +10,15 @@
 //!    `refs/reviewer/pr/<N>/` and records the next revision (`refs/reviewer/pr/<N>/rev/<n>`), so
 //!    earlier revisions stay readable after a force-push. It then checks for your pending review
 //!    on the PR (R10) and adopts it ([`crate::adopt`], ticket 19);
-//! 3. deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days ago, keeping
+//! 3. downloads the images and videos the polled PRs' cached comments link that aren't on this
+//!    machine yet (R13, then each file from its signed link; [`crate::attachments`]). Best
+//!    effort: it never fails the sync or adds a problem;
+//! 4. deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days ago, keeping
 //!    their stored data, marked ([`crate::FollowedPr::refs_deleted_at`]).
 //!
 //! Nothing else is fetched: a PR the poll shows unchanged costs nothing but its alias (once, a
-//! PR followed before review threads were cached also gets its threads).
+//! PR followed before review threads were cached also gets its threads; and R13 when its
+//! comments link attachments not downloaded yet).
 //!
 //! Being offline is a normal state, not an error: the sync reports [`SyncStatus::Offline`] and
 //! changes nothing. The pinned revision never changes here; moving to a newer revision is the
@@ -144,6 +149,7 @@ impl Core {
             .sync_lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let clock = now;
         let now = time::rfc3339(now);
         let mut report = SyncReport {
             status: SyncStatus::Idle,
@@ -180,6 +186,8 @@ impl Core {
             report.checked = targets.len();
 
             let mut unchanged = Vec::new();
+            // PRs GitHub answered for: their attachments are checked once they're up to date.
+            let mut polled = Vec::new();
             // PRs followed before review threads were cached get theirs now, changed or not.
             let without_threads = self
                 .store
@@ -197,6 +205,7 @@ impl Core {
                     ));
                     continue;
                 };
+                polled.push(target.followed_pr_id);
                 if only.is_none() && target.seen.matches(&snapshot) {
                     unchanged.push(target.followed_pr_id);
                     // PRs synced before the review status was read get it now (R6, once).
@@ -253,6 +262,8 @@ impl Core {
             }
             self.store
                 .with(|conn| store::mark_synced(conn, &unchanged, &now))?;
+            // Best effort: what failed is recorded per attachment, and tried again later.
+            let _ = self.cache_attachments(&polled, clock);
             if only.is_none() {
                 report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
             }
