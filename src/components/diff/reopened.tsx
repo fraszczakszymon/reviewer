@@ -10,7 +10,8 @@
  * stays as it is: the label row goes right before the block's first line (or after the notice of
  * a file shown as a single item), and in diff-of-diffs mode the block's own lines give way to
  * diff-of-diffs rows. Long unchanged runs of a diff of diffs (a regenerated lockfile) fold into
- * one "unchanged lines" row.
+ * one "unchanged lines" row, unless the file is shown in full (its Full file, `f`): then every line
+ * shows. Holding ⌥ (peek) shows reopened blocks as their normal diff, the change as it is now.
  */
 import clsx from "clsx";
 import type { ReactNode } from "react";
@@ -69,15 +70,22 @@ function folded(lines: DiffOfDiffsLine[]): { line: DiffOfDiffsLine | null; skipp
   return out;
 }
 
+/** Whether a diff of diffs folds lines away (so showing the file in full shows more). */
+export function foldsLines(lines: DiffOfDiffsLine[]): boolean {
+  return folded(lines).some(({ skipped }) => skipped > 0);
+}
+
 /**
  * `model` with reopened blocks decorated: a label row before each one and, for blocks shown as a
- * diff of diffs, their lines replaced by diff-of-diffs rows. Row indexes (`fileRows`, `stops`)
- * follow. Returns `model` itself when nothing reopened.
+ * diff of diffs, their lines replaced by diff-of-diffs rows, folded unless `unfolded` says the
+ * file is shown in full. Row indexes (`fileRows`, `stops`) follow. Returns `model` itself when
+ * nothing reopened.
  */
 export function withReopened(
   model: StreamModel,
   reopened: PerBlock<ReopenedBlock> | null,
   showsDiffOfDiffs: (file: number, block: number) => boolean,
+  unfolded: (file: number) => boolean,
 ): StreamModel {
   if (!reopened?.some((file) => file.some(Boolean))) return model;
   const rows: Row[] = [];
@@ -88,7 +96,10 @@ export function withReopened(
     labelled.add(`${file}:${block}`);
     rows.push({ type: "reopened", key: `${file}r${block}`, file, hunk, block });
     if (!showsDiffOfDiffs(file, block)) return;
-    folded(item.diffOfDiffs).forEach(({ line, skipped }, index) =>
+    const lines = unfolded(file)
+      ? item.diffOfDiffs.map((line) => ({ line, skipped: 0 }))
+      : folded(item.diffOfDiffs);
+    lines.forEach(({ line, skipped }, index) =>
       rows.push({
         type: "diffOfDiffs",
         key: `${file}r${block}d${index}`,

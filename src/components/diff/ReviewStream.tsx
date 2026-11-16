@@ -82,7 +82,7 @@ import {
 } from "./model";
 import { useOpenInEditor, type RowEditor } from "./openInEditor";
 import { usePreference, FULL_FILES_BY_DEFAULT, ONE_HUNK_AT_A_TIME } from "./preferences";
-import { withReopened, type ReopenedRowContext } from "./reopened";
+import { foldsLines, withReopened, type ReopenedRowContext } from "./reopened";
 import {
   blockKey,
   fileProgress,
@@ -409,14 +409,37 @@ export function useReviewStream<M extends ArrangedModel>({
     [laidOut, states],
   );
 
-  // Reopened blocks show as a diff of diffs unless switched to their normal diff.
+  // Reopened blocks show as a diff of diffs unless switched to their normal diff, or while ⌥
+  // peeks at the change as it is now.
   const [plainDiff, setPlainDiff] = useState<ReadonlySet<string>>(() => new Set());
-  const showsDiffOfDiffs = useCallback(
+  const choseDiffOfDiffs = useCallback(
     (item: number, block: number) => {
       const id = view.files[fileOf(item)]?.blocks[block]?.id;
       return !id || !plainDiff.has(blockKey(id));
     },
     [view, plainDiff, fileOf],
+  );
+  const showsDiffOfDiffs = useCallback(
+    (item: number, block: number) => !peek && choseDiffOfDiffs(item, block),
+    [peek, choseDiffOfDiffs],
+  );
+  // A diff of diffs folds its long unchanged runs; the item's Full file unfolds them (so a new
+  // file, whose diff is already whole, still has a Full file to press).
+  const foldsDiffOfDiffs = useMemo(
+    () =>
+      items.files.map((_, item) =>
+        (itemReopened?.[item] ?? []).some(
+          (reopened, block) =>
+            !!reopened && choseDiffOfDiffs(item, block) && foldsLines(reopened.diffOfDiffs),
+        ),
+      ),
+    [items.files, itemReopened, choseDiffOfDiffs],
+  );
+  const foldsRef = useRef(foldsDiffOfDiffs);
+  foldsRef.current = foldsDiffOfDiffs;
+  const unfolded = useCallback(
+    (item: number) => shownStates[item]?.fullFile ?? fullByDefault,
+    [shownStates, fullByDefault],
   );
 
   // An item holding part of its file (a Guided card) shows only its own blocks as changes.
@@ -438,6 +461,7 @@ export function useReviewStream<M extends ArrangedModel>({
         ),
         itemReopened,
         showsDiffOfDiffs,
+        unfolded,
       ),
     [
       laidOut,
@@ -449,6 +473,7 @@ export function useReviewStream<M extends ArrangedModel>({
       ownBlocks,
       itemReopened,
       showsDiffOfDiffs,
+      unfolded,
     ],
   );
   // Review threads (ticket 14) go in as rows of their own, after reopened blocks; drafts and the
@@ -550,16 +575,20 @@ export function useReviewStream<M extends ArrangedModel>({
             file,
             findShown?.has(index) ? { fullFile: true } : states[index],
             fullByDefault,
-          ),
+          ) ||
+          (foldsDiffOfDiffs[index] && unfolded(index)),
       ),
-    [files, laidOut, items.files, states, fullByDefault, findShown],
+    [files, laidOut, items.files, states, fullByDefault, findShown, foldsDiffOfDiffs, unfolded],
   );
   const fullFileAvailable = useMemo(
     () =>
       files.map(
-        (file, index) => !!items.whole?.[index] || file.gaps.some((gap) => gap.lines > 0),
+        (file, index) =>
+          !!items.whole?.[index] ||
+          file.gaps.some((gap) => gap.lines > 0) ||
+          foldsDiffOfDiffs[index],
       ),
-    [files, items.whole],
+    [files, items.whole, foldsDiffOfDiffs],
   );
 
   /** Run one read for an item, flagging it busy and recording a failure on it. */
@@ -698,7 +727,10 @@ export function useReviewStream<M extends ArrangedModel>({
       const state = states[item];
       const file = laidOut[item];
       const swapped = file !== items.files[item];
-      const full = swapped || isFullFile(shownFile(file, state), state, fullByDefault);
+      const full =
+        swapped ||
+        isFullFile(shownFile(file, state), state, fullByDefault) ||
+        (foldsRef.current[item] && (state?.fullFile ?? fullByDefault));
       update(item, (current) => ({ ...current, fullFile: !full, error: undefined }));
 
       const stream = streamRef.current;
