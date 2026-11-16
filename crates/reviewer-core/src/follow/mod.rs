@@ -71,8 +71,10 @@ pub struct FollowedPr {
     /// A newer revision than the pinned one was fetched: the "new revision" badge. The pinned
     /// revision never changes on its own.
     pub has_new_revision: bool,
-    /// When Reviewer deleted the PR's refs from the clone, 14 days after it was merged or closed.
-    /// Everything stored about it stays, but its commits may be gone from the clone.
+    /// When Reviewer deleted the PR's refs from the clone, 14 days after it was merged or closed
+    /// (a merged or closed PR stays followed past a day only for its drafts or outbox; see
+    /// [`crate::sync`]). Everything stored about it stays, but its commits may be gone from the
+    /// clone.
     pub refs_deleted_at: Option<String>,
     /// Review thread comments that arrived since the PR was last opened, not counting your own:
     /// the "new replies" badge (see [`crate::threads`]).

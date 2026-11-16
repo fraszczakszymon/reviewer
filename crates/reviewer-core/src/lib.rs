@@ -128,6 +128,7 @@ pub use reviewer_github::ReactionContent;
 pub use reviewer_github::catalog::{Access, OperationId};
 pub use sync::{
     FollowedPrId, NewerRevision, REFS_KEPT_DAYS, SyncProblem, SyncReport, SyncStatus, SyncedPr,
+    UNFOLLOW_AFTER_HOURS,
 };
 pub use test_settings::TestSettings;
 pub use tools::ToolEnv;

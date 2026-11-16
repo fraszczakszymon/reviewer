@@ -106,7 +106,10 @@ pub fn set(texts: &[&Text]) -> BTreeSet<Text> {
 
 /// Syncs and checks that PR `pr` recorded a new revision; returns its number.
 pub fn sync_new_revision(core: &Core, pr: u64) -> u32 {
-    let report = core.sync_followed_pull_requests().expect("sync");
+    // On the fake GitHub's day, so merged PRs aren't a day old yet (and stay followed).
+    let report = core
+        .sync_followed_pull_requests_at(super::fake_github_day())
+        .expect("sync");
     assert_eq!(report.status, SyncStatus::Online, "{report:?}");
     assert!(report.problems.is_empty(), "{:?}", report.problems);
     report

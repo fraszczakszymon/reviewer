@@ -6,8 +6,8 @@ mod support;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reviewer_core::{
-    Core, FollowedPr, FollowedPrId, NewerRevision, PrState, RepositoryId, SyncReport, SyncStatus,
-    SyncedPr,
+    Core, DraftTarget, FollowedPr, FollowedPrId, NewDraft, NewOutboxItem, NewerRevision, PrState,
+    RepositoryId, SyncReport, SyncStatus, SyncedPr,
 };
 use reviewer_github::{OperationId, ReviewState, ReviewStatus};
 use reviewer_testkit::{Change, numbered_lines, write};
@@ -17,6 +17,26 @@ use support::scenario::Scenario;
 /// moves a minute per event, so everything it timestamps in a test happens on January 1st.
 fn day(days: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(1_767_225_600 + days * 86_400)
+}
+
+/// `day(0)` plus `hours`.
+fn hours(hours: u64) -> SystemTime {
+    day(0) + Duration::from_secs(hours * 3_600)
+}
+
+fn followed_id(repository_id: RepositoryId, number: u64) -> FollowedPrId {
+    FollowedPrId {
+        repository_id,
+        number,
+    }
+}
+
+/// The refs Reviewer keeps for PR `pr`.
+fn refs_of(s: &Scenario, pr: u64) -> Vec<String> {
+    s.reviewer_refs()
+        .into_iter()
+        .filter(|r| r.starts_with(&format!("refs/reviewer/pr/{pr}/")))
+        .collect()
 }
 
 /// A PR from `feature`, opened on a `main` that moved on since. Returns its number.
@@ -428,7 +448,7 @@ fn offline_reports_offline_and_changes_nothing() {
 }
 
 #[test]
-fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
+fn merged_and_closed_prs_are_unfollowed_a_day_later() {
     let s = Scenario::new();
     let merged = feature_pr(&s);
     let closed =
@@ -441,14 +461,93 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
     for pr in [merged, closed, open] {
         core.follow_pull_request(id, pr).unwrap();
     }
-    let refs_of = |pr: u64| -> Vec<String> {
-        s.reviewer_refs()
-            .into_iter()
-            .filter(|r| r.starts_with(&format!("refs/reviewer/pr/{pr}/")))
-            .collect()
-    };
-    let open_refs = refs_of(open);
+    let open_refs = refs_of(&s, open);
     let all_refs = s.reviewer_refs();
+
+    s.fx.squash_merge_pr(merged);
+    s.github.merge(&s.repo.pr(merged));
+    s.fx.close_pr(closed);
+    s.github.close(&s.repo.pr(closed));
+
+    // Hours later: both are marked; they stay followed, with their refs.
+    let report = core.sync_followed_pull_requests_at(hours(12)).unwrap();
+    assert_online(&report);
+    assert_eq!(
+        report.updated,
+        [
+            updated(id, merged, PrState::Merged, None),
+            updated(id, closed, PrState::Closed, None),
+        ]
+    );
+    assert!(report.unfollowed.is_empty());
+    assert_eq!(core.list_followed_pull_requests().unwrap().len(), 3);
+    assert_eq!(s.reviewer_refs(), all_refs);
+
+    // A day after: they're unfollowed, as Unfollow does it. The open PR stays.
+    s.github.clear_log();
+    let report = core.sync_followed_pull_requests_at(day(2)).unwrap();
+    assert_online(&report);
+    assert_eq!(
+        report.unfollowed,
+        [followed_id(id, merged), followed_id(id, closed)]
+    );
+    assert!(report.refs_deleted.is_empty());
+    assert_eq!(
+        core.list_followed_pull_requests()
+            .unwrap()
+            .iter()
+            .map(|pr| pr.number)
+            .collect::<Vec<_>>(),
+        [open]
+    );
+    assert!(core.followed_pull_request(id, merged).is_err());
+    assert!(core.followed_pull_request(id, closed).is_err());
+    assert_eq!(s.reviewer_refs(), open_refs);
+    assert!(s.github.writes().is_empty());
+
+    // Nothing more to do on the next sync.
+    let report = core.sync_followed_pull_requests_at(day(3)).unwrap();
+    assert_eq!(report.checked, 1);
+    assert!(report.unfollowed.is_empty());
+}
+
+#[test]
+fn drafts_and_the_outbox_keep_a_merged_or_closed_pr_which_loses_its_refs_after_14_days() {
+    let s = Scenario::new();
+    let merged = feature_pr(&s);
+    let closed =
+        s.fx.open_fork_pr("main", "fork fix", vec![write("fork.txt", "from a fork\n")]);
+    s.publish(closed);
+    let open =
+        s.fx.open_fork_pr("main", "still open", vec![write("open.txt", "open\n")]);
+    s.publish(open);
+    let (core, id) = s.core_with_repository();
+    for pr in [merged, closed, open] {
+        core.follow_pull_request(id, pr).unwrap();
+    }
+    let open_refs = refs_of(&s, open);
+    let all_refs = s.reviewer_refs();
+    // An unpublished draft on one, a queued comment on the other.
+    let draft = core
+        .create_draft(
+            id,
+            merged,
+            &NewDraft {
+                path: "src/lib.py".into(),
+                target: DraftTarget::File,
+                body: "Hm".into(),
+            },
+        )
+        .unwrap();
+    let comment = core
+        .queue_outbox_item(
+            id,
+            closed,
+            &NewOutboxItem::Comment {
+                body: "Thanks".into(),
+            },
+        )
+        .unwrap();
 
     s.fx.squash_merge_pr(merged);
     s.github.merge(&s.repo.pr(merged));
@@ -456,8 +555,8 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
     s.github.close(&s.repo.pr(closed));
     s.github.clear_log();
 
-    // The next day: both are marked; their refs and data stay.
-    let report = core.sync_followed_pull_requests_at(day(1)).unwrap();
+    // The next day: both are marked; they stay, with their refs and data.
+    let report = core.sync_followed_pull_requests_at(day(2)).unwrap();
     assert_online(&report);
     assert_eq!(report.checked, 3);
     assert_eq!(
@@ -467,6 +566,7 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
             updated(id, closed, PrState::Closed, None),
         ]
     );
+    assert!(report.unfollowed.is_empty());
     assert!(report.refs_deleted.is_empty());
     assert_eq!(
         s.github.read_operations(),
@@ -489,6 +589,7 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
     let merged_pr = core.followed_pull_request(id, merged).unwrap();
     assert_eq!(merged_pr.state, PrState::Merged);
     assert!(merged_pr.merged_at.is_some());
+    assert!(merged_pr.unpublished_drafts_warning);
     assert_eq!(merged_pr.refs_deleted_at, None);
     assert_eq!(
         core.followed_pull_request(id, closed).unwrap().state,
@@ -497,24 +598,17 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
 
     // 13 days after: still kept.
     let report = core.sync_followed_pull_requests_at(day(13)).unwrap();
+    assert!(report.unfollowed.is_empty());
     assert!(report.refs_deleted.is_empty());
     assert_eq!(s.reviewer_refs(), all_refs);
 
     // 14 days after: the refs go, the stored data stays, marked.
     let report = core.sync_followed_pull_requests_at(day(15)).unwrap();
     assert_online(&report);
+    assert!(report.unfollowed.is_empty());
     assert_eq!(
         report.refs_deleted,
-        [
-            FollowedPrId {
-                repository_id: id,
-                number: merged
-            },
-            FollowedPrId {
-                repository_id: id,
-                number: closed
-            },
-        ]
+        [followed_id(id, merged), followed_id(id, closed)]
     );
     assert_eq!(s.reviewer_refs(), open_refs);
     let merged_pr = core.followed_pull_request(id, merged).unwrap();
@@ -537,7 +631,17 @@ fn merged_and_closed_prs_are_marked_and_lose_their_refs_after_14_days() {
     assert!(report.refs_deleted.is_empty());
     assert_eq!(s.github.read_operations(), [OperationId::R5]);
     assert_eq!(s.github.reads()[0].target, format!("acme/widgets#{open}"));
-    assert_eq!(refs_of(open), open_refs);
+    assert_eq!(refs_of(&s, open), open_refs);
+
+    // Once the draft and the comment are gone, the next sync unfollows them.
+    core.delete_draft(draft.id).unwrap();
+    core.delete_outbox_item(comment.id).unwrap();
+    let report = core.sync_followed_pull_requests_at(day(17)).unwrap();
+    assert_eq!(
+        report.unfollowed,
+        [followed_id(id, merged), followed_id(id, closed)]
+    );
+    assert_eq!(core.list_followed_pull_requests().unwrap().len(), 1);
 }
 
 #[test]

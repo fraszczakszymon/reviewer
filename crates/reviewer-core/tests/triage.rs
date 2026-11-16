@@ -681,7 +681,10 @@ fn merged_or_closed_prs_with_unpublished_drafts_warn() {
     r.s.github.merge(&r.s.repo.pr(r.pr));
     r.s.fx.close_pr(other);
     r.s.github.close(&r.s.repo.pr(other));
-    r.core.sync_followed_pull_requests().unwrap();
+    // Merged and closed just now: a day later, the closed one is unfollowed (see `sync`).
+    r.core
+        .sync_followed_pull_requests_at(support::fake_github_day())
+        .unwrap();
 
     let merged = r.core.followed_pull_request(r.id, r.pr).unwrap();
     assert_eq!(merged.state, PrState::Merged);

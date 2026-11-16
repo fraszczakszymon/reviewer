@@ -15,8 +15,13 @@
 //!    machine yet (R13, then each file from its signed link; [`crate::attachments`]). The
 //!    background sync of every followed PR downloads none: attachments come with following a PR
 //!    and with refreshing it. Best effort: it never fails the sync or adds a problem;
-//! 4. deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days ago, keeping
-//!    their stored data, marked ([`crate::FollowedPr::refs_deleted_at`]).
+//! 4. unfollows PRs merged or closed at least [`UNFOLLOW_AFTER_HOURS`] hours ago, as Unfollow
+//!    does (managed worktree, refs and everything stored about them go), unless unfinished work
+//!    holds them: unpublished drafts or outbox items. They no longer show in the PR lists, so they
+//!    don't linger in the sidebar either;
+//! 5. deletes the refs of the merged or closed PRs that stayed (for their drafts or outbox) at
+//!    least [`REFS_KEPT_DAYS`] days ago, keeping their stored data, marked
+//!    ([`crate::FollowedPr::refs_deleted_at`]).
 //!
 //! Nothing else is fetched: a PR the poll shows unchanged costs nothing but its alias (once, a
 //! PR followed before review threads were cached also gets its threads).
@@ -51,7 +56,12 @@ use crate::registry::{Repository, RepositoryId};
 
 use store::{NewRevision, Target};
 
-/// How many days a merged or closed PR keeps its refs (`refs/reviewer/pr/<N>/…`) in the clone.
+/// How many hours after it was merged or closed a PR is unfollowed, when no unpublished drafts or
+/// outbox items hold it.
+pub const UNFOLLOW_AFTER_HOURS: u32 = 24;
+
+/// How many days a merged or closed PR that stays followed (for its drafts or outbox) keeps its
+/// refs (`refs/reviewer/pr/<N>/…`) in the clone.
 pub const REFS_KEPT_DAYS: u32 = 14;
 
 /// The outcome of one sync, for the UI: whether GitHub answered, and what changed.
@@ -73,6 +83,9 @@ pub struct SyncReport {
     /// PRs that couldn't be synced this time. Nothing was stored for them; the next sync tries
     /// again.
     pub problems: Vec<SyncProblem>,
+    /// PRs unfollowed because they were merged or closed at least [`UNFOLLOW_AFTER_HOURS`] hours
+    /// ago with no unfinished work on them.
+    pub unfollowed: Vec<FollowedPrId>,
     /// PRs whose refs were deleted because they were merged or closed at least
     /// [`REFS_KEPT_DAYS`] days ago.
     pub refs_deleted: Vec<FollowedPrId>,
@@ -172,6 +185,7 @@ impl Core {
             checked: 0,
             updated: Vec::new(),
             problems: Vec::new(),
+            unfollowed: Vec::new(),
             refs_deleted: Vec::new(),
         };
 
@@ -281,9 +295,11 @@ impl Core {
             if only.is_some() {
                 let _ = self.cache_attachments(&polled, clock);
             }
-            if only.is_none() {
-                report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
-            }
+        }
+        // Also when nothing was polled: PRs whose refs are gone aren't, but can be unfollowed.
+        if only.is_none() {
+            report.unfollowed = self.unfollow_finished(&now, &mut report.problems)?;
+            report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
         }
         report.last_synced_at = self.store.with(|conn| store::last_synced_at(conn))?;
         Ok(report)
@@ -373,6 +389,59 @@ impl Core {
             state,
             new_revision: recorded.map(|(number, _)| number),
         }))
+    }
+
+    /// Unfollows PRs merged or closed at least [`UNFOLLOW_AFTER_HOURS`] hours before `now` that
+    /// hold no unpublished drafts or outbox items, as [`Core::unfollow_pull_request`] does: their
+    /// managed worktree, refs and stored data go. A PR whose refs can't be deleted stays followed
+    /// and is reported; the next sync tries again.
+    fn unfollow_finished(
+        &self,
+        now: &str,
+        problems: &mut Vec<SyncProblem>,
+    ) -> Result<Vec<FollowedPrId>> {
+        let finished = self
+            .store
+            .with(|conn| store::finished(conn, now, UNFOLLOW_AFTER_HOURS))?;
+        let mut unfollowed = Vec::new();
+        for pr in finished {
+            let _guard = self.follow_guard();
+            let still_followed = self
+                .store
+                .with(|conn| store::followed_pr_id(conn, pr.repository_id, pr.number))?;
+            if still_followed != Some(pr.followed_pr_id) {
+                continue;
+            }
+            let cleaned = self.repository(pr.repository_id).and_then(|repository| {
+                self.remove_managed_worktree(&repository, pr.number);
+                self.delete_pr_refs(&repository, pr.number)
+            });
+            if let Err(error) = cleaned {
+                problems.push(problem(
+                    pr.repository_id,
+                    pr.number,
+                    format!(
+                        "Couldn't unfollow PR #{} (merged or closed over a day ago): {error}",
+                        pr.number
+                    ),
+                ));
+                continue;
+            }
+            // A draft or outbox item written meanwhile keeps the PR: it stays, without its refs.
+            if self
+                .store
+                .with(|conn| store::delete_finished(conn, pr.followed_pr_id))?
+            {
+                unfollowed.push(FollowedPrId {
+                    repository_id: pr.repository_id,
+                    number: pr.number,
+                });
+            } else {
+                self.store
+                    .with(|conn| store::mark_refs_deleted(conn, pr.followed_pr_id, now))?;
+            }
+        }
+        Ok(unfollowed)
     }
 
     /// Deletes the refs of PRs merged or closed at least [`REFS_KEPT_DAYS`] days before `now`,

@@ -14,6 +14,13 @@
 pub mod review;
 pub mod scenario;
 
+/// Noon on 2026-01-01, the day everything the fake GitHub timestamps happens on (its clock starts
+/// at midnight and moves a minute per event). Syncs that should see a merge or close as recent run
+/// at this time: a day after it, the sync unfollows the PR.
+pub fn fake_github_day() -> std::time::SystemTime {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_767_225_600 + 12 * 3_600)
+}
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;

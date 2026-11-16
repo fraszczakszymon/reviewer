@@ -207,7 +207,7 @@ pub(super) fn mark_synced(conn: &mut Connection, followed_pr_ids: &[i64], now: &
     Ok(())
 }
 
-/// A merged or closed PR whose refs are due for deletion.
+/// A merged or closed PR due for cleanup: unfollowing it, or deleting its refs.
 pub(super) struct Expired {
     pub followed_pr_id: i64,
     pub repository_id: RepositoryId,
@@ -236,6 +236,46 @@ pub(super) fn expired(conn: &Connection, now: &str, days: u32) -> Result<Vec<Exp
     })?;
     rows.map(|row| Ok(row?)).collect()
 }
+
+/// Followed PRs that were merged or closed at least `hours` hours before `now` and hold no
+/// unfinished work: no unpublished drafts, nothing waiting in the outbox. When they closed is read
+/// as [`expired`] reads it.
+pub(super) fn finished(conn: &Connection, now: &str, hours: u32) -> Result<Vec<Expired>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT f.id, f.repository_id, f.number
+           FROM followed_pull_requests f
+           JOIN pull_request_details d ON d.followed_pr_id = f.id
+          WHERE d.state IN ('MERGED', 'CLOSED')
+            AND (julianday(?1) - julianday(COALESCE(d.closed_at, d.merged_at, d.fetched_at))) * 24
+                >= ?2
+            AND {NO_UNFINISHED_WORK}
+          ORDER BY f.repository_id, f.number"
+    ))?;
+    let rows = stmt.query_map(params![now, hours], |row| {
+        Ok(Expired {
+            followed_pr_id: row.get(0)?,
+            repository_id: RepositoryId(row.get(1)?),
+            number: row.get::<_, i64>(2)? as u64,
+        })
+    })?;
+    rows.map(|row| Ok(row?)).collect()
+}
+
+/// Deletes a finished PR's rows (everything stored about it goes with them), unless a draft or an
+/// outbox item arrived since [`finished`] picked it. Whether it was deleted.
+pub(super) fn delete_finished(conn: &Connection, followed_pr_id: i64) -> Result<bool> {
+    let deleted = conn.execute(
+        &format!(
+            "DELETE FROM followed_pull_requests AS f WHERE f.id = ?1 AND {NO_UNFINISHED_WORK}"
+        ),
+        params![followed_pr_id],
+    )?;
+    Ok(deleted > 0)
+}
+
+/// `f` (a followed PR) has no unpublished drafts and nothing waiting in the outbox.
+const NO_UNFINISHED_WORK: &str = "NOT EXISTS (SELECT 1 FROM drafts x WHERE x.followed_pr_id = f.id)
+            AND NOT EXISTS (SELECT 1 FROM outbox_items o WHERE o.followed_pr_id = f.id)";
 
 pub(super) fn mark_refs_deleted(conn: &Connection, followed_pr_id: i64, now: &str) -> Result<()> {
     conn.execute(
