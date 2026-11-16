@@ -535,8 +535,10 @@ function describe(pr: FollowedPr): string {
   else if (pr.reviewStatus) lines.push(REVIEW_LABEL[pr.reviewStatus]);
   if (pr.unpublishedDraftsWarning) {
     lines.push(
-      `You still have ${pr.drafts} unpublished ${pr.drafts === 1 ? "draft" : "drafts"} on it`,
+      `You still have ${pr.drafts} unpublished ${pr.drafts === 1 ? "draft" : "drafts"} on it: it stays followed until you publish or delete them`,
     );
+  } else if (pr.state !== "open") {
+    lines.push("Unfollowed on its own a day after, unless queued replies hold it");
   }
   if (pr.refsDeletedAt) lines.push("Its commits were removed from your clone");
   lines.push(`Last synced ${absoluteTime(pr.lastSyncedAt)}`);

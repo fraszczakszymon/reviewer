@@ -26,10 +26,12 @@ import {
   type CatalogOperation,
   type Environment,
   type FollowedPr,
+  type FollowedPrId,
   type GitHubStatus,
   type Registration,
   type Repository,
   type RepositoryId,
+  type SyncReport,
 } from "./lib/core";
 
 /** `repositories`: a repository or a PR; `repositoryList`: the registered repositories. */
@@ -106,7 +108,21 @@ export default function App() {
   const reloadFollowedQuietly = useCallback(() => {
     void reloadFollowed().catch(() => {});
   }, [reloadFollowed]);
-  const { progress: syncProgress, syncNow } = useSync(reloadFollowedQuietly);
+  // PRs merged or closed over a day ago leave on their own (reviewer-core `sync`): say which, once
+  // per sync, named as the sidebar showed them.
+  const followedRef = useRef(followed);
+  followedRef.current = followed;
+  const noticedSync = useRef<string | null>(null);
+  const onSynced = useCallback(
+    (report: SyncReport | null) => {
+      reloadFollowedQuietly();
+      if (!report?.unfollowed.length || noticedSync.current === report.ranAt) return;
+      noticedSync.current = report.ranAt;
+      showNotice("info", autoUnfollowedText(report.unfollowed, followedRef.current ?? []));
+    },
+    [reloadFollowedQuietly, showNotice],
+  );
+  const { progress: syncProgress, syncNow } = useSync(onSynced);
   // Followed PRs count their drafts (waiting for triage; left on a merged or closed PR).
   useDraftsChanged(reloadFollowedQuietly);
 
@@ -553,6 +569,20 @@ export default function App() {
       <TriagePanelHost followed={followed} onOpenPr={selectPr} />
     </div>
   );
+}
+
+/** The notice for PRs the sync unfollowed: `followed` is the list from before it, for names. */
+function autoUnfollowedText(unfollowed: FollowedPrId[], followed: FollowedPr[]): string {
+  const known = unfollowed.map((id) => followed.find((pr) => samePr(pr, id)));
+  if (unfollowed.length === 1) {
+    const pr = known[0];
+    const how = pr?.state === "closed" ? "closed" : "merged";
+    return pr
+      ? `Unfollowed #${pr.number} “${pr.title}”: ${how} over a day ago.`
+      : `Unfollowed #${unfollowed[0].number}: merged or closed over a day ago.`;
+  }
+  const numbers = unfollowed.map((id) => `#${id.number}`).join(", ");
+  return `Unfollowed ${unfollowed.length} PRs merged or closed over a day ago: ${numbers}.`;
 }
 
 function describeRegistration({ repository, outcome }: Registration): string {

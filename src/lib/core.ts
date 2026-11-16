@@ -403,6 +403,11 @@ export interface SyncReport {
   updated: SyncedPr[];
   /** PRs that couldn't be synced this time; retried on the next sync. */
   problems: SyncProblem[];
+  /**
+   * PRs unfollowed because they were merged or closed over a day ago, with no unpublished drafts
+   * or outbox items holding them.
+   */
+  unfollowed: FollowedPrId[];
   refsDeleted: FollowedPrId[];
 }
 

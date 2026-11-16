@@ -7,6 +7,7 @@ import {
   type GitHubStatus,
   type RepositoryId,
   type SyncProgress,
+  type SyncReport,
 } from "../../lib/core";
 import { IconButton } from "../ui";
 import { absoluteTime, relativeTime, useNow } from "./format";
@@ -36,9 +37,9 @@ export function useFollowedPrsOf(repositoryId: RepositoryId): ReadonlyMap<number
 /**
  * The background sync (it runs in the app every few minutes): its progress, kept current from
  * `sync-progress` events, and "Sync now" (also ⌘⇧R). `onSynced` runs after every finished sync,
- * to reload what it may have changed.
+ * with its report, to reload what it may have changed.
  */
-export function useSync(onSynced: () => void): {
+export function useSync(onSynced: (report: SyncReport | null) => void): {
   progress: SyncProgress | null;
   syncNow: () => void;
 } {
@@ -53,7 +54,7 @@ export function useSync(onSynced: () => void): {
     onSyncProgress((next) => {
       if (!active) return;
       setProgress(next);
-      if (!next.syncing) onSyncedRef.current();
+      if (!next.syncing) onSyncedRef.current(next.last);
     })
       .then((stop) => {
         if (!active) {

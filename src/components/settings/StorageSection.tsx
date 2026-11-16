@@ -121,7 +121,8 @@ export function StorageSection() {
           <p className="mt-3 text-sm text-muted">
             Unfollowing a PR deletes its refs under <code>refs/reviewer/</code>, any worktree
             Reviewer made for it, and everything stored about it (conversation, threads, drafts,
-            LLM runs). Two things shrink later: the PR's commits stay in your clone until git's own
+            LLM runs). A PR merged or closed over a day ago is unfollowed on its own, unless
+            unpublished drafts or queued replies hold it. Two things shrink later: the PR's commits stay in your clone until git's own
             cleanup (<code>git gc</code>) prunes them, which Reviewer never runs in your clone, and
             the database keeps the freed space until you compact it.
           </p>
