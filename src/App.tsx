@@ -84,6 +84,16 @@ export default function App() {
     restored ? touchRecent([], restored) : [],
   );
 
+  // Where leaving a PR (Back, Esc, the back swipe) returns: the view it was opened from, with its
+  // repository. A PR opened from another PR keeps the first one's; a PR reopened at launch goes
+  // back to Home.
+  const backTo = useRef<{ view: View; repositoryId: RepositoryId | null }>({
+    view: "home",
+    repositoryId: null,
+  });
+  const here = useRef({ view, selectedId, selectedPr });
+  here.current = { view, selectedId, selectedPr };
+
   const showNotice = useCallback((tone: Notice["tone"], message: string) => {
     setNotice({ id: Date.now(), tone, message });
   }, []);
@@ -232,6 +242,9 @@ export default function App() {
 
   // Followed PRs (ticket 03): opening one shows it in the main area. No tabs (dropped 2026-11-12).
   const selectPr = useCallback((pr: PrKey) => {
+    if (!here.current.selectedPr) {
+      backTo.current = { view: here.current.view, repositoryId: here.current.selectedId };
+    }
     setSelectedId(pr.repositoryId);
     setSelectedPr(pr);
     setMounted((current) => touchRecent(current, pr));
@@ -313,13 +326,25 @@ export default function App() {
     [followed, unfollowPr],
   );
 
+  /** Leaves the open PR for the view it was opened from (see `backTo`). */
+  const leavePr = useCallback(() => {
+    const { view: to, repositoryId } = backTo.current;
+    if (to === "home") {
+      goHome();
+      return;
+    }
+    setSelectedPr(null);
+    if (to === "repositories" && repositoryId !== null) setSelectedId(repositoryId);
+    setView(to);
+  }, [goHome]);
+
   // A PR that is no longer followed (unfollowed, or its repository removed) can't stay open.
   useEffect(() => {
     if (!followed) return;
     const isFollowed = (pr: PrKey) => followed.some((f) => samePr(f, pr));
-    if (selectedPr && !isFollowed(selectedPr)) setSelectedPr(null);
+    if (selectedPr && !isFollowed(selectedPr)) leavePr();
     if (mounted.some((t) => !isFollowed(t))) setMounted(mounted.filter(isFollowed));
-  }, [followed, selectedPr, mounted]);
+  }, [followed, selectedPr, mounted, leavePr]);
 
   // The open PR survives a restart.
   useEffect(() => {
@@ -374,7 +399,7 @@ export default function App() {
       } else if (event.key === "Escape") {
         if (notice) setNotice(null);
         else if (view === "settings" || view === "usage") closeAside();
-        else if (selectedPr && !isEditable(event.target)) setSelectedPr(null);
+        else if (selectedPr && !isEditable(event.target)) leavePr();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -388,6 +413,7 @@ export default function App() {
     selectedPr,
     goHome,
     closeAside,
+    leavePr,
   ]);
 
   const banner = <ToolWarnings environment={environment} githubStatus={githubStatus} />;
@@ -463,7 +489,7 @@ export default function App() {
                   repository={repositories?.find((r) => r.id === pr.repositoryId) ?? null}
                   banner={banner}
                   active={shown}
-                  onBack={() => setSelectedPr(null)}
+                  onBack={leavePr}
                   onUnfollow={() => void unfollowPr(pr)}
                   onRevisionMoved={reloadFollowedQuietly}
                   onSeen={reloadFollowedQuietly}
