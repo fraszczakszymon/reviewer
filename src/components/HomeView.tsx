@@ -31,6 +31,7 @@ export function HomeView({
   onError,
   onFollowedByAssignment,
   onUnfollow,
+  onClearReview,
 }: {
   repositories: Repository[];
   /** On screen: ⌘F and ⌘R work. */
@@ -46,6 +47,7 @@ export function HomeView({
   onError: (error: unknown) => void;
   onFollowedByAssignment: (pr: FollowedPr) => void;
   onUnfollow: (repositoryId: RepositoryId, number: number) => void;
+  onClearReview: (repositoryId: RepositoryId, number: number) => void;
 }) {
   const filters = useListFilters();
   // Remembered on this Mac, like the filter toggles.
@@ -138,6 +140,7 @@ export function HomeView({
               onError={onError}
               onFollowedByAssignment={onFollowedByAssignment}
               onUnfollow={(number) => onUnfollow(repository.id, number)}
+              onClearReview={(number) => onClearReview(repository.id, number)}
               home={{
                 query,
                 refreshKey,

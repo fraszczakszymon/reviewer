@@ -62,4 +62,5 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - Your `gh` login, or a token kept in the macOS Keychain; secrets never in the database or logs.
 - Viewed state stays on your machine, never mirrored to GitHub's Viewed flags (50).
 - Settings shows what Reviewer keeps on your Mac (the database and its free space, downloaded files, each clone's private refs and the commits only they keep), with Compact; unfollowing clears a PR's refs and data (186).
+- Clear your review of a PR (right-click it in a PR list): what you viewed, your drafts and queued replies go; the PR and its conversation stay (193).
 - A PR merged or closed over a day ago unfollows itself, cleanup included, unless unpublished drafts or queued replies hold it (190).

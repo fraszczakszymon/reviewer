@@ -299,6 +299,7 @@ export function PullRequestList({
   onError,
   onFollowedByAssignment,
   onUnfollow,
+  onClearReview,
   home,
 }: {
   repository: Repository;
@@ -320,6 +321,8 @@ export function PullRequestList({
   onFollowedByAssignment: (pr: FollowedPr) => void;
   /** Unfollows a PR (asks first); from a row's right-click menu. */
   onUnfollow?: (number: number) => void;
+  /** Clears what you did while reviewing a PR (asks first); from a row's right-click menu. */
+  onClearReview?: (number: number) => void;
   /**
    * On the home screen: one section for the repository (its name, how many PRs, when loaded), the
    * title filter, no toolbar and no "Mine" (the home screen has one Show drafts and Refresh).
@@ -567,6 +570,7 @@ export function PullRequestList({
                         : null
                     }
                     onUnfollow={onUnfollow && (() => onUnfollow(number))}
+                    onClearReview={onClearReview && (() => onClearReview(number))}
                   />
                 </li>
               );
@@ -786,6 +790,7 @@ function PrRow({
   onError,
   fold,
   onUnfollow,
+  onClearReview,
 }: {
   pr: PullRequestRow;
   depth: number;
@@ -815,12 +820,22 @@ function PrRow({
   /** In a stack: fold it to this PR, or (`hidden` PRs folded away) unfold it. */
   fold: { hidden: number; onToggle: () => void } | null;
   onUnfollow?: () => void;
+  /** Shown when Reviewer recorded something of your review of it (looked up on right-click). */
+  onClearReview?: () => void;
 }) {
   const { base, head } = branches(pr);
-  // Right-click: the stack, GitHub, following.
-  const onContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+  // Right-click: the stack, GitHub, following, and clearing your review when there's one (a quick
+  // local lookup; the menu shows without it if that fails).
+  const onContextMenu = async (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    const at = { x: event.clientX, y: event.clientY };
+    const reviewed =
+      onClearReview &&
+      (await core
+        .reviewData(repositoryId, pr.number)
+        .then((data) => Object.values(data).some((n) => n > 0))
+        .catch(() => false));
     const entries: (MenuEntry | null)[] = [];
     if (followed) entries.push({ text: `Open #${pr.number}`, action: onOpen }, null);
     if (fold) {
@@ -836,19 +851,31 @@ function PrRow({
       { text: "Copy Link", action: () => void copyText(pr.url) },
       null,
     );
+    // Last, in red: what you did on it (the PR stays), then the PR itself.
+    const clear: MenuEntry | null =
+      reviewed && onClearReview
+        ? { text: `Clear My Review of #${pr.number}…`, action: onClearReview, danger: true }
+        : null;
     if (followed) {
+      if (clear) entries.push(clear);
       if (onUnfollow) {
         entries.push({ text: `Unfollow #${pr.number}…`, action: onUnfollow, danger: true });
       }
-    } else if (!busy) {
-      entries.push({ text: `Follow #${pr.number}`, action: () => onFollow(false) });
-      entries.push({ text: `Follow and Open #${pr.number}`, action: onFollowAndOpen });
-      if (stackSize > 1) {
-        entries.push({ text: `Follow Whole Stack (${stackSize})`, action: onFollowStack });
+    } else {
+      if (!busy) {
+        entries.push({ text: `Follow #${pr.number}`, action: () => onFollow(false) });
+        entries.push({ text: `Follow and Open #${pr.number}`, action: onFollowAndOpen });
+        if (stackSize > 1) {
+          entries.push({ text: `Follow Whole Stack (${stackSize})`, action: onFollowStack });
+        }
+      }
+      if (clear) {
+        if (entries[entries.length - 1] !== null) entries.push(null);
+        entries.push(clear);
       }
     }
     if (entries[entries.length - 1] === null) entries.pop();
-    void popUpMenu({ x: event.clientX, y: event.clientY }, entries).catch(onError);
+    void popUpMenu(at, entries).catch(onError);
   };
   // Where it stands with its reviewers: the sync's for a followed PR (the freshest), else the
   // list's.

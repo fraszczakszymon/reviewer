@@ -392,6 +392,19 @@ export interface SyncProblem extends FollowedPrId {
   message: string;
 }
 
+/** What Reviewer recorded while you reviewed a PR (reviewer-core `review_data`). */
+export interface ReviewData {
+  /** Blocks marked viewed in the PR (other PRs sharing them count them as viewed too). */
+  viewed: number;
+  /** Blocks viewed through another PR, marked unviewed in this one. */
+  unviewed: number;
+  /** Blocks that reopened when the review moved to another revision. */
+  reopened: number;
+  drafts: number;
+  /** Queued replies, resolve actions and comments. */
+  outbox: number;
+}
+
 export interface SyncReport {
   status: SyncStatus;
   /** Why GitHub couldn't be asked (offline / failed), for the user. */
@@ -1512,6 +1525,12 @@ export const core = {
     call<FollowedPr>("follow_pull_request", { repositoryId, number }),
   unfollowPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<void>("unfollow_pull_request", { repositoryId, number }),
+  /** What Reviewer recorded while you reviewed a PR (followed or not). */
+  reviewData: (repositoryId: RepositoryId, number: number) =>
+    call<ReviewData>("review_data", { repositoryId, number }),
+  /** Deletes it (never the PR, nor what came from GitHub); returns what it was. */
+  clearReviewData: (repositoryId: RepositoryId, number: number) =>
+    call<ReviewData>("clear_review_data", { repositoryId, number }),
   listFollowedPullRequests: () => call<FollowedPr[]>("list_followed_pull_requests"),
   followedPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<FollowedPr>("followed_pull_request", { repositoryId, number }),

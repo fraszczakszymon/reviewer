@@ -40,6 +40,7 @@ export function RepositoryView({
   onListLoaded,
   onFollowedByAssignment,
   onUnfollow,
+  onClearReview,
 }: {
   repository: Repository;
   banner?: ReactNode;
@@ -56,6 +57,8 @@ export function RepositoryView({
   onFollowedByAssignment: (pr: FollowedPr) => void;
   /** Unfollows a PR (asks first). */
   onUnfollow?: (number: number) => void;
+  /** Clears what you did while reviewing a PR (asks first). */
+  onClearReview?: (number: number) => void;
 }) {
   // Kept while switching repositories, so you stay on the tab you use.
   const [tab, setTab] = useState<TabId>("pullRequests");
@@ -150,6 +153,7 @@ export function RepositoryView({
             onError={onError}
             onFollowedByAssignment={onFollowedByAssignment}
             onUnfollow={onUnfollow}
+            onClearReview={onClearReview}
           />
         </div>
         {tab === "worktrees" && (

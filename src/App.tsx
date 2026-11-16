@@ -8,12 +8,18 @@ import { UsageView } from "./components/llm/UsageView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
 import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
-import { useDraftsChanged } from "./components/drafts/store";
+import { notifyDraftsChanged, useDraftsChanged } from "./components/drafts/store";
+import { notifyOutboxChanged } from "./components/outbox/store";
 import { TriagePanelHost } from "./components/triage/TriagePanel";
 import { RepositoriesView } from "./components/home/RepositoriesView";
 import { Tooltips } from "./components/Tooltips";
 import { MenuHost } from "./components/menu";
-import { DialogHost, confirmRemoveRepository, confirmUnfollowPullRequest } from "./components/dialogs";
+import {
+  DialogHost,
+  confirmClearReview,
+  confirmRemoveRepository,
+  confirmUnfollowPullRequest,
+} from "./components/dialogs";
 import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
@@ -315,6 +321,29 @@ export default function App() {
     [reloadFollowed, showError, showNotice],
   );
 
+  /**
+   * Clears what you did while reviewing a PR (from a PR list's right-click menu), after asking.
+   * The repository's PR views that stay mounted reload when shown again: blocks viewed in this PR
+   * may have counted in them.
+   */
+  const clearReview = useCallback(
+    async (repositoryId: RepositoryId, number: number) => {
+      try {
+        const data = await core.reviewData(repositoryId, number);
+        if (!(await confirmClearReview(number, data))) return;
+        await core.clearReviewData(repositoryId, number);
+        setMounted((current) => current.filter((pr) => pr.repositoryId !== repositoryId));
+        notifyDraftsChanged();
+        notifyOutboxChanged();
+        await reloadFollowed();
+        showNotice("info", `Cleared your review of #${number}.`);
+      } catch (error) {
+        showError(error);
+      }
+    },
+    [reloadFollowed, showError, showNotice],
+  );
+
   /** Unfollows a followed PR by its number (from a PR list's right-click menu). */
   const unfollowByNumber = useCallback(
     (repositoryId: RepositoryId, number: number) => {
@@ -532,6 +561,7 @@ export default function App() {
                     );
                   }}
                   onUnfollow={unfollowByNumber}
+                  onClearReview={(repositoryId, number) => void clearReview(repositoryId, number)}
                 />
               </FollowedPrsContext.Provider>
             </div>
@@ -574,6 +604,7 @@ export default function App() {
               onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
               onListLoaded={reloadRepositoriesQuietly}
               onUnfollow={(number) => unfollowByNumber(selected.id, number)}
+              onClearReview={(number) => void clearReview(selected.id, number)}
               onFollowedByAssignment={(pr) => {
                 reloadFollowedQuietly();
                 showNotice(

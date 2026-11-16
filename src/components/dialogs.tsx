@@ -6,7 +6,7 @@
 import { AlertIcon } from "@primer/octicons-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { core, type FollowedPr, type Repository } from "../lib/core";
+import { core, type FollowedPr, type Repository, type ReviewData } from "../lib/core";
 import { Button } from "./ui";
 
 export interface ConfirmOptions {
@@ -141,6 +141,34 @@ export function confirmRemoveRepository(repository: Repository): Promise<boolean
     title: `Remove ${repository.fullName} from Reviewer?`,
     message: `${repository.fullName} disappears from Reviewer's list and its followed PRs are unfollowed. Your clone, worktrees and branches stay exactly as they are, and you can add it again any time.`,
     confirmLabel: "Remove from List",
+    destructive: true,
+  });
+}
+
+/** `n thing` / `n things`. */
+function count(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Asks before clearing what you did while reviewing PR `number` (`data`: what there is). */
+export function confirmClearReview(number: number, data: ReviewData): Promise<boolean> {
+  const marks = data.unviewed + data.reopened;
+  const parts = [
+    data.viewed > 0 && count(data.viewed, "viewed block", "viewed blocks"),
+    marks > 0 && count(marks, "block marked unviewed or reopened", "blocks marked unviewed or reopened"),
+    data.drafts > 0 && count(data.drafts, "unpublished draft", "unpublished drafts"),
+    data.outbox > 0 && count(data.outbox, "item waiting in the outbox", "items waiting in the outbox"),
+  ].filter((part): part is string => !!part);
+  const list =
+    parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  const shared =
+    data.viewed > 0
+      ? " Other PRs that share those blocks (a stack's bottom PR) stop counting them as viewed."
+      : "";
+  return confirmDialog({
+    title: `Clear your review of #${number}?`,
+    message: `Reviewer forgets what you did on #${number}: ${list}.${shared} The PR itself stays as it is (followed, with its commits and conversation), and nothing changes on GitHub.`,
+    confirmLabel: "Clear Review",
     destructive: true,
   });
 }
