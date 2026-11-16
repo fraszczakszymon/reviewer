@@ -40,8 +40,15 @@ export interface ReopenedRowContext {
   onApply: (file: number, block: number) => void;
 }
 
+/** A diff of diffs as rows: a line, or (`line` null) `skipped` folded lines, from index `at`. */
+interface Entry {
+  line: DiffOfDiffsLine | null;
+  skipped: number;
+  at: number;
+}
+
 /** The lines of a diff of diffs, with long unchanged runs folded into `skipped` entries. */
-function folded(lines: DiffOfDiffsLine[]): { line: DiffOfDiffsLine | null; skipped: number }[] {
+function folded(lines: DiffOfDiffsLine[]): Entry[] {
   const keep = lines.map(() => false);
   lines.forEach((line, index) => {
     if (line.change === "unchanged") return;
@@ -49,11 +56,11 @@ function folded(lines: DiffOfDiffsLine[]): { line: DiffOfDiffsLine | null; skipp
     const to = Math.min(lines.length - 1, index + DIFF_OF_DIFFS_CONTEXT);
     for (let at = from; at <= to; at++) keep[at] = true;
   });
-  if (!keep.includes(true)) return lines.map((line) => ({ line, skipped: 0 }));
-  const out: { line: DiffOfDiffsLine | null; skipped: number }[] = [];
+  if (!keep.includes(true)) return unfoldedEntries(lines);
+  const out: Entry[] = [];
   for (let index = 0; index < lines.length;) {
     if (keep[index]) {
-      out.push({ line: lines[index], skipped: 0 });
+      out.push({ line: lines[index], skipped: 0, at: index });
       index++;
       continue;
     }
@@ -61,13 +68,36 @@ function folded(lines: DiffOfDiffsLine[]): { line: DiffOfDiffsLine | null; skipp
     while (end < lines.length && !keep[end]) end++;
     // Folding one or two lines saves nothing.
     if (end - index <= 2) {
-      for (let at = index; at < end; at++) out.push({ line: lines[at], skipped: 0 });
+      for (let at = index; at < end; at++) out.push({ line: lines[at], skipped: 0, at });
     } else {
-      out.push({ line: null, skipped: end - index });
+      out.push({ line: null, skipped: end - index, at: index });
     }
     index = end;
   }
   return out;
+}
+
+function unfoldedEntries(lines: DiffOfDiffsLine[]): Entry[] {
+  return lines.map((line, at) => ({ line, skipped: 0, at }));
+}
+
+/**
+ * Per line of a diff of diffs, the index of the block line it is in the normal diff: lines still
+ * there (unchanged, added since) count in order; a line gone since applying takes the next one's.
+ */
+function currentIndexes(lines: DiffOfDiffsLine[]): number[] {
+  let current = 0;
+  return lines.map((line) => (line.change === "removed" ? current : current++));
+}
+
+/** The line row keys a diff-of-diffs row covering lines `at..at+count` stands for. */
+function aliasesOf(keys: string[], indexes: number[], at: number, count: number): string[] {
+  if (keys.length === 0) return [];
+  const out = new Set<string>();
+  for (let index = at; index < at + count; index++) {
+    out.add(keys[Math.min(indexes[index], keys.length - 1)]);
+  }
+  return [...out];
 }
 
 /** Whether a diff of diffs folds lines away (so showing the file in full shows more). */
@@ -91,15 +121,27 @@ export function withReopened(
   const rows: Row[] = [];
   const moved: number[] = new Array<number>(model.rows.length);
   const labelled = new Set<string>();
+  // The keys of each reopened block's line rows in the normal diff, in order.
+  const lineKeys = new Map<string, string[]>();
+  for (const row of model.rows) {
+    if (row.type !== "line" || row.line.block === null) continue;
+    if (!reopened[row.file]?.[row.line.block]) continue;
+    const id = `${row.file}:${row.line.block}`;
+    const keys = lineKeys.get(id) ?? [];
+    keys.push(row.key);
+    lineKeys.set(id, keys);
+  }
 
   const decorate = (file: number, hunk: number | null, block: number, item: ReopenedBlock) => {
     labelled.add(`${file}:${block}`);
     rows.push({ type: "reopened", key: `${file}r${block}`, file, hunk, block });
     if (!showsDiffOfDiffs(file, block)) return;
-    const lines = unfolded(file)
-      ? item.diffOfDiffs.map((line) => ({ line, skipped: 0 }))
+    const entries = unfolded(file)
+      ? unfoldedEntries(item.diffOfDiffs)
       : folded(item.diffOfDiffs);
-    lines.forEach(({ line, skipped }, index) =>
+    const keys = lineKeys.get(`${file}:${block}`) ?? [];
+    const indexes = currentIndexes(item.diffOfDiffs);
+    entries.forEach(({ line, skipped, at }, index) =>
       rows.push({
         type: "diffOfDiffs",
         key: `${file}r${block}d${index}`,
@@ -108,6 +150,7 @@ export function withReopened(
         block,
         line,
         skipped,
+        aliases: aliasesOf(keys, indexes, at, line ? 1 : skipped),
       }),
     );
   };

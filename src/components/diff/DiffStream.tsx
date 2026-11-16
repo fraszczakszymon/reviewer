@@ -134,6 +134,8 @@ function isCompactHunk(row: StreamRow | undefined): boolean {
 
 interface Anchor {
   key: string;
+  /** A diff-of-diffs row's line in the normal diff (see `reopened.tsx`). */
+  alias?: string;
   file: number;
   /** Row start relative to the top of the viewport. */
   offset: number;
@@ -152,6 +154,10 @@ function isRemovedLine(row: StreamRow | undefined): boolean {
  * them. */
 function isTransient(row: StreamRow | undefined): boolean {
   return isRemovedLine(row) || row?.type === "draft" || row?.type === "thread";
+}
+
+function aliasesOf(row: StreamRow | undefined): string[] | undefined {
+  return row?.type === "diffOfDiffs" ? (row as Row & { type: "diffOfDiffs" }).aliases : undefined;
 }
 
 /** Rows that end a display hunk: nothing after them belongs to the hunk above. */
@@ -663,6 +669,15 @@ const StreamView = forwardRef<
       if (anchor) {
         let index = rows.findIndex((row) => row.key === anchor.key);
         let offset = anchor.offset;
+        // A reopened block swapped its diff of diffs for its normal diff, or back (⌥): the same
+        // line in the other one.
+        if (index < 0) {
+          index = rows.findIndex(
+            (row) =>
+              (anchor.alias !== undefined && row.key === anchor.alias) ||
+              !!aliasesOf(row)?.includes(anchor.key),
+          );
+        }
         // Loaded context replaces its placeholder, starting with the same line.
         const loading = /^(\d+)l(\d+)$/.exec(anchor.key);
         if (index < 0 && loading) {
@@ -697,7 +712,14 @@ const StreamView = forwardRef<
     }
     const row = item ? rows[item.index] : undefined;
     anchorRef.current =
-      item && row ? { key: row.key, file: row.file, offset: item.start - offsetNow } : null;
+      item && row
+        ? {
+            key: row.key,
+            alias: aliasesOf(row)?.[0],
+            file: row.file,
+            offset: item.start - offsetNow,
+          }
+        : null;
   });
 
   useImperativeHandle(ref, () => {

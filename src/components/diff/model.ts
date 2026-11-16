@@ -69,6 +69,10 @@ export type Row =
       block: number;
       line: DiffOfDiffsLine | null;
       skipped: number;
+      /** The keys of the block's line rows it stands for in the normal diff (the same line, or
+       * for a line gone since applying, the next one; every line of a folded run), so the scroll
+       * position holds when ⌥ swaps one for the other. */
+      aliases?: string[];
     }
   | {
       type: "line";
