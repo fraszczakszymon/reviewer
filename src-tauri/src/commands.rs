@@ -10,7 +10,7 @@ use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
 use reviewer_core::{Assignable, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
-use reviewer_core::{Avatar, AvatarSource, CachedAttachment, SyncReport};
+use reviewer_core::{Avatar, AvatarSource, CachedAttachment, ReviewData, SyncReport};
 use reviewer_core::{
     BlockId, CatalogOperation, ContextRequest, Core, DiffCommits, DiffFile, DiffLine, DiffOptions,
     DiffView, Environment, ErrorMessage, FollowedPr, FullFileRequest, GitHubStatus, MatchScope,
@@ -264,6 +264,27 @@ pub async fn unfollow_pull_request(
 ) -> Result<(), ErrorMessage> {
     with_core(app, move |core| {
         core.unfollow_pull_request(repository_id, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn review_data(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<ReviewData, ErrorMessage> {
+    with_core(app, move |core| core.review_data(repository_id, number)).await
+}
+
+#[tauri::command]
+pub async fn clear_review_data(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<ReviewData, ErrorMessage> {
+    with_core(app, move |core| {
+        core.clear_review_data(repository_id, number)
     })
     .await
 }

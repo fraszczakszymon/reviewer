@@ -4,7 +4,9 @@
 
 mod support;
 
-use reviewer_core::{Core, CoreError, MatchScope, RepositoryId};
+use reviewer_core::{
+    Core, CoreError, DraftTarget, MatchScope, NewDraft, NewOutboxItem, RepositoryId, ReviewData,
+};
 use reviewer_testkit::{numbered_lines, write};
 use support::review::{self, Text, applied, id, set, text, view};
 use support::scenario::Scenario;
@@ -350,4 +352,82 @@ fn applying_a_file_keeps_the_source_of_its_inherited_blocks() {
     };
     assert_eq!(source_of(&line_ten()), st.bottom);
     assert_eq!(source_of(&line_fifty()), st.top, "still inherited from #3");
+}
+
+#[test]
+fn clearing_a_prs_review_forgets_what_was_done_in_it_but_keeps_the_pr() {
+    let st = Stack::new();
+    st.apply_all(st.middle);
+    st.apply_all(st.top);
+    st.core
+        .create_draft(
+            st.id,
+            st.top,
+            &NewDraft {
+                path: "app/models.py".into(),
+                target: DraftTarget::File,
+                body: "Why fifty?".into(),
+            },
+        )
+        .unwrap();
+    st.core
+        .queue_outbox_item(
+            st.id,
+            st.top,
+            &NewOutboxItem::Comment {
+                body: "Looks good".into(),
+            },
+        )
+        .unwrap();
+    let recorded = ReviewData {
+        viewed: 2,
+        unviewed: 0,
+        reopened: 0,
+        drafts: 1,
+        outbox: 1,
+    };
+    assert_eq!(st.core.review_data(st.id, st.top).unwrap(), recorded);
+
+    assert_eq!(st.core.clear_review_data(st.id, st.top).unwrap(), recorded);
+
+    assert!(st.core.review_data(st.id, st.top).unwrap().is_empty());
+    let top = view(&st.core, st.id, st.top);
+    let state = st.core.review_state(st.id, st.top).unwrap();
+    assert!(
+        applied(&top, &state).is_empty(),
+        "nothing viewed in #3 any more"
+    );
+    assert!(
+        st.core
+            .pull_request_drafts(st.id, st.top)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        st.core
+            .pull_request_outbox(st.id, st.top)
+            .unwrap()
+            .is_empty()
+    );
+    // Still followed; the other PRs keep their own review.
+    assert_eq!(
+        st.core.followed_pull_request(st.id, st.top).unwrap().drafts,
+        0
+    );
+    let middle = view(&st.core, st.id, st.middle);
+    let state = st.core.review_state(st.id, st.middle).unwrap();
+    assert_eq!(applied(&middle, &state), set(&[&forms(), &view_thirty()]));
+
+    // An unfollowed PR keeps the blocks viewed in it (following it again restores them) until
+    // they're cleared.
+    st.core.unfollow_pull_request(st.id, st.middle).unwrap();
+    assert_eq!(st.core.review_data(st.id, st.middle).unwrap().viewed, 2);
+    assert_eq!(
+        st.core.clear_review_data(st.id, st.middle).unwrap().viewed,
+        2
+    );
+    st.core.follow_pull_request(st.id, st.middle).unwrap();
+    let middle = view(&st.core, st.id, st.middle);
+    let state = st.core.review_state(st.id, st.middle).unwrap();
+    assert!(applied(&middle, &state).is_empty());
 }

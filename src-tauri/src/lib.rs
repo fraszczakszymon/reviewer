@@ -63,6 +63,8 @@ pub fn run() {
             commands::cached_attachments,
             commands::follow_pull_request,
             commands::unfollow_pull_request,
+            commands::review_data,
+            commands::clear_review_data,
             commands::list_followed_pull_requests,
             commands::followed_pull_request,
             commands::conversation,

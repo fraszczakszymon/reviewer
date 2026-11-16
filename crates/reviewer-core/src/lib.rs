@@ -60,6 +60,7 @@ pub mod pull_requests;
 pub mod reactions;
 pub mod registry;
 pub mod repo_settings;
+pub mod review_data;
 pub mod review_state;
 mod storage;
 pub mod structure;
@@ -120,6 +121,7 @@ pub use pull_requests::{
 pub use reactions::Reaction;
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use repo_settings::{NoiseFile, NoiseSettings, NoiseSource};
+pub use review_data::ReviewData;
 pub use review_state::{
     AppliedBlock, AppliedSource, AppliedState, BlockId, DiffOfDiffsChange, DiffOfDiffsLine,
     FileProgress, MatchScope, ReopenedBlock, ReviewProgress, ReviewState,
