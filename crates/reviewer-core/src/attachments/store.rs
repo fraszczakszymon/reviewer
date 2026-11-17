@@ -129,6 +129,67 @@ pub(super) fn save(conn: &Connection, row: &Row) -> Result<()> {
     Ok(())
 }
 
+/// An image or video put into a comment box, waiting on this Mac (`local_attachments`), with its
+/// file as the cache indexes it.
+pub(super) struct Local {
+    pub name: String,
+    pub uploaded_url: Option<String>,
+    pub kind: Option<AttachmentKind>,
+    pub file_name: Option<String>,
+    pub content_type: Option<String>,
+}
+
+pub(super) fn save_local(
+    conn: &Connection,
+    key: &str,
+    repository_id: i64,
+    pr_number: u64,
+    name: &str,
+    now: &str,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO local_attachments (key, repository_id, pr_number, name, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![key, repository_id, pr_number as i64, name, now],
+    )?;
+    Ok(())
+}
+
+/// What's recorded about the local attachments `keys`, by key. Keys never seen are left out.
+pub(super) fn locals(conn: &Connection, keys: &[String]) -> Result<HashMap<String, Local>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT l.name, l.uploaded_url, a.kind, a.file_name, a.content_type
+           FROM local_attachments l LEFT JOIN attachments a ON a.key = l.key
+          WHERE l.key = ?1",
+    )?;
+    let mut found = HashMap::new();
+    for key in keys {
+        let local = stmt
+            .query_row([key], |row| {
+                Ok(Local {
+                    name: row.get(0)?,
+                    uploaded_url: row.get(1)?,
+                    kind: parse_kind(row.get(2)?),
+                    file_name: row.get(3)?,
+                    content_type: row.get(4)?,
+                })
+            })
+            .optional()?;
+        if let Some(local) = local {
+            found.insert(key.clone(), local);
+        }
+    }
+    Ok(found)
+}
+
+pub(super) fn set_uploaded(conn: &Connection, key: &str, url: &str, now: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE local_attachments SET uploaded_url = ?2, uploaded_at = ?3 WHERE key = ?1",
+        params![key, url, now],
+    )?;
+    Ok(())
+}
+
 /// Every cached body of the followed PRs `followed_pr_ids`, with the node id GitHub knows it by:
 /// the PR descriptions, reviews, conversation comments and review thread comments, in that
 /// order.

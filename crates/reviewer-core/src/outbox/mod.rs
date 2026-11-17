@@ -465,6 +465,13 @@ impl Core {
                 ),
             })?;
 
+        // Images and videos pasted into it go up first (story 194).
+        let mut item = item.clone();
+        if let NewOutboxItem::Reply { body, .. } | NewOutboxItem::Comment { body } = &mut item {
+            self.upload_local_attachments(&repository, &mut [body])?;
+        }
+        let item = &item;
+
         let mut sender = self.outbox_sender(repository_id, number, &pr)?;
         let mut sent = SentNow {
             repository_id,

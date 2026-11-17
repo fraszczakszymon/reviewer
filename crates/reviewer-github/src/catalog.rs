@@ -56,7 +56,7 @@ use OperationId::*;
 pub const OPERATIONS: &[Operation] = &[
     op(R1, Read, "Current user login", "startup", "GraphQL viewer", "none",
         "viewer { login }"),
-    op(R2, Read, "Resolve repository (node id and numeric id, default branch, your permission level)", "registering a repository, and before uploading an image or video (W11)", "GraphQL repository", "Metadata: read",
+    op(R2, Read, "Resolve repository (node id and numeric id, default branch, your permission level)", "registering a repository, and before uploading images and videos (W11)", "GraphQL repository", "Metadata: read",
         "repository(owner, name) { id databaseId nameWithOwner defaultBranchRef viewerPermission isPrivate isFork }"),
     op(R3, Read, "List open PRs (title, author and their name, draft, base/head ref and OID, updatedAt, review requests, assignees, avatar URLs)", "PR list refresh", "GraphQL repository.pullRequests, paginated", "Pull requests: read",
         "repository(owner, name) { pullRequests(states: OPEN, first: 50, after) { title author { login name avatarUrl(size: 64) } isDraft base/head ref and OID updatedAt reviewRequests assignees(first: 10) { login avatarUrl(size: 64) } } }"),
@@ -100,7 +100,7 @@ pub const OPERATIONS: &[Operation] = &[
         "addAssigneesToAssignable(input: { assignableId: <PR node id>, assigneeIds: [<user node id>] }) { assignable { ... on PullRequest { assignees(first: 10) { nodes { login avatarUrl } } } } }"),
     op(W10, Write, "React to a comment, or take your reaction back", "the reactions under comments in Discussions and threads", "addReaction / removeReaction", "Pull requests: write, or Issues: write",
         "addReaction(input: { subjectId: <comment or review node id>, content }) { subject { reactionGroups { content viewerHasReacted reactors { totalCount } } } }"),
-    op(W11, Write, "Upload an image or video for a comment (it's only linked once a comment that shows it is published)", "pasting or dropping a file into a comment box", "POST uploads.github.com/user-attachments/assets: what github.com's own paste and `gh … --attach` use; not in GitHub's documented API", "Write access to the repository (GitHub may refuse personal access tokens here)",
+    op(W11, Write, "Upload an image or video pasted into a comment, kept on this Mac until then", "publishing (or Send now) a comment that shows one, before anything else is written", "POST uploads.github.com/user-attachments/assets: what github.com's own paste and `gh … --attach` use; not in GitHub's documented API", "Write access to the repository (GitHub may refuse personal access tokens here)",
         "POST https://uploads.github.com/user-attachments/assets?name=<file name>&content_type=<media type>&repository_id=<repository's numeric id>, body: the file's bytes → { url }"),
 ];
 

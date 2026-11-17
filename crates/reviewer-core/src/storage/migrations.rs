@@ -114,6 +114,10 @@ const MIGRATIONS: &[Migration] = &[
         version: 25,
         sql: include_str!("migrations/0025_attachments.sql"),
     },
+    Migration {
+        version: 26,
+        sql: include_str!("migrations/0026_local_attachments.sql"),
+    },
 ];
 
 pub(super) fn apply(conn: &mut Connection) -> Result<()> {

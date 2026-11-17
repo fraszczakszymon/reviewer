@@ -74,6 +74,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Core;
 use crate::adopt::{AdoptedReview, ReplacedReview};
+use crate::attachments::LOCAL_LINK;
 use crate::audit;
 use crate::drafts::{DiffSide, Draft, DraftId, DraftKind};
 use crate::error::{CoreError, ErrorMessage};
@@ -214,6 +215,8 @@ pub struct PublishedReview {
 pub enum PublishProgress {
     /// Checking the PR on GitHub (R5, R10).
     Checking,
+    /// Uploading the images and videos pasted into what's sent (R2, W11; story 194).
+    Uploading,
     /// Starting the pending review (W1).
     Starting,
     /// Deleting your pending review from github.com, which this one replaces (W5, ticket 19).
@@ -476,6 +479,10 @@ impl Core {
         let _audit = audit::scope(&target.repository.full_name, number);
         progress(PublishProgress::Checking);
         let snapshot = self.remote_snapshot(&pr)?;
+        // Images and videos pasted into what's sent go up first (story 194): nothing else is
+        // written until GitHub has them.
+        let mut plan = plan;
+        self.upload_plan_attachments(&target.repository, &mut plan, &mut *progress)?;
         // Sends queued resolve actions and comments after the review (ticket 18).
         let mut sender = self.outbox_sender(repository_id, number, &pr)?;
 
@@ -555,6 +562,30 @@ impl Core {
             outbox_sent,
             partial: outbox::partial(review, &after),
         })
+    }
+
+    /// Uploads the files waiting on this Mac that the plan's bodies link, and links GitHub's
+    /// copies instead ([`Core::upload_local_attachments`]).
+    fn upload_plan_attachments(
+        &self,
+        repository: &Repository,
+        plan: &mut Plan,
+        progress: &mut dyn FnMut(PublishProgress),
+    ) -> crate::Result<()> {
+        let mut bodies: Vec<&mut String> = vec![&mut plan.body];
+        bodies.extend(plan.threads.iter_mut().map(|thread| &mut thread.body));
+        bodies.extend(
+            plan.outbox
+                .replies
+                .iter_mut()
+                .chain(plan.outbox.comments.iter_mut())
+                .filter_map(|item| item.body.as_mut()),
+        );
+        if bodies.iter().any(|body| body.contains(LOCAL_LINK)) {
+            progress(PublishProgress::Uploading);
+        }
+        self.upload_local_attachments(repository, &mut bodies)?;
+        Ok(())
     }
 
     fn publish_target(&self, repository_id: RepositoryId, number: u64) -> crate::Result<Target> {

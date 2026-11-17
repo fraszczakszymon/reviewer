@@ -3,9 +3,9 @@
 //!
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
+use reviewer_core::AttachedFile;
 use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
-use reviewer_core::UploadedAttachment;
 use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
@@ -243,14 +243,15 @@ pub async fn cached_attachments(
     with_core(app, move |core| core.cached_attachments(&keys)).await
 }
 
-/// Uploads an image or video pasted or dropped into a comment box on PR `x-pr-number` of
-/// repository `x-repository-id` (W11). The file's bytes are the request's raw body, so a video
-/// doesn't travel as JSON; its name is the `x-file-name` header, URI-encoded.
+/// Keeps an image or video pasted, dropped or attached into a comment box on PR `x-pr-number`
+/// of repository `x-repository-id` on this Mac, until the comment is published (story 194). The
+/// file's bytes are the request's raw body, so a video doesn't travel as JSON; its name is the
+/// `x-file-name` header, URI-encoded.
 #[tauri::command]
-pub async fn upload_attachment(
+pub async fn attach_file(
     app: AppHandle,
     request: tauri::ipc::Request<'_>,
-) -> Result<UploadedAttachment, ErrorMessage> {
+) -> Result<AttachedFile, ErrorMessage> {
     let invalid = |message: &str| ErrorMessage::new("invalid_attachment", message);
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err(invalid("The file didn't arrive as bytes."));
@@ -274,7 +275,7 @@ pub async fn upload_attachment(
         .unwrap_or_default();
     let bytes = bytes.clone();
     with_core(app, move |core| {
-        core.upload_attachment(repository_id, number, &name, &bytes)
+        core.attach_file(repository_id, number, &name, &bytes)
     })
     .await
 }

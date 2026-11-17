@@ -61,7 +61,7 @@ pub fn run() {
             commands::disk_usage,
             commands::compact_database,
             commands::cached_attachments,
-            commands::upload_attachment,
+            commands::attach_file,
             commands::follow_pull_request,
             commands::unfollow_pull_request,
             commands::review_data,
