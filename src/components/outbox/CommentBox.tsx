@@ -43,7 +43,7 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
       }),
     onError: setError,
   });
-  const uploading = attach.uploading > 0;
+  const adding = attach.adding > 0;
 
   useLayoutEffect(() => {
     const element = area.current;
@@ -54,7 +54,7 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
   }, [body]);
 
   const submit = async (how: "queue" | "send") => {
-    if (busy || !body.trim() || uploading) return;
+    if (busy || !body.trim() || adding) return;
     if (how === "send" && readOnly) {
       setError(READ_ONLY_TITLE);
       return;
@@ -123,7 +123,7 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
               <Kbd>⌘↵</Kbd> queue <Kbd>⌘⇧↵</Kbd> send now
             </span>
             <Button
-              disabled={busy !== null || !body.trim() || offline || readOnly || uploading}
+              disabled={busy !== null || !body.trim() || offline || readOnly || adding}
               title={
                 readOnly
                   ? READ_ONLY_TITLE
@@ -137,8 +137,8 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
             </Button>
             <Button
               variant="primary"
-              disabled={busy !== null || !body.trim() || uploading}
-              title={uploading ? "Wait for the upload to finish" : "Queue (⌘↵)"}
+              disabled={busy !== null || !body.trim() || adding}
+              title={adding ? "Wait until the file is added" : "Queue (⌘↵)"}
               onClick={() => void submit("queue")}
             >
               {busy === "queue" ? "Queueing…" : "Queue"}

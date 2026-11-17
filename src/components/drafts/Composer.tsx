@@ -79,7 +79,7 @@ export function Composer({
   }, [focusSerial]);
 
   const save = async () => {
-    if (busy || attach.uploading > 0) return;
+    if (busy || attach.adding > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -184,11 +184,11 @@ export function Composer({
           </Button>
           <Button
             variant="primary"
-            disabled={busy || !body.trim() || attach.uploading > 0}
-            title={attach.uploading > 0 ? "Wait for the upload to finish" : "Save draft (⌘↵)"}
+            disabled={busy || !body.trim() || attach.adding > 0}
+            title={attach.adding > 0 ? "Wait until the file is added" : "Save draft (⌘↵)"}
             onClick={() => void save()}
           >
-            {busy ? "Saving…" : attach.uploading > 0 ? "Uploading…" : saveLabel}
+            {busy ? "Saving…" : attach.adding > 0 ? "Adding…" : saveLabel}
           </Button>
         </div>
       </div>

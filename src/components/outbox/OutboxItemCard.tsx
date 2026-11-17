@@ -160,7 +160,7 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const [error, setError] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const attach = useAttach({ area, update: setBody, onError: setError });
-  const uploading = attach.uploading > 0;
+  const adding = attach.adding > 0;
 
   useLayoutEffect(() => {
     const element = area.current;
@@ -180,7 +180,7 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
     item.kind === "reply" && follow ? (item.action ?? actionFor(resolved)) : null;
 
   const save = async () => {
-    if (busy || !body.trim() || uploading) return;
+    if (busy || !body.trim() || adding) return;
     setBusy(true);
     setError(null);
     try {
@@ -238,10 +238,10 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
         <Button onClick={onDone}>Cancel</Button>
         <Button
           variant="primary"
-          disabled={busy || !body.trim() || uploading}
+          disabled={busy || !body.trim() || adding}
           onClick={() => void save()}
         >
-          {busy ? "Saving…" : uploading ? "Uploading…" : "Update"}
+          {busy ? "Saving…" : adding ? "Adding…" : "Update"}
         </Button>
       </div>
     </div>

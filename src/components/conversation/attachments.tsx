@@ -9,7 +9,9 @@ import {
 } from "../../lib/core";
 
 /**
- * Images and videos attached to comments, shown from this Mac (story 187). In markdown an
+ * Images and videos attached to comments, shown from this Mac (story 187), and those put into
+ * the comments you write (story 194; `https://attachments.reviewer.invalid/<key>` until they're
+ * uploaded). In markdown an
  * attachment is a link with the asset's uuid (`https://github.com/user-attachments/assets/<uuid>`),
  * which on a private repository only opens in a browser logged in to github.com. Following a PR
  * downloads the files, and so does refreshing it (⌘R; R13, see `reviewer-core`'s `attachments`);
@@ -17,6 +19,8 @@ import {
  */
 
 const SIGNED_HOST = "private-user-images.githubusercontent.com";
+/** Where a file put into a comment box is linked until it's uploaded (story 194). */
+const LOCAL_HOST = "attachments.reviewer.invalid";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SIGNED_FILE = /^\d+-([0-9a-f-]{36})\.(?:png|jpe?g|gif|webp|svg|mp4|mov|webm)$/i;
 
@@ -48,6 +52,9 @@ export function attachmentKey(url: string | null | undefined): string | null {
     }
     if (segments.length === 5 && third === "assets" && /^\d+$/.test(fourth)) return uuid(fifth);
     return null;
+  }
+  if (host === LOCAL_HOST && parsed.protocol === "https:") {
+    return segments.length === 1 ? uuid(segments[0]) : null;
   }
   if (host === SIGNED_HOST && parsed.protocol === "https:") {
     return uuid(SIGNED_FILE.exec(segments[segments.length - 1] ?? "")?.[1]);

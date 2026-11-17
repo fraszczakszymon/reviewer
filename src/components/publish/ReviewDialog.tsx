@@ -205,7 +205,7 @@ export function ReviewDialog({
 
   const blocked = preview?.blocked ?? null;
   const canPublish =
-    !!preview && !blocked && !offline && !publishing && attach.uploading === 0;
+    !!preview && !blocked && !offline && !publishing && attach.adding === 0;
 
   const publish = async () => {
     if (!canPublish) return;

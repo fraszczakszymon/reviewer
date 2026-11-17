@@ -65,7 +65,7 @@ export function ReplyBox({
       }),
     onError: setError,
   });
-  const uploading = attach.uploading > 0;
+  const adding = attach.adding > 0;
 
   useLayoutEffect(() => {
     const element = area.current;
@@ -85,7 +85,7 @@ export function ReplyBox({
   }, []);
 
   const submit = async (how: "queue" | "send") => {
-    if (busy || !draft.body.trim() || uploading) return;
+    if (busy || !draft.body.trim() || adding) return;
     if (how === "send" && readOnly) {
       setError(READ_ONLY_TITLE);
       return;
@@ -185,7 +185,7 @@ export function ReplyBox({
             Cancel
           </Button>
           <Button
-            disabled={busy !== null || !draft.body.trim() || offline || readOnly || uploading}
+            disabled={busy !== null || !draft.body.trim() || offline || readOnly || adding}
             title={
               readOnly
                 ? READ_ONLY_TITLE
@@ -199,8 +199,8 @@ export function ReplyBox({
           </Button>
           <Button
             variant="primary"
-            disabled={busy !== null || !draft.body.trim() || uploading}
-            title={uploading ? "Wait for the upload to finish" : "Queue (⌘↵)"}
+            disabled={busy !== null || !draft.body.trim() || adding}
+            title={adding ? "Wait until the file is added" : "Queue (⌘↵)"}
             onClick={() => void submit("queue")}
           >
             {busy === "queue" ? "Queueing…" : "Queue"}

@@ -13,10 +13,10 @@ import { CurrentPr } from "../pr/currentPr";
 
 /**
  * Images and videos in the comments you write (story 194). Pasting or dropping one into a comment
- * box, or picking it with Attach, uploads it to GitHub right away (W11), as github.com does, and
- * puts the markdown that shows it where the caret was; `![Uploading name…]()` holds its place
- * meanwhile. The core keeps the file on this Mac too, so the preview (and the comment, once
- * published) shows it from here, on a private repository as well.
+ * box, or picking it with Attach, keeps it on this Mac (offline too) and puts the markdown that
+ * shows it where the caret was; `![Adding name…]()` holds its place meanwhile. It links the file
+ * here (`https://attachments.reviewer.invalid/<key>`), so the preview shows it; publishing (or
+ * Send now) uploads it to GitHub (W11) and sends GitHub's link instead.
  *
  * Text wins over a picture of it: a paste with several lines of text (a spreadsheet's cells,
  * rich text, which also put an image on the clipboard) pastes the text.
@@ -61,8 +61,8 @@ function insertBlock(text: string, at: number, block: string): { text: string; e
 export interface Attach {
   /** Inside a PR view: files can be attached. */
   available: boolean;
-  /** Uploads still running; the box shouldn't save while there are any. */
-  uploading: number;
+  /** Files still being kept; the box shouldn't save while there are any. */
+  adding: number;
   /** For the textarea. */
   onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => void;
   onDragOver: (event: DragEvent<HTMLTextAreaElement>) => void;
@@ -84,7 +84,7 @@ export function useAttach({
   onError: (message: string | null) => void;
 }): Attach {
   const pr = useContext(CurrentPr);
-  const [uploading, setUploading] = useState(0);
+  const [adding, setAdding] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   // The latest callbacks, for uploads that finish after a render.
   const latest = useRef({ update, onError });
@@ -123,9 +123,9 @@ export function useAttach({
     const placeholders: string[] = [];
     const uploads = files.map((file) => {
       const name = nameOf(file);
-      let placeholder = `![Uploading ${name}…]()`;
+      let placeholder = `![Adding ${name}…]()`;
       for (let n = 2; current.includes(placeholder) || placeholders.includes(placeholder); n++) {
-        placeholder = `![Uploading ${name} (${n})…]()`;
+        placeholder = `![Adding ${name} (${n})…]()`;
       }
       placeholders.push(placeholder);
       return { file, name, placeholder };
@@ -143,17 +143,17 @@ export function useAttach({
       area.current?.setSelectionRange(landed.caret, landed.caret);
     });
     for (const { file, name, placeholder } of uploads) {
-      setUploading((count) => count + 1);
+      setAdding((count) => count + 1);
       core
-        .uploadAttachment(pr.repositoryId, pr.number, name, file)
+        .attachFile(pr.repositoryId, pr.number, name, file)
         .then(
-          (uploaded) => settle(placeholder, uploaded.markdown),
+          (attached) => settle(placeholder, attached.markdown),
           (error) => {
             settle(placeholder, "");
             latest.current.onError(errorMessage(error));
           },
         )
-        .finally(() => setUploading((count) => count - 1));
+        .finally(() => setAdding((count) => count - 1));
     }
   };
 
@@ -161,7 +161,7 @@ export function useAttach({
 
   return {
     available: pr !== null,
-    uploading,
+    adding,
     onPaste: (event) => {
       const files = filesOf(event.clipboardData?.files).filter(isMedia);
       if (!pr || files.length === 0) return;
@@ -208,11 +208,11 @@ export function AttachButton({ attach }: { attach: Attach }) {
       <button
         type="button"
         onClick={attach.pick}
-        title="Attach an image or video (or paste or drop one into the box). It's uploaded to GitHub right away."
+        title="Attach an image or video (or paste or drop one into the box). It stays on this Mac until you publish."
         className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-medium text-muted hover:bg-fg/10 hover:text-fg"
       >
         <PaperclipIcon size={13} />
-        {attach.uploading > 0 ? "Uploading…" : "Attach"}
+        {attach.adding > 0 ? "Adding…" : "Attach"}
       </button>
     </>
   );

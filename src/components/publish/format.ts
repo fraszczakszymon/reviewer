@@ -18,6 +18,8 @@ export function progressText(progress: PublishProgress): string {
   switch (progress.step) {
     case "checking":
       return "Checking the PR on GitHub…";
+    case "uploading":
+      return "Uploading images and videos…";
     case "replacing":
       return "Replacing your pending review from github.com…";
     case "starting":

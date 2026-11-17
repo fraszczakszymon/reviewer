@@ -243,14 +243,15 @@ export type AttachmentKind = "image" | "video";
  * day later. */
 export type AttachmentStatus = "stored" | "tooLarge" | "failed";
 
-/** An image or video uploaded for a comment (W11), and the markdown that shows it. */
-export interface UploadedAttachment {
-  /** `https://github.com/user-attachments/assets/<uuid>`. */
-  url: string;
-  /** The attachment cache's key; null if GitHub's link has none. */
-  key: string | null;
+/**
+ * An image or video put into a comment box (story 194): kept on this Mac, linked as
+ * `https://attachments.reviewer.invalid/<key>` until publishing (or Send now) uploads it (W11).
+ */
+export interface AttachedFile {
+  /** Its key in the attachment cache. */
+  key: string;
   kind: AttachmentKind;
-  /** `![name](url)` for an image; the link on its own for a video. */
+  /** `![name](link)` for an image; the link on its own for a video. */
   markdown: string;
 }
 
@@ -1068,6 +1069,7 @@ export interface PublishedReview {
 
 export type PublishProgress =
   | { step: "checking" }
+  | { step: "uploading" }
   | { step: "replacing" }
   | { step: "starting" }
   | { step: "posting"; index: number; total: number }
@@ -1530,13 +1532,14 @@ export const core = {
   /** Rewrites the database without its free space; then measures again. */
   compactDatabase: () => call<DiskUsage>("compact_database"),
   /**
-   * Uploads an image or video for a comment on PR `number` (W11): the file's bytes go as the
-   * request's raw body (a video would be too big as JSON), its name and the PR as headers.
+   * Keeps an image or video put into a comment box on PR `number` on this Mac, until the comment
+   * is published (works offline). The file's bytes go as the request's raw body (a video would be
+   * too big as JSON), its name and the PR as headers.
    */
-  uploadAttachment: async (repositoryId: RepositoryId, number: number, name: string, file: Blob) => {
+  attachFile: async (repositoryId: RepositoryId, number: number, name: string, file: Blob) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     try {
-      return await invoke<UploadedAttachment>("upload_attachment", bytes, {
+      return await invoke<AttachedFile>("attach_file", bytes, {
         headers: {
           "x-repository-id": String(repositoryId),
           "x-pr-number": String(number),
