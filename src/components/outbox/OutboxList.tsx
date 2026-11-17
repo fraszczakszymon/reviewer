@@ -10,6 +10,7 @@ import { useReadOnly } from "../../lib/githubAccess";
 import { useOffline } from "../publish/online";
 import { OutboxItemCard } from "./OutboxItemCard";
 import { useAllOutbox } from "./store";
+import { CurrentPr } from "../pr/currentPr";
 
 interface PrKey {
   repositoryId: RepositoryId;
@@ -83,13 +84,16 @@ function Group({
           {count} queued
         </span>
       </div>
-      <ul className="mt-2 space-y-2">
-        {group.items.map((item) => (
-          <li key={item.id}>
-            <OutboxItemCard item={item} offline={offline} context />
-          </li>
-        ))}
-      </ul>
+      {/* Outside the PR's view: editing an item still says which PR (attachments). */}
+      <CurrentPr.Provider value={{ repositoryId: group.repositoryId, number: group.number }}>
+        <ul className="mt-2 space-y-2">
+          {group.items.map((item) => (
+            <li key={item.id}>
+              <OutboxItemCard item={item} offline={offline} context />
+            </li>
+          ))}
+        </ul>
+      </CurrentPr.Provider>
     </div>
   );
 }

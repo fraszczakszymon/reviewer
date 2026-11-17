@@ -10,6 +10,7 @@ import type { FollowedPr, PullRequestDrafts, RepositoryId } from "../../lib/core
 import { OutboxSection } from "../outbox/OutboxList";
 import { openDraftTriage } from "../triage/store";
 import { IconButton, Kbd } from "../ui";
+import { CurrentPr } from "../pr/currentPr";
 import { Composer } from "./Composer";
 import { DraftCard } from "./DraftRow";
 import { draftLocation, shortHead } from "./format";
@@ -171,58 +172,63 @@ function DraftsPanel({
                     onOpenPr({ repositoryId: group.repositoryId, number: group.number })
                   }
                 />
-                <ul className="mt-2 space-y-2">
-                  {group.drafts.map((draft) => (
-                    <li key={draft.id}>
-                      <p
-                        className="mb-1 truncate font-mono text-xs text-muted"
-                        title={`${draft.path} · ${draftLocation(draft)}`}
-                      >
-                        {draft.path}
-                      </p>
-                      {editing === draft.id ? (
-                        <Composer
-                          title={`Edit draft · ${draftLocation(draft)}`}
-                          textKey={`edit:${draft.id}`}
-                          texts={texts}
-                          initial={draft.body}
-                          outsideDiff={draft.outsideDiff}
-                          saveLabel="Update draft"
-                          onSave={async (body) => {
-                            await draftActions.update(draft.id, body);
-                            texts.delete(`edit:${draft.id}`);
-                            setEditing(null);
-                          }}
-                          onCancel={() => {
-                            texts.delete(`edit:${draft.id}`);
-                            setEditing(null);
-                          }}
-                        />
-                      ) : (
-                        <DraftCard
-                          draft={draft}
-                          compact
-                          stale={draft.headOid !== group.pinnedHeadOid && !draft.general}
-                          onEdit={() => setEditing(draft.id)}
-                          onDelete={() => draftActions.remove(draft.id)}
-                          extra={
-                            <button
-                              type="button"
-                              className="h-6 rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10"
-                              title="Show it in the PR's diff"
-                              onClick={() => {
-                                onOpenPr({ repositoryId: draft.repositoryId, number: draft.number });
-                                requestDraftReveal(draft);
-                              }}
-                            >
-                              Show
-                            </button>
-                          }
-                        />
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                {/* Outside the PR's view: its comment boxes still say which PR (attachments). */}
+                <CurrentPr.Provider
+                  value={{ repositoryId: group.repositoryId, number: group.number }}
+                >
+                  <ul className="mt-2 space-y-2">
+                    {group.drafts.map((draft) => (
+                      <li key={draft.id}>
+                        <p
+                          className="mb-1 truncate font-mono text-xs text-muted"
+                          title={`${draft.path} · ${draftLocation(draft)}`}
+                        >
+                          {draft.path}
+                        </p>
+                        {editing === draft.id ? (
+                          <Composer
+                            title={`Edit draft · ${draftLocation(draft)}`}
+                            textKey={`edit:${draft.id}`}
+                            texts={texts}
+                            initial={draft.body}
+                            outsideDiff={draft.outsideDiff}
+                            saveLabel="Update draft"
+                            onSave={async (body) => {
+                              await draftActions.update(draft.id, body);
+                              texts.delete(`edit:${draft.id}`);
+                              setEditing(null);
+                            }}
+                            onCancel={() => {
+                              texts.delete(`edit:${draft.id}`);
+                              setEditing(null);
+                            }}
+                          />
+                        ) : (
+                          <DraftCard
+                            draft={draft}
+                            compact
+                            stale={draft.headOid !== group.pinnedHeadOid && !draft.general}
+                            onEdit={() => setEditing(draft.id)}
+                            onDelete={() => draftActions.remove(draft.id)}
+                            extra={
+                              <button
+                                type="button"
+                                className="h-6 rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10"
+                                title="Show it in the PR's diff"
+                                onClick={() => {
+                                  onOpenPr({ repositoryId: draft.repositoryId, number: draft.number });
+                                  requestDraftReveal(draft);
+                                }}
+                              >
+                                Show
+                              </button>
+                            }
+                          />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </CurrentPr.Provider>
               </section>
             );
           })
