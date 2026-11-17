@@ -9,6 +9,8 @@
 //! - No credentials at all: no stdout, exit code 4, stderr mentions `gh auth login`.
 //! - Bad or expired token: HTTP 401 `Bad credentials`.
 //! - Network failure: no stdout, stderr `error connecting to api.github.com`.
+//! - A body read from stdin goes without a length unless a `Content-Length` header gives it;
+//!   the upload host (W11) refuses it then (`HTTP 400: Bad Content-Length`).
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -215,6 +217,9 @@ impl Transport for GhTransport {
 
     fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
         let url = format!("{UPLOAD_HOST}/{}", path.trim_start_matches('/'));
+        // The upload host refuses a body without a length (`Bad Content-Length`), and gh can't
+        // tell one read from stdin: it takes it from this header.
+        let length = format!("Content-Length: {}", bytes.len());
         let args = [
             "api",
             "--include",
@@ -222,6 +227,8 @@ impl Transport for GhTransport {
             "POST",
             "--header",
             "Content-Type: application/octet-stream",
+            "--header",
+            &length,
             "--input",
             "-",
             &url,

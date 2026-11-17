@@ -226,6 +226,8 @@ fn w11_posts_the_files_bytes_to_the_upload_host() {
             "POST",
             "--header",
             "Content-Type: application/octet-stream",
+            "--header",
+            &format!("Content-Length: {}", bytes.len()),
             "--input",
             "-",
             "https://uploads.github.com/user-attachments/assets?name=Screen+Shot.png&content_type=image%2Fpng&repository_id=900001",
