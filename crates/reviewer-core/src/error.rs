@@ -132,6 +132,11 @@ pub enum CoreError {
     #[error("{message}")]
     InvalidLlmSettings { message: String },
 
+    /// A file that can't be attached to a comment (not an image or video, too big, not what its
+    /// name says), phrased for the user.
+    #[error("{message}")]
+    InvalidAttachment { message: String },
+
     /// The GitHub credentials can't write (a token without Pull requests: write), so publishing
     /// and "Send now" are refused. Drafts and queued items still save.
     #[error(
@@ -198,6 +203,7 @@ impl CoreError {
             Self::OutboxItemNotFound { .. } => "outbox_item_not_found",
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
             Self::InvalidLlmSettings { .. } => "invalid_llm_settings",
+            Self::InvalidAttachment { .. } => "invalid_attachment",
             Self::ReadOnly => "read_only",
             Self::LlmNotConfigured => "llm_not_configured",
             Self::Llm { .. } => "llm",

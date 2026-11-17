@@ -79,7 +79,7 @@ pub use adopt::{AdoptedReview, PendingReviewCheck};
 pub use assignees::{Assignable, AssigneeChange};
 pub use attachments::{
     AttachmentFetchError, AttachmentFetcher, AttachmentKind, AttachmentStatus, CachedAttachment,
-    HttpAttachmentFetcher,
+    HttpAttachmentFetcher, MAX_UPLOAD_IMAGE_BYTES, MAX_UPLOAD_VIDEO_BYTES, UploadedAttachment,
 };
 pub use audit::AuditEntry;
 pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};

@@ -30,6 +30,7 @@
 
 mod fetch;
 mod store;
+mod upload;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,6 +41,7 @@ use serde::Serialize;
 
 pub use fetch::{AttachmentFetchError, AttachmentFetcher, HttpAttachmentFetcher};
 pub use reviewer_github::AttachmentKind;
+pub use upload::{MAX_UPLOAD_IMAGE_BYTES, MAX_UPLOAD_VIDEO_BYTES, UploadedAttachment};
 
 use store::{Row, Status};
 

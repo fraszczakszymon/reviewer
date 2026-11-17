@@ -3,6 +3,10 @@
 //! GitHub's uploads (no network), kept on disk, and read offline. Too-large files are recorded
 //! and never downloaded again; offline downloads are retried on the next sync, failed ones a day
 //! later; none of it ever fails the sync.
+//!
+//! Uploads (W11): an image or video pasted into a comment box is uploaded to the PR's repository
+//! and kept in the same cache, so the comment shows it from this Mac; files GitHub wouldn't take
+//! are refused before anything is sent.
 
 mod support;
 
@@ -12,10 +16,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reviewer_core::{
     AttachmentFetchError, AttachmentFetcher, AttachmentKind, AttachmentStatus, CachedAttachment,
-    Core, RepositoryId, SyncReport, SyncStatus,
+    Core, CoreError, RepositoryId, SyncReport, SyncStatus,
 };
 use reviewer_github::fake::{FakeGitHub, NewThread};
-use reviewer_github::{Error as GitHubError, OperationId, PrRef, ReviewState};
+use reviewer_github::{
+    Error as GitHubError, GitHub, OperationId, Permission, PrRef, ReviewState, UploadAttachment,
+    WriteRequest,
+};
 use reviewer_testkit::write;
 use support::scenario::Scenario;
 
@@ -525,4 +532,175 @@ fn the_background_sync_downloads_no_attachments() {
         statuses(&t.core, &[SCREENSHOT]),
         [(SCREENSHOT.to_owned(), AttachmentStatus::Stored)]
     );
+}
+
+// ─── Uploads (W11) ──────────────────────────────────────────────────────────────────────────────
+
+fn uploads(github: &FakeGitHub) -> Vec<UploadAttachment> {
+    github
+        .writes()
+        .into_iter()
+        .filter_map(|write| match write.request {
+            WriteRequest::UploadAttachment(upload) => Some(upload),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_pasted_image_or_video_is_uploaded_and_shows_from_this_mac() {
+    let t = setup(|_, _| {});
+    let database_id =
+        t.s.github
+            .repository(&t.pr.repo)
+            .unwrap()
+            .database_id
+            .unwrap();
+    t.s.github.clear_log();
+
+    let image = t
+        .core
+        .upload_attachment(t.id, 1, "/Users/me/Desktop/Screen Shot.png", PNG)
+        .unwrap();
+    assert_eq!(image.kind, AttachmentKind::Image);
+    assert!(
+        image
+            .url
+            .starts_with("https://github.com/user-attachments/assets/")
+    );
+    assert_eq!(image.markdown, format!("![Screen Shot]({})", image.url));
+    let video = t.core.upload_attachment(t.id, 1, "demo.MP4", MP4).unwrap();
+    assert_eq!(video.kind, AttachmentKind::Video);
+    // A video embeds as its link on a line of its own.
+    assert_eq!(video.markdown, video.url);
+
+    assert_eq!(
+        uploads(&t.s.github),
+        vec![
+            UploadAttachment {
+                repository_database_id: database_id,
+                name: "Screen Shot.png".into(),
+                content_type: "image/png".into(),
+                bytes: PNG.len() as u64,
+            },
+            UploadAttachment {
+                repository_database_id: database_id,
+                name: "demo.MP4".into(),
+                content_type: "video/mp4".into(),
+                bytes: MP4.len() as u64,
+            },
+        ]
+    );
+    // This Mac shows them without downloading anything.
+    let image_key = image.key.clone().unwrap();
+    let keys = [image_key.as_str(), video.key.as_deref().unwrap()];
+    let stored = cached(&t.core, &keys);
+    assert_eq!(
+        stored
+            .iter()
+            .map(|a| (a.status, a.kind))
+            .collect::<Vec<_>>(),
+        vec![
+            (AttachmentStatus::Stored, Some(AttachmentKind::Image)),
+            (AttachmentStatus::Stored, Some(AttachmentKind::Video)),
+        ]
+    );
+    assert_eq!(
+        std::fs::read(stored[0].path.as_ref().unwrap()).unwrap(),
+        PNG
+    );
+    assert_eq!(stored[1].content_type.as_deref(), Some("video/mp4"));
+
+    // A comment that shows it, once published and refreshed, downloads nothing.
+    t.s.github.add_reply(
+        &t.s.github
+            .add_thread(&t.pr, NewThread::line("fix.txt", 1, "Looks off").by("dave"))
+            .thread_id,
+        "erin",
+        &format!("Like this?\n\n{}", image.markdown),
+    );
+    refresh_at(&t, hour(1));
+    assert_eq!(t.fetcher.take_requests(), Vec::<String>::new());
+
+    let audit = t.core.audit_log(10).unwrap();
+    let entry = audit.iter().find(|e| e.operation == "W11").unwrap();
+    assert_eq!(
+        entry.repository.as_deref(),
+        Some(t.pr.repo.to_string().as_str())
+    );
+    assert_eq!(entry.number, Some(1));
+    assert_eq!(
+        entry.summary,
+        "upload demo.MP4 (video/mp4, 1 KB) for a comment"
+    );
+    assert_eq!(entry.result, video.url);
+}
+
+#[test]
+fn files_github_wouldnt_take_are_refused_before_anything_is_sent() {
+    let t = setup(|_, _| {});
+    let refused = |name: &str, bytes: &[u8]| match t.core.upload_attachment(t.id, 1, name, bytes) {
+        Err(CoreError::InvalidAttachment { message }) => message,
+        other => panic!("{name}: {other:?}"),
+    };
+    assert_eq!(
+        refused("notes.txt", b"hello"),
+        "notes.txt can't be attached: only images (PNG, JPEG, GIF, WebP, SVG) and videos (MP4, MOV, WebM) can."
+    );
+    assert_eq!(
+        refused("shot.png", b"<!DOCTYPE html>"),
+        "shot.png isn't the image its name says (PNG)."
+    );
+    let mut huge = PNG.to_vec();
+    huge.resize(11 * 1024 * 1024, 0);
+    assert_eq!(
+        refused("huge.png", &huge),
+        "huge.png is 11 MB; GitHub takes images up to 10 MB."
+    );
+    assert_eq!(refused("empty.gif", b""), "empty.gif is empty.");
+    assert!(t.s.github.writes().is_empty());
+    assert!(t.s.github.reads().is_empty());
+}
+
+#[test]
+fn an_upload_github_refuses_says_why_and_offline_says_so() {
+    let t = setup(|_, _| {});
+    // Read access: GitHub wouldn't take it, so it isn't sent.
+    t.s.github
+        .set_permission(&t.pr.repo, Some(Permission::Read));
+    let error = t
+        .core
+        .upload_attachment(t.id, 1, "shot.png", PNG)
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "Reviewer couldn't attach shot.png: GitHub only takes images and videos from people who can write to {}.",
+            t.pr.repo
+        )
+    );
+    assert!(uploads(&t.s.github).is_empty());
+
+    // GitHub didn't say (a GitHub App's token), and then refused it.
+    t.s.github.set_permission(&t.pr.repo, None);
+    let error = t
+        .core
+        .upload_attachment(t.id, 1, "shot.png", PNG)
+        .unwrap_err();
+    assert!(
+        error.to_string().starts_with(&format!(
+            "Reviewer couldn't attach shot.png: GitHub refused the upload to {}.",
+            t.pr.repo
+        )),
+        "{error}"
+    );
+    assert_eq!(uploads(&t.s.github).len(), 1);
+
+    t.s.github
+        .set_permission(&t.pr.repo, Some(Permission::Write));
+    t.s.github.set_offline(true);
+    assert!(matches!(
+        t.core.upload_attachment(t.id, 1, "shot.png", PNG),
+        Err(CoreError::Offline { .. })
+    ));
 }

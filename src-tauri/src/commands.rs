@@ -5,6 +5,7 @@
 
 use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
+use reviewer_core::UploadedAttachment;
 use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
@@ -240,6 +241,60 @@ pub async fn cached_attachments(
     keys: Vec<String>,
 ) -> Result<Vec<CachedAttachment>, ErrorMessage> {
     with_core(app, move |core| core.cached_attachments(&keys)).await
+}
+
+/// Uploads an image or video pasted or dropped into a comment box on PR `x-pr-number` of
+/// repository `x-repository-id` (W11). The file's bytes are the request's raw body, so a video
+/// doesn't travel as JSON; its name is the `x-file-name` header, URI-encoded.
+#[tauri::command]
+pub async fn upload_attachment(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<UploadedAttachment, ErrorMessage> {
+    let invalid = |message: &str| ErrorMessage::new("invalid_attachment", message);
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(invalid("The file didn't arrive as bytes."));
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    };
+    let repository_id = header("x-repository-id")
+        .and_then(|id| id.parse().ok())
+        .map(RepositoryId)
+        .ok_or_else(|| invalid("Which repository the file is for is missing."))?;
+    let number: u64 = header("x-pr-number")
+        .and_then(|number| number.parse().ok())
+        .ok_or_else(|| invalid("Which PR the file is for is missing."))?;
+    let name = header("x-file-name")
+        .and_then(|name| uri_decode(&name))
+        .unwrap_or_default();
+    let bytes = bytes.clone();
+    with_core(app, move |core| {
+        core.upload_attachment(repository_id, number, &name, &bytes)
+    })
+    .await
+}
+
+/// `decodeURIComponent`: `%XX` escapes to UTF-8. `None` when they don't make text.
+fn uri_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 // ─── Followed PRs ───────────────────────────────────────────────────────────

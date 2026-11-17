@@ -24,7 +24,7 @@ use reviewer_github::{
     Error as GitHubError, GitHub, PendingReview, PrPoll, PrRef, PullRequestDetails,
     PullRequestSummary, Reactions, ReplyNow, RepoRef, RepositoryInfo, Review, ReviewThread,
     SearchFilter, SetAssigned, SetReaction, SetThreadResolved, StartReview, StartedReview,
-    SubmitReview, SubmittedReview, ThreadResolution, Viewer,
+    SubmitReview, SubmittedReview, ThreadResolution, UploadAttachment, UploadedAttachment, Viewer,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -226,6 +226,14 @@ impl GitHub for GitHubSlot {
     }
     fn set_reaction(&self, input: &SetReaction) -> GhResult<Reactions> {
         self.note(self.current().set_reaction(input))
+    }
+    // Not noted: the upload host refusing a token says nothing about writing to PRs.
+    fn upload_attachment(
+        &self,
+        input: &UploadAttachment,
+        bytes: &[u8],
+    ) -> GhResult<UploadedAttachment> {
+        self.current().upload_attachment(input, bytes)
     }
 }
 

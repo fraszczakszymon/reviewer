@@ -270,6 +270,12 @@ pub(crate) fn summarize(request: &WriteRequest) -> String {
             reaction_name(i.content),
             i.subject_id
         ),
+        WriteRequest::UploadAttachment(i) => format!(
+            "upload {} ({}, {} KB) for a comment",
+            i.name,
+            i.content_type,
+            i.bytes.div_ceil(1024)
+        ),
     }
 }
 
