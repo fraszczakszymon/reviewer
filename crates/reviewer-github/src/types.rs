@@ -155,6 +155,8 @@ impl Permission {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepositoryInfo {
     pub id: String,
+    /// The numeric id REST and uploads use (`None` when GitHub didn't say).
+    pub database_id: Option<u64>,
     /// The canonical `owner/name` (GitHub follows renames).
     pub repo: RepoRef,
     /// `None` for an empty repository.
@@ -751,4 +753,26 @@ pub struct SetAssigned {
 pub struct Assignment {
     pub pull_request_id: String,
     pub assignees: Vec<Assignee>,
+}
+
+/// W11: an image or video to upload, so a comment can show it (GitHub's own paste and drop do
+/// the same). The file's bytes travel next to it, not in it: this is what the audit log keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UploadAttachment {
+    /// The repository's numeric id ([`RepositoryInfo::database_id`]): the upload belongs to it,
+    /// so on a private repository only people who can see the repository can open it.
+    pub repository_database_id: u64,
+    /// The file's name (`screenshot.png`).
+    pub name: String,
+    /// Its media type (`image/png`).
+    pub content_type: String,
+    /// Its size in bytes.
+    pub bytes: u64,
+}
+
+/// What W11 made: the link to put in the comment's markdown
+/// (`https://github.com/user-attachments/assets/<uuid>`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UploadedAttachment {
+    pub url: String,
 }

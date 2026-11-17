@@ -66,6 +66,12 @@ pub trait GitHub {
     fn set_assigned(&self, input: &SetAssigned) -> Result<Assignment>;
     /// W10.
     fn set_reaction(&self, input: &SetReaction) -> Result<Reactions>;
+    /// W11: uploads `bytes` (`input` describes them) and returns the link a comment shows it by.
+    fn upload_attachment(
+        &self,
+        input: &UploadAttachment,
+        bytes: &[u8],
+    ) -> Result<UploadedAttachment>;
 }
 
 /// A write, as passed to the [`WriteObserver`] and recorded by the fake.
@@ -81,6 +87,7 @@ pub enum WriteRequest {
     AddPrComment(AddPrComment),
     SetAssigned(SetAssigned),
     SetReaction(SetReaction),
+    UploadAttachment(UploadAttachment),
 }
 
 impl WriteRequest {
@@ -96,6 +103,7 @@ impl WriteRequest {
             WriteRequest::AddPrComment(_) => OperationId::W8,
             WriteRequest::SetAssigned(_) => OperationId::W9,
             WriteRequest::SetReaction(_) => OperationId::W10,
+            WriteRequest::UploadAttachment(_) => OperationId::W11,
         }
     }
 }

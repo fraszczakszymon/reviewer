@@ -25,7 +25,9 @@
 //! - Attachments (R13): [`FakeGitHub::add_attachment`] uploads an image or video. R13 then hands
 //!   out a signed link to it, with a fresh `jwt` on every read, for any subject whose body links
 //!   it (`https://github.com/user-attachments/assets/<uuid>`); [`FakeGitHub::attachment_file`]
-//!   serves such a link's bytes, as `private-user-images.githubusercontent.com` would.
+//!   serves such a link's bytes, as `private-user-images.githubusercontent.com` would. W11
+//!   uploads one the same way (images and videos only, to a repository you can write to; any
+//!   other answers "not found", as GitHub does), keyed `00000000-0000-4000-8000-<number>`.
 //! - Scripting helpers (`push`, `add_thread`, `merge`, …) act as "someone else" and are not
 //!   recorded as writes or reads, and injected failures don't apply to them. They panic on
 //!   unknown repositories, PRs or threads, since that is a mistake in the test's setup.
@@ -800,6 +802,7 @@ impl FakeGitHub {
         let mut st = self.lock();
         let info = RepositoryInfo {
             id: st.id("R"),
+            database_id: Some(4_000 + st.repos.len() as u64),
             repo: repo.clone(),
             default_branch: Some(default_branch.to_owned()),
             viewer_permission: Some(Permission::Write),
@@ -1818,6 +1821,55 @@ impl GitHub for FakeGitHub {
                 })
             },
             |r| r.subject_id.clone(),
+        )
+    }
+
+    fn upload_attachment(
+        &self,
+        input: &UploadAttachment,
+        bytes: &[u8],
+    ) -> Result<UploadedAttachment> {
+        self.write(
+            WriteRequest::UploadAttachment(input.clone()),
+            |st| {
+                // Like GitHub, a repository you can't write to answers "not found".
+                let writable = st.repos.iter().any(|r| {
+                    r.info.database_id == Some(input.repository_database_id)
+                        && matches!(
+                            r.info.viewer_permission,
+                            Some(Permission::Admin | Permission::Maintain | Permission::Write)
+                        )
+                });
+                if !writable {
+                    return Err(Error::NotFound {
+                        message: "Not Found".into(),
+                    });
+                }
+                let extension = input
+                    .name
+                    .rsplit_once('.')
+                    .map(|(_, extension)| extension.to_ascii_lowercase())
+                    .unwrap_or_default();
+                let kind = AttachmentKind::of_extension(&extension).ok_or_else(|| Error::Http {
+                    status: 422,
+                    message: "We don't support that file type.".into(),
+                })?;
+                let number = 700_000 + st.attachments.len() as u64;
+                let key = format!("00000000-0000-4000-8000-{number:012x}");
+                st.attachments.insert(
+                    key.clone(),
+                    Attachment {
+                        number,
+                        extension,
+                        kind,
+                        bytes: bytes.to_vec(),
+                    },
+                );
+                Ok(UploadedAttachment {
+                    url: format!("https://github.com/user-attachments/assets/{key}"),
+                })
+            },
+            |u| u.url.clone(),
         )
     }
 

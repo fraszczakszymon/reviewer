@@ -191,7 +191,66 @@ fn r2_repository() {
     assert_eq!(info.default_branch.as_deref(), Some("main"));
     assert_eq!(info.viewer_permission, Some(Permission::Read));
     assert!(info.id.starts_with("R_"));
+    assert_eq!(info.database_id, Some(900001));
     assert_eq!(gh.variables(1), json!({"owner": "acme", "name": "widgets"}));
+}
+
+fn upload(name: &str, bytes: &[u8]) -> UploadAttachment {
+    UploadAttachment {
+        repository_database_id: 900001,
+        name: name.into(),
+        content_type: "image/png".into(),
+        bytes: bytes.len() as u64,
+    }
+}
+
+#[test]
+fn w11_posts_the_files_bytes_to_the_upload_host() {
+    let mut gh = FakeGh::new();
+    gh.ok("w11_upload.http");
+    let bytes = b"\x89PNG\r\n\x1a\nsynthetic";
+    let uploaded = gh
+        .client()
+        .upload_attachment(&upload("Screen Shot.png", bytes), bytes)
+        .unwrap();
+    assert_eq!(
+        uploaded.url,
+        "https://github.com/user-attachments/assets/0b5e2c1d-3f4a-4b6c-8d7e-9f0a1b2c3d4e"
+    );
+    assert_eq!(
+        gh.args(1),
+        [
+            "api",
+            "--include",
+            "--method",
+            "POST",
+            "--header",
+            "Content-Type: application/octet-stream",
+            "--input",
+            "-",
+            "https://uploads.github.com/user-attachments/assets?name=Screen+Shot.png&content_type=image%2Fpng&repository_id=900001",
+        ]
+    );
+    assert_eq!(fs::read(gh.path("req-1.stdin")).unwrap(), bytes);
+}
+
+#[test]
+fn w11_refused_is_not_found_and_nothing_is_sent_for_a_bad_request() {
+    let mut gh = FakeGh::new();
+    gh.failed("w11_not_found.http", "Not Found (HTTP 404)");
+    let bytes = b"synthetic";
+    let err = gh
+        .client()
+        .upload_attachment(&upload("shot.png", bytes), bytes)
+        .unwrap_err();
+    assert!(matches!(err, Error::NotFound { .. }), "{err:?}");
+    // Described as something other than what's given: refused before gh runs.
+    let err = gh
+        .client()
+        .upload_attachment(&upload("shot.png", b"other size"), bytes)
+        .unwrap_err();
+    assert!(matches!(err, Error::InvalidInput(_)), "{err:?}");
+    assert_eq!(gh.calls(), 1);
 }
 
 #[test]

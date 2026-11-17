@@ -70,7 +70,7 @@ pub const VIEWER: &str = "query Viewer { viewer { login } }";
 pub const REPOSITORY: &str = "
 query Repository($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    id nameWithOwner url isPrivate isFork viewerPermission
+    id databaseId nameWithOwner url isPrivate isFork viewerPermission
     defaultBranchRef { name }
   }
 }";

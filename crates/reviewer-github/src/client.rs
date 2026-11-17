@@ -353,7 +353,36 @@ pub(crate) fn validate_write(request: &WriteRequest) -> Result<()> {
             need(&i.user_id, "user id")
         }
         WriteRequest::SetReaction(i) => need(&i.subject_id, "comment id"),
+        WriteRequest::UploadAttachment(i) => {
+            need(&i.name, "file name")?;
+            need(&i.content_type, "media type")?;
+            if i.repository_database_id == 0 {
+                return Err(Error::InvalidInput("repository id must not be 0".into()));
+            }
+            if i.bytes == 0 {
+                return Err(Error::InvalidInput("the file is empty".into()));
+            }
+            Ok(())
+        }
     }
+}
+
+/// W11's path and query on the upload host.
+fn upload_path(input: &UploadAttachment) -> Result<String> {
+    let url = reqwest::Url::parse_with_params(
+        "https://uploads.github.com/user-attachments/assets",
+        &[
+            ("name", input.name.as_str()),
+            ("content_type", input.content_type.as_str()),
+            ("repository_id", &input.repository_database_id.to_string()),
+        ],
+    )
+    .map_err(|e| Error::InvalidInput(e.to_string()))?;
+    Ok(format!(
+        "{}?{}",
+        url.path().trim_start_matches('/'),
+        url.query().unwrap_or("")
+    ))
 }
 
 impl<T: Transport> GitHub for Client<T> {
@@ -742,5 +771,37 @@ impl<T: Transport> GitHub for Client<T> {
             |data| created_comment(&data, "/addComment/commentEdge/node", "W8"),
             |c| &c.comment_id,
         )
+    }
+
+    fn upload_attachment(
+        &self,
+        input: &UploadAttachment,
+        bytes: &[u8],
+    ) -> Result<UploadedAttachment> {
+        let request = WriteRequest::UploadAttachment(input.clone());
+        validate_write(&request)?;
+        if bytes.len() as u64 != input.bytes {
+            return Err(Error::InvalidInput(format!(
+                "{} bytes described, {} given",
+                input.bytes,
+                bytes.len()
+            )));
+        }
+        let result = upload_path(input)
+            .and_then(|path| self.transport.upload(&path, bytes))
+            .and_then(|body| {
+                let url = body
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .filter(|url| url.starts_with("https://"))
+                    .ok_or_else(|| Error::malformed("W11", "no asset url"))?;
+                Ok(UploadedAttachment {
+                    url: url.to_owned(),
+                })
+            });
+        if let Some(observer) = &self.observer {
+            observer.on_write(&request, result.as_ref().map(|u| u.url.as_str()));
+        }
+        result
     }
 }

@@ -22,7 +22,12 @@ use crate::error::{Error, Result};
 use crate::transport::{HttpResponse, Method, Transport, interpret_response, snippet};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
+/// A video can take a while on a slow connection.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const HOSTNAME: &str = "github.com";
+/// GitHub's upload host. `gh api` sends the github.com login to it (it treats every
+/// `*.github.com` host as github.com).
+const UPLOAD_HOST: &str = "https://uploads.github.com";
 
 #[derive(Debug, Clone)]
 pub struct GhTransport {
@@ -72,6 +77,15 @@ impl GhTransport {
     }
 
     fn run(&self, args: &[&str], stdin: Option<Vec<u8>>) -> Result<GhOutput> {
+        self.run_for(args, stdin, self.timeout)
+    }
+
+    fn run_for(
+        &self,
+        args: &[&str],
+        stdin: Option<Vec<u8>>,
+        timeout: Duration,
+    ) -> Result<GhOutput> {
         let program = self.locate_gh()?;
         let mut cmd = Command::new(&program);
         cmd.args(args)
@@ -105,7 +119,7 @@ impl GhTransport {
         let stdout = read_in_background(child.stdout.take());
         let stderr = read_in_background(child.stderr.take());
 
-        let deadline = Instant::now() + self.timeout;
+        let deadline = Instant::now() + timeout;
         let mut nap = Duration::from_millis(2);
         let status = loop {
             match child.try_wait() {
@@ -113,7 +127,7 @@ impl GhTransport {
                 Ok(None) if Instant::now() >= deadline => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(Error::Timeout(self.timeout));
+                    return Err(Error::Timeout(timeout));
                 }
                 Ok(None) => {
                     std::thread::sleep(nap);
@@ -196,6 +210,27 @@ impl Transport for GhTransport {
             None => None,
         };
         let out = self.run(&args, stdin)?;
+        interpret_output(out, false)
+    }
+
+    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
+        let url = format!("{UPLOAD_HOST}/{}", path.trim_start_matches('/'));
+        let args = [
+            "api",
+            "--include",
+            "--method",
+            "POST",
+            "--header",
+            "Content-Type: application/octet-stream",
+            "--input",
+            "-",
+            &url,
+        ];
+        let out = self.run_for(
+            &args,
+            Some(bytes.to_vec()),
+            UPLOAD_TIMEOUT.max(self.timeout),
+        )?;
         interpret_output(out, false)
     }
 }

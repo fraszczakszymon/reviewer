@@ -144,6 +144,8 @@ impl From<ViewerData> for Viewer {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Repository {
     id: String,
+    #[serde(default)]
+    database_id: Option<u64>,
     name_with_owner: String,
     url: String,
     is_private: bool,
@@ -162,6 +164,7 @@ impl Repository {
         })?;
         Ok(RepositoryInfo {
             id: self.id,
+            database_id: self.database_id,
             repo,
             default_branch: self.default_branch_ref.map(|r| r.name),
             viewer_permission: self.viewer_permission,

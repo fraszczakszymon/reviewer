@@ -36,6 +36,10 @@ pub trait Transport {
     /// Calls a REST endpoint (`path` relative to the API root, e.g. `repos/o/r`). Returns the
     /// decoded JSON body, or `Value::Null` for an empty body.
     fn rest(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Value>;
+
+    /// POSTs a file's bytes to GitHub's upload host (`uploads.github.com`); `path` includes the
+    /// query (e.g. `user-attachments/assets?name=…`). Returns the decoded JSON body.
+    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value>;
 }
 
 impl<T: Transport + ?Sized> Transport for &T {
@@ -45,6 +49,9 @@ impl<T: Transport + ?Sized> Transport for &T {
     fn rest(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Value> {
         (**self).rest(method, path, body)
     }
+    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
+        (**self).upload(path, bytes)
+    }
 }
 
 impl<T: Transport + ?Sized> Transport for Box<T> {
@@ -53,6 +60,9 @@ impl<T: Transport + ?Sized> Transport for Box<T> {
     }
     fn rest(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Value> {
         (**self).rest(method, path, body)
+    }
+    fn upload(&self, path: &str, bytes: &[u8]) -> Result<Value> {
+        (**self).upload(path, bytes)
     }
 }
 

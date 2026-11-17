@@ -192,6 +192,43 @@ fn rest_uses_method_path_and_json_body() {
 }
 
 #[test]
+fn uploads_post_the_files_bytes_with_the_token() {
+    let stub = Stub::serving(&["w11_upload.http"]);
+    let bytes = b"synthetic image bytes";
+    let uploaded = stub
+        .client()
+        .upload_attachment(
+            &UploadAttachment {
+                repository_database_id: 900001,
+                name: "shot.png".into(),
+                content_type: "image/png".into(),
+                bytes: bytes.len() as u64,
+            },
+            bytes,
+        )
+        .unwrap();
+    assert!(
+        uploaded
+            .url
+            .starts_with("https://github.com/user-attachments/assets/")
+    );
+    let requests = stub.requests();
+    assert_eq!(
+        requests[0].request_line,
+        "POST /user-attachments/assets?name=shot.png&content_type=image%2Fpng&repository_id=900001 HTTP/1.1"
+    );
+    assert_eq!(
+        requests[0].header("authorization"),
+        Some(format!("Bearer {TOKEN}").as_str())
+    );
+    assert_eq!(
+        requests[0].header("content-type"),
+        Some("application/octet-stream")
+    );
+    assert_eq!(requests[0].body.as_bytes(), bytes);
+}
+
+#[test]
 fn debug_output_hides_the_token() {
     let transport = PatTransport::new(TOKEN).unwrap();
     assert!(!format!("{transport:?}").contains(TOKEN));
