@@ -3,11 +3,12 @@ import { FileDiffIcon } from "@primer/octicons-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
+import { AttachButton, useAttach } from "../conversation/attach";
 import { Button, Kbd } from "../ui";
 
 /**
  * The comment box: write (or edit) a draft's markdown, preview it, and save with `⌘↵` or cancel
- * with `Esc`. Its text lives in `texts` under `textKey` as well as in the box, so the box can
+ * with `Esc`. Images and videos pasted, dropped or attached are uploaded at once (`attach.tsx`). Its text lives in `texts` under `textKey` as well as in the box, so the box can
  * unmount (scrolled out of the virtualized stream) and come back with it; `Esc` keeps it there
  * for the next time the box opens on the same lines, the Cancel button drops it.
  */
@@ -46,6 +47,16 @@ export function Composer({
     setBody(value);
     texts.set(textKey, value);
   };
+  const attach = useAttach({
+    area,
+    update: (edit) =>
+      setBody((current) => {
+        const next = edit(current);
+        texts.set(textKey, next);
+        return next;
+      }),
+    onError: setError,
+  });
 
   // Grow with the text; the stream measures the row again when it resizes.
   useLayoutEffect(() => {
@@ -68,7 +79,7 @@ export function Composer({
   }, [focusSerial]);
 
   const save = async () => {
-    if (busy) return;
+    if (busy || attach.uploading > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -137,13 +148,17 @@ export function Composer({
             ref={area}
             value={body}
             onChange={(event) => change(event.target.value)}
+            onPaste={attach.onPaste}
+            onDragOver={attach.onDragOver}
+            onDrop={attach.onDrop}
             rows={3}
-            placeholder="Leave a comment (markdown). It stays on this Mac until you publish."
+            placeholder="Leave a comment (markdown; paste or drop images and videos). It stays on this Mac until you publish."
             className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
           />
         )}
         {error && <p className="selectable mt-1.5 text-xs text-danger">{error}</p>}
         <div className="mt-2 flex items-center gap-2">
+          <AttachButton attach={attach} />
           {suggestionLines && (
             <button
               type="button"
@@ -169,11 +184,11 @@ export function Composer({
           </Button>
           <Button
             variant="primary"
-            disabled={busy || !body.trim()}
-            title="Save draft (⌘↵)"
+            disabled={busy || !body.trim() || attach.uploading > 0}
+            title={attach.uploading > 0 ? "Wait for the upload to finish" : "Save draft (⌘↵)"}
             onClick={() => void save()}
           >
-            {busy ? "Saving…" : saveLabel}
+            {busy ? "Saving…" : attach.uploading > 0 ? "Uploading…" : saveLabel}
           </Button>
         </div>
       </div>

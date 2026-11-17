@@ -20,6 +20,7 @@ import {
   threadPlace,
 } from "./format";
 import { outboxActions } from "./store";
+import { AttachButton, useAttach } from "../conversation/attach";
 
 export function OutboxItemCard({
   item,
@@ -158,6 +159,8 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
+  const attach = useAttach({ area, update: setBody, onError: setError });
+  const uploading = attach.uploading > 0;
 
   useLayoutEffect(() => {
     const element = area.current;
@@ -177,7 +180,7 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
     item.kind === "reply" && follow ? (item.action ?? actionFor(resolved)) : null;
 
   const save = async () => {
-    if (busy || !body.trim()) return;
+    if (busy || !body.trim() || uploading) return;
     setBusy(true);
     setError(null);
     try {
@@ -209,11 +212,15 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
         ref={area}
         value={body}
         onChange={(event) => setBody(event.target.value)}
+        onPaste={attach.onPaste}
+        onDragOver={attach.onDragOver}
+        onDrop={attach.onDrop}
         rows={3}
         className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
       />
       {error && <p className="selectable mt-1.5 text-xs text-danger">{error}</p>}
       <div className="mt-2 flex items-center gap-2">
+        <AttachButton attach={attach} />
         {item.kind === "reply" && (
           <label className="flex items-center gap-1.5 text-xs text-muted">
             <input
@@ -229,8 +236,12 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
           <Kbd>⌘↵</Kbd> save <Kbd>Esc</Kbd> cancel
         </span>
         <Button onClick={onDone}>Cancel</Button>
-        <Button variant="primary" disabled={busy || !body.trim()} onClick={() => void save()}>
-          {busy ? "Saving…" : "Update"}
+        <Button
+          variant="primary"
+          disabled={busy || !body.trim() || uploading}
+          onClick={() => void save()}
+        >
+          {busy ? "Saving…" : uploading ? "Uploading…" : "Update"}
         </Button>
       </div>
     </div>

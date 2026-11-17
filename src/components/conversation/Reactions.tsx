@@ -2,28 +2,19 @@
  * Reactions under a comment (a conversation comment, a review, a thread comment): GitHub's emoji
  * with their counts, yours highlighted (`ReactionPills`, nothing when there are none). Clicking one
  * adds or takes back yours (W10, online only); the smiley (`AddReaction`, in the comment's header
- * on hover, and after the pills) opens the eight to pick from. The PR comes from `ReactionsPr`, which the PR view
+ * on hover, and after the pills) opens the eight to pick from. The PR comes from `CurrentPr`, which the PR view
  * provides, so the Discussions tab and the threads in the diff both have it.
  */
 import { SmileyIcon } from "@primer/octicons-react";
 import clsx from "clsx";
-import { createContext, useContext, useEffect, useState } from "react";
-import {
-  core,
-  errorMessage,
-  type Reaction,
-  type ReactionContent,
-  type RepositoryId,
-} from "../../lib/core";
+import { useContext, useEffect, useState } from "react";
+import { core, errorMessage, type Reaction, type ReactionContent } from "../../lib/core";
 import { AnchoredPopover } from "../popover";
 import { useOffline } from "../publish/online";
 import { notifyThreadsChanged } from "../threads/store";
 import { focusRing } from "../ui";
+import { CurrentPr } from "../pr/currentPr";
 
-/** The PR whose comments the reactions are on; null outside a PR view (read-only). */
-export const ReactionsPr = createContext<{ repositoryId: RepositoryId; number: number } | null>(
-  null,
-);
 
 /** GitHub's eight, in its order. */
 const EMOJI: Record<ReactionContent, { emoji: string; name: string }> = {
@@ -53,7 +44,8 @@ export interface ReactionsState {
 }
 
 export function useReactions(subjectId: string, reactions: Reaction[]): ReactionsState {
-  const pr = useContext(ReactionsPr);
+  // The PR whose comments they are; null outside a PR view (read-only).
+  const pr = useContext(CurrentPr);
   const offline = useOffline();
   const [shown, setShown] = useState(reactions);
   useEffect(() => setShown(reactions), [reactions]);

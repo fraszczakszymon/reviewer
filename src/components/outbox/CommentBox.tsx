@@ -14,6 +14,7 @@ import { Button, Kbd } from "../ui";
 import { OFFLINE_SEND_TITLE, submitKey } from "./format";
 import { OutboxItemCard } from "./OutboxItemCard";
 import { outboxActions } from "./store";
+import { AttachButton, useAttach } from "../conversation/attach";
 
 /** What's written in each PR's comment box. */
 const written = new Map<string, string>();
@@ -32,6 +33,17 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
     setBodyState(value);
     written.set(key, value);
   };
+  const attach = useAttach({
+    area,
+    update: (edit) =>
+      setBodyState((current) => {
+        const next = edit(current);
+        written.set(key, next);
+        return next;
+      }),
+    onError: setError,
+  });
+  const uploading = attach.uploading > 0;
 
   useLayoutEffect(() => {
     const element = area.current;
@@ -42,7 +54,7 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
   }, [body]);
 
   const submit = async (how: "queue" | "send") => {
-    if (busy || !body.trim()) return;
+    if (busy || !body.trim() || uploading) return;
     if (how === "send" && readOnly) {
       setError(READ_ONLY_TITLE);
       return;
@@ -95,6 +107,9 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
             ref={area}
             value={body}
             onChange={(event) => setBody(event.target.value)}
+            onPaste={attach.onPaste}
+            onDragOver={attach.onDragOver}
+            onDrop={attach.onDrop}
             rows={2}
             placeholder="Comment on the PR (markdown). Queued comments are posted after your next review."
             className="selectable block min-h-[3rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
@@ -103,11 +118,12 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
           <div className="mt-2 flex items-center gap-2">
             <CommentIcon size={13} className="text-subtle" />
             <span className="text-xs text-muted">Top-level comment</span>
+            <AttachButton attach={attach} />
             <span className="ml-auto flex items-center gap-1 text-2xs text-subtle">
               <Kbd>⌘↵</Kbd> queue <Kbd>⌘⇧↵</Kbd> send now
             </span>
             <Button
-              disabled={busy !== null || !body.trim() || offline || readOnly}
+              disabled={busy !== null || !body.trim() || offline || readOnly || uploading}
               title={
                 readOnly
                   ? READ_ONLY_TITLE
@@ -121,8 +137,8 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
             </Button>
             <Button
               variant="primary"
-              disabled={busy !== null || !body.trim()}
-              title="Queue (⌘↵)"
+              disabled={busy !== null || !body.trim() || uploading}
+              title={uploading ? "Wait for the upload to finish" : "Queue (⌘↵)"}
               onClick={() => void submit("queue")}
             >
               {busy === "queue" ? "Queueing…" : "Queue"}

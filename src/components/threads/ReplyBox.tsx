@@ -10,6 +10,7 @@ import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage, type Thread, type ThreadAction } from "../../lib/core";
 import { Markdown } from "../conversation/Markdown";
+import { AttachButton, useAttach } from "../conversation/attach";
 import { READ_ONLY_TITLE, useReadOnly } from "../../lib/githubAccess";
 import { OFFLINE_SEND_TITLE, actionFor, actionLabel, submitKey } from "../outbox/format";
 import { Button, Kbd } from "../ui";
@@ -54,6 +55,17 @@ export function ReplyBox({
     setDraft(next);
     written.set(thread.id, next);
   };
+  const attach = useAttach({
+    area,
+    update: (edit) =>
+      setDraft((current) => {
+        const next = { ...current, body: edit(current.body) };
+        written.set(thread.id, next);
+        return next;
+      }),
+    onError: setError,
+  });
+  const uploading = attach.uploading > 0;
 
   useLayoutEffect(() => {
     const element = area.current;
@@ -73,7 +85,7 @@ export function ReplyBox({
   }, []);
 
   const submit = async (how: "queue" | "send") => {
-    if (busy || !draft.body.trim()) return;
+    if (busy || !draft.body.trim() || uploading) return;
     if (how === "send" && readOnly) {
       setError(READ_ONLY_TITLE);
       return;
@@ -135,6 +147,9 @@ export function ReplyBox({
             ref={area}
             value={draft.body}
             onChange={(event) => change({ ...draft, body: event.target.value })}
+            onPaste={attach.onPaste}
+            onDragOver={attach.onDragOver}
+            onDrop={attach.onDrop}
             rows={3}
             placeholder="Reply (markdown). Queued replies go out inside your next review."
             className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
@@ -142,6 +157,7 @@ export function ReplyBox({
         )}
         {error && <p className="selectable mt-1.5 text-xs text-danger">{error}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2">
+          <AttachButton attach={attach} />
           {canAct && (
             <label
               className="flex items-center gap-1.5 text-xs text-muted"
@@ -169,7 +185,7 @@ export function ReplyBox({
             Cancel
           </Button>
           <Button
-            disabled={busy !== null || !draft.body.trim() || offline || readOnly}
+            disabled={busy !== null || !draft.body.trim() || offline || readOnly || uploading}
             title={
               readOnly
                 ? READ_ONLY_TITLE
@@ -183,8 +199,8 @@ export function ReplyBox({
           </Button>
           <Button
             variant="primary"
-            disabled={busy !== null || !draft.body.trim()}
-            title="Queue (⌘↵)"
+            disabled={busy !== null || !draft.body.trim() || uploading}
+            title={uploading ? "Wait for the upload to finish" : "Queue (⌘↵)"}
             onClick={() => void submit("queue")}
           >
             {busy === "queue" ? "Queueing…" : "Queue"}

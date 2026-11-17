@@ -29,6 +29,7 @@ import {
 } from "../../lib/core";
 import { refreshAccessStatus } from "../../lib/githubAccess";
 import { Markdown } from "../conversation/Markdown";
+import { AttachButton, useAttach } from "../conversation/attach";
 import { notifyDraftsChanged, usePrDrafts } from "../drafts/store";
 import { OutboxPreview, outboxSummary } from "../outbox/OutboxPreview";
 import { notifyOutboxChanged, usePrOutbox } from "../outbox/store";
@@ -89,6 +90,17 @@ export function ReviewDialog({
     setSummaryState(value);
     summaries.set(key, value);
   };
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const attach = useAttach({
+    area,
+    update: (edit) =>
+      setSummaryState((current) => {
+        const next = edit(current);
+        summaries.set(key, next);
+        return next;
+      }),
+    onError: setAttachError,
+  });
   const setEvent = (value: ReviewEvent) => {
     setEventState(value);
     events.set(key, value);
@@ -192,7 +204,8 @@ export function ReviewDialog({
   }, [adopted]);
 
   const blocked = preview?.blocked ?? null;
-  const canPublish = !!preview && !blocked && !offline && !publishing;
+  const canPublish =
+    !!preview && !blocked && !offline && !publishing && attach.uploading === 0;
 
   const publish = async () => {
     if (!canPublish) return;
@@ -280,6 +293,7 @@ export function ReviewDialog({
             <div className="mb-1 flex items-center gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Summary</h3>
               <span className="ml-auto flex items-center gap-0.5">
+                {!publishing && <AttachButton attach={attach} />}
                 <Tab selected={writing} onClick={() => setWriting(true)}>
                   Write
                 </Tab>
@@ -289,15 +303,23 @@ export function ReviewDialog({
               </span>
             </div>
             {writing ? (
-              <textarea
-                ref={area}
-                value={summary}
-                disabled={publishing}
-                onChange={(change) => setSummary(change.target.value)}
-                rows={3}
-                placeholder="Leave a summary (markdown, optional with comments)."
-                className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
-              />
+              <>
+                <textarea
+                  ref={area}
+                  value={summary}
+                  disabled={publishing}
+                  onChange={(change) => setSummary(change.target.value)}
+                  onPaste={attach.onPaste}
+                  onDragOver={attach.onDragOver}
+                  onDrop={attach.onDrop}
+                  rows={3}
+                  placeholder="Leave a summary (markdown, optional with comments)."
+                  className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
+                />
+                {attachError && (
+                  <p className="selectable mt-1.5 text-xs text-danger">{attachError}</p>
+                )}
+              </>
             ) : (
               <div className="min-h-[4.5rem] rounded border border-separator bg-window px-3 py-2">
                 {preview?.body.trim() ? (

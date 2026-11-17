@@ -243,6 +243,17 @@ export type AttachmentKind = "image" | "video";
  * day later. */
 export type AttachmentStatus = "stored" | "tooLarge" | "failed";
 
+/** An image or video uploaded for a comment (W11), and the markdown that shows it. */
+export interface UploadedAttachment {
+  /** `https://github.com/user-attachments/assets/<uuid>`. */
+  url: string;
+  /** The attachment cache's key; null if GitHub's link has none. */
+  key: string | null;
+  kind: AttachmentKind;
+  /** `![name](url)` for an image; the link on its own for a video. */
+  markdown: string;
+}
+
 /** What this Mac has of one attachment, by key (the asset's uuid, lower-cased). */
 export interface CachedAttachment {
   key: string;
@@ -1518,6 +1529,24 @@ export const core = {
   diskUsage: () => call<DiskUsage>("disk_usage"),
   /** Rewrites the database without its free space; then measures again. */
   compactDatabase: () => call<DiskUsage>("compact_database"),
+  /**
+   * Uploads an image or video for a comment on PR `number` (W11): the file's bytes go as the
+   * request's raw body (a video would be too big as JSON), its name and the PR as headers.
+   */
+  uploadAttachment: async (repositoryId: RepositoryId, number: number, name: string, file: Blob) => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    try {
+      return await invoke<UploadedAttachment>("upload_attachment", bytes, {
+        headers: {
+          "x-repository-id": String(repositoryId),
+          "x-pr-number": String(number),
+          "x-file-name": encodeURIComponent(name),
+        },
+      });
+    } catch (error) {
+      throw toCoreError(error);
+    }
+  },
   /** What this Mac has of these attachments (works offline); keys never seen are left out. */
   cachedAttachments: (keys: string[]) =>
     call<CachedAttachment[]>("cached_attachments", { keys }),

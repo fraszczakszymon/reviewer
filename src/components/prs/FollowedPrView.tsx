@@ -11,7 +11,7 @@ import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader, usePrRefresh } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { useReviewDialog } from "../publish/ReviewButton";
-import { ReactionsPr } from "../conversation/Reactions";
+import { CurrentPr } from "../pr/currentPr";
 import { ChangesView } from "../structure/ChangesView";
 import { useMarkOpened, usePrThreads } from "../threads/store";
 import { ThreadOutboxContext, useThreadOutbox } from "../threads/ThreadOutbox";
@@ -141,8 +141,8 @@ export function FollowedPrView({
   useMarkOpened(pr, active, prThreads.generation, onSeen);
   const comments = conversationCount(conversation, prThreads.threads);
 
-  // Reactions under comments, in the Discussions tab and the diff's threads.
-  const reactionsPr = useMemo(
+  // For reactions under comments and attachments in comment boxes, wherever they are in the view.
+  const currentPr = useMemo(
     () => ({ repositoryId: pr.repositoryId, number: pr.number }),
     [pr.repositoryId, pr.number],
   );
@@ -239,7 +239,7 @@ export function FollowedPrView({
   };
 
   return (
-    <ReactionsPr.Provider value={reactionsPr}>
+    <CurrentPr.Provider value={currentPr}>
     <div className="flex h-full min-h-0 flex-col">
       <PrHeader
         pr={pr}
@@ -307,6 +307,6 @@ export function FollowedPrView({
       </ThreadOutboxContext.Provider>
       {review.element}
     </div>
-    </ReactionsPr.Provider>
+    </CurrentPr.Provider>
   );
 }
