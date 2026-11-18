@@ -11,7 +11,9 @@
  *   diffs, progress and lines left for the toolbar;
  * - review threads and outdated ones, drafts and the comment box (`c`), open in editor (`o`);
  * - `j`/`k` (hunks), `v` (apply and move on) and `f` (the current hunk's file in full, or back).
- *   `n`/`p` differ (files or nodes): the hosts add them;
+ *   `j`/`k` walk the visits first (`visits.ts`: back to where `v` or a jump came from, and
+ *   forward again), then move on in the order. `n`/`p` differ (files or nodes): the hosts add
+ *   them (`walkVisits` serves the tree view's);
  * - one hunk at a time (a global preference): the stream shows only the current stop, and the
  *   stop shown is the focus (`streamProps`, which the hosts pass to `DiffStream`);
  * - the right-click menu (`onContextMenu`, on the stream's container): copy a link or permalink
@@ -83,6 +85,7 @@ import {
 import { useOpenInEditor, type RowEditor } from "./openInEditor";
 import { usePreference, FULL_FILES_BY_DEFAULT, ONE_HUNK_AT_A_TIME } from "./preferences";
 import { foldsLines, withReopened, type ReopenedRowContext } from "./reopened";
+import { NO_VISITS, replaceVisit, sameFocus, visit, walk, type Visits } from "./visits";
 import {
   blockKey,
   fileProgress,
@@ -199,6 +202,12 @@ export interface ReviewStream<M extends ArrangedModel> {
   setFocus: (focus: Focus | null) => void;
   /** Expands or collapses an item; expanding brings its header to the top. */
   toggleCollapsed: (file: number) => void;
+  /**
+   * Goes to the visit `step` away from the current one (`visits.ts`), the nearest in another item
+   * with `newItem` (an item collapsed since opens). False when there is none, or when the focus
+   * isn't in view (keys then move on from what is).
+   */
+  walkVisits: (step: 1 | -1, newItem?: boolean) => boolean;
   comments: RowComments | null;
   editor: RowEditor | null;
   /** Rendered over the stream: the open-in-editor toast. */
@@ -298,6 +307,10 @@ export function useReviewStream<M extends ArrangedModel>({
   const [oneHunk] = usePreference(ONE_HUNK_AT_A_TIME, false);
   const [states, setStates] = useState<Record<number, FileState>>({});
   const [focus, setFocus] = useState<Focus | null>(null);
+  /** Where the reviewer went (`visits.ts`). */
+  const visits = useRef<Visits>(NO_VISITS);
+  /** The next focus is the current visit laid out anew (`f`), not a new visit. */
+  const relaidOut = useRef(false);
   /** Where `v` moves to once the stream shows the hunk it just applied, or the hunk `f` stays on
    * (`offset`: where it was, below the pinned headers). */
   const [scrollTarget, setScrollTarget] = useState<(Focus & { offset?: number }) | null>(null);
@@ -756,6 +769,7 @@ export function useReviewStream<M extends ArrangedModel>({
       const next = other ? (swapped ? items.files[item] : other) : file;
       const target = at === null ? null : findHunk(next, shownFile(file, state).hunks[at], true);
       if (target === null && !other) return;
+      relaidOut.current = true;
       setFocus({ file: item, hunk: target });
       setScrollTarget({ file: item, hunk: target, offset: offset ?? undefined });
     },
@@ -1063,7 +1077,69 @@ export function useReviewStream<M extends ArrangedModel>({
     setRevealFile(null);
   }, [model, revealFile]);
 
-  // j/k: hunks (and items shown as a single item); v: apply and move on. In stream order.
+  // Every focus is a visit (`f` lays the current one out anew); another diff (a revision, hiding
+  // whitespace) starts over.
+  const diffKey = `${view.commits.mergeBase}..${view.commits.head} ${JSON.stringify(view.options)}`;
+  useEffect(() => {
+    visits.current = NO_VISITS;
+  }, [diffKey]);
+  useEffect(() => {
+    if (focus) {
+      visits.current = relaidOut.current
+        ? replaceVisit(visits.current, focus)
+        : visit(visits.current, focus);
+    }
+    relaidOut.current = false;
+  }, [focus]);
+
+  const walkVisits = useCallback(
+    (step: 1 | -1, newItem = false) => {
+      const stream = streamRef.current;
+      const model = arrangedRef.current;
+      const { focus } = latest.current;
+      if (!stream || !model || !focus) return false;
+      const { stops, fileRows, fileEnds, rows } = model;
+      const fileEnd = (file: number) => fileEnds?.[file] ?? fileRows[file + 1] ?? rows.length;
+      const hasRows = (file: number) =>
+        fileRows[file] !== undefined && fileRows[file] < fileEnd(file);
+      // Only from the focus while any of it is in view: keys move on from what is, otherwise.
+      const index = stops.findIndex((stop) => sameFocus(stop, focus));
+      const inView =
+        index >= 0
+          ? stream.isRangeVisible(
+              stops[index].row,
+              Math.min(stops[index + 1]?.row ?? rows.length, fileEnd(stops[index].file)) - 1,
+            )
+          : focus.hunk === null &&
+            hasRows(focus.file) &&
+            stream.isRangeVisible(fileRows[focus.file], fileRows[focus.file]);
+      if (!inView) return false;
+      const collapsed = (file: number) => !!shownStatesRef.current[file]?.collapsed;
+      const available = (entry: Focus) =>
+        stops.some((stop) => sameFocus(stop, entry)) ||
+        // An item's header, or a hunk of an item collapsed since (viewed): it opens.
+        (hasRows(entry.file) && (entry.hunk === null || collapsed(entry.file)));
+      const target = walk(visits.current, step, available, newItem);
+      if (!target) return false;
+      visits.current = { ...visits.current, at: target.at };
+      const { file, hunk } = target.focus;
+      const stop = stops.find((stop) => sameFocus(stop, target.focus));
+      focusStop(file, hunk);
+      if (stop && hunk !== null) {
+        stream.scrollToRow(stop.row);
+      } else if (stop || hunk === null) {
+        stream.scrollToFile(file);
+      } else {
+        expandItem(file);
+        setScrollTarget({ file, hunk });
+      }
+      return true;
+    },
+    [focusStop, expandItem],
+  );
+
+  // j/k: hunks (and items shown as a single item); v: apply and move on. In stream order, after
+  // the visits.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1088,6 +1164,8 @@ export function useReviewStream<M extends ArrangedModel>({
         );
 
       if (event.key === "j" || event.key === "k") {
+        // Back to where a jump came from (and forward again) first.
+        if (walkVisits(event.key === "j" ? 1 : -1)) return;
         let target: Stop | undefined;
         if (current && visible) {
           target = stops[event.key === "j" ? index + 1 : index - 1];
@@ -1158,6 +1236,7 @@ export function useReviewStream<M extends ArrangedModel>({
     onToggleFullFile,
     fullFileAvailable,
     focusStop,
+    walkVisits,
   ]);
 
   // The right-click menu: links to the line (or the selected lines) and the file, the path.
@@ -1280,6 +1359,7 @@ export function useReviewStream<M extends ArrangedModel>({
     focusStop,
     setFocus,
     toggleCollapsed,
+    walkVisits,
     comments,
     editor,
     overlay: (

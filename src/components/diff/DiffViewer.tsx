@@ -20,7 +20,9 @@
  * lines left to apply (`linesLeft.tsx`).
  *
  * Keyboard: `j`/`k` move between hunks, `n`/`p` between files, `v` applies the current hunk and
- * moves to the next unapplied one, `⌥` (held) peeks.
+ * moves to the next unapplied one, `⌥` (held) peeks. `j`/`k` and `n`/`p` walk back through where
+ * you went first (after `v` or a jump, back to where you came from) and forward again, then move
+ * on in path order (`visits.ts`).
  *
  * With `drafts` (ticket 12), lines can be commented: the gutter's "+", line selection and `c`
  * open a comment box, and the PR's drafts show inline (see `../drafts/useComments.ts`).
@@ -281,7 +283,7 @@ function LoadedDiff({
     onProgress,
     links,
   });
-  const { model, streamRef, context, focus, setFocus } = stream;
+  const { model, streamRef, context, focus, setFocus, walkVisits } = stream;
   useViewedFoldReport(stream.viewed, null, onViewedFold);
   const [activeFile, setActiveFile] = useState(0);
 
@@ -293,7 +295,8 @@ function LoadedDiff({
     [setFocus, streamRef],
   );
 
-  // n/p: files (j/k and v are the shared stream's).
+  // n/p: files (j/k and v are the shared stream's), the visited ones first: back to the file a
+  // jump came from (where you were in it), forward again, then on in path order.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -302,6 +305,7 @@ function LoadedDiff({
       const handle = streamRef.current;
       if (!handle || (event.key !== "n" && event.key !== "p")) return;
       event.preventDefault();
+      if (walkVisits(event.key === "n" ? 1 : -1, true)) return;
       const { fileRows, rows } = model;
       const fileEnd = (file: number) => (fileRows[file + 1] ?? rows.length) - 1;
       const focusedFile = focus?.file;
@@ -319,7 +323,7 @@ function LoadedDiff({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, model, focus, activeFile, jumpToFile, streamRef]);
+  }, [active, model, focus, activeFile, jumpToFile, streamRef, walkVisits]);
 
   return (
     <div className="relative flex min-h-0 flex-1">

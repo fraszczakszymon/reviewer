@@ -12,7 +12,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 
 - Per change block, not per file; a viewed hunk reads as the resulting code (faint tint), so the file turns into final code as you go; ⌥ peeks at the diff (36–42).
 - Keyed on content, so it survives rebases, retargets and squash-merges, and carries across PRs in the repository with an "applied in #N" badge (43–48).
-- A block that changed since you viewed it shows a diff of the diffs: only what changed since then (25, 174).
+- A block that changed since you viewed it shows a diff of the diffs: only what changed since then (25, 174); one that only moved to a renamed file stays viewed (195).
 - Progress as a percentage, a ring, hunks and lines left; viewed files collapse, and expand or collapse together (42, 142, 173).
 - `v`: view the hunk and jump to the next unviewed one (40).
 - A generated or lock file counts as one change, viewed in one go ("N hunks, viewed as one"), so a regenerated lockfile doesn't outweigh the real changes.
@@ -34,6 +34,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - One hunk at a time (focus mode), with `f` for the current file in full, keeping the hunk in place (162).
 - ⌘F find across the whole PR (`git grep` on the reviewed commit; only matching files shown, opened and in full) or within the hunk shown (179).
 - Keyboard-first: `j`/`k`, `n`/`p`, `v`, `f`, `c`, `o`, `r`, ⌥; `t`/`g` for Tree and Guided, `h` one hunk at a time, `s` the reading direction, `x` the viewed files; ⌘⇧S/D/O for the sidebar, drafts and outline; every button's tooltip shows its key (35, 40, 183–184).
+- `j`/`k` (and the tree's `n`/`p`) walk back through where you went before moving on: after `v` skips viewed hunks or a jump from the tree, outline or Find, `k` returns to the hunk you came from, and `j` retraces your path (196).
 - A file in full reads as code, without `@@` lines or node labels between its hunks.
 - In a narrow window the sidebar folds to a rail and the drafts panel and outline open over the code instead of squeezing it.
 - Open the code in your editor at the line, at the reviewed commit (157–).

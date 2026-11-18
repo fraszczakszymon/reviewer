@@ -16,7 +16,9 @@
  * ends up) collapsed. The eye on a section header applies or un-applies every change in it.
  *
  * Keyboard, in reading order: `j`/`k` hunks, `n`/`p` nodes, `v` applies the current hunk and moves
- * to the next unapplied one, `⌥` (held) peeks, `c` comments, `o` opens in the editor.
+ * to the next unapplied one, `⌥` (held) peeks, `c` comments, `o` opens in the editor. `j`/`k`
+ * walk back through where you went first (after `v`, a node or an outline row, back to where you
+ * came from) and forward again, then move on in reading order (`../diff/visits.ts`).
  *
  * The outline (`Outline.tsx`) takes the file tree's place on the left.
  *
