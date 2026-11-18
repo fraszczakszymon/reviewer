@@ -12,6 +12,7 @@ import { PrHeader, usePrRefresh } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
 import { useReviewDialog } from "../publish/ReviewButton";
 import { CurrentPr } from "../pr/currentPr";
+import { useSymbolSearch } from "../symbols/SymbolSearch";
 import { ChangesView } from "../structure/ChangesView";
 import { useMarkOpened, usePrThreads } from "../threads/store";
 import { ThreadOutboxContext, useThreadOutbox } from "../threads/ThreadOutbox";
@@ -30,6 +31,9 @@ import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
  * written in Changes; the header's "Drafts (N)" opens the drafts panel at this PR. Replies and
  * resolves on threads, and top-level comments in Discussions, go to the outbox (ticket 18);
  * "Review (N)" counts drafts and queued items.
+ *
+ * ⌘O finds a symbol or text in the whole repository at the pinned head, over the review
+ * (`../symbols/SymbolSearch.tsx`).
  *
  * Tabs: click, `⌥⌘1`–`⌥⌘4`, or `⌘⇧C` for Discussions (again to go back). The active tab is
  * remembered per PR for the session; Changes is the default. A tab mounts on first visit and then
@@ -106,6 +110,11 @@ export function FollowedPrView({
     [drafts, reveal, onRevealed],
   );
 
+  // ⌘O (story 197): find a symbol or text in the whole repository at the pinned head. While its
+  // box or viewer is open, the review underneath keeps its state but its keys pause.
+  const symbolSearch = useSymbolSearch(pr, active);
+  const reviewing = active && !symbolSearch.open;
+
   // Review threads (ticket 14): inline in Changes, placed on the pinned revision. Showing the PR
   // marks its replies seen (once the threads loaded, so this visit still marks the new ones).
   const prThreads = usePrThreads(pr);
@@ -116,7 +125,7 @@ export function FollowedPrView({
     pr,
     threads: prThreads.threads,
     items: outbox,
-    active,
+    active: reviewing,
   });
   const { openReply } = threadOutbox;
   // "Show in Changes" from a thread in Discussions: the diff scrolls to it.
@@ -151,7 +160,7 @@ export function FollowedPrView({
   const review = useReviewDialog({
     pr,
     draftCount: drafts === null ? null : drafts.length + (outbox?.length ?? 0),
-    active,
+    active: reviewing,
     onMoved: (report) => {
       setMoved(report.pullRequest);
       onRevisionMoved?.();
@@ -160,12 +169,12 @@ export function FollowedPrView({
   });
   const refresh = usePrRefresh(pr, onSynced);
   // The trackpad's back swipe leaves the PR, like Back.
-  useSwipeBack(active, onBack);
+  useSwipeBack(reviewing, onBack);
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR.
   const refreshNow = refresh.refresh;
   useEffect(() => {
-    if (!active) return;
+    if (!reviewing) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       const target = tabForShortcut(event);
@@ -194,7 +203,7 @@ export function FollowedPrView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, tab, selectTab, refreshNow]);
+  }, [reviewing, tab, selectTab, refreshNow]);
 
   const panel = (id: PrTab): ReactNode => {
     switch (id) {
@@ -220,7 +229,7 @@ export function FollowedPrView({
             onReply={(thread) => openReply(thread.id)}
             onShowInCode={showInCode}
             outbox={outbox}
-            active={active && tab === "discussions"}
+            active={reviewing && tab === "discussions"}
           />
         );
       case "changes":
@@ -229,7 +238,7 @@ export function FollowedPrView({
           <ChangesView
             pr={pr}
             repositoryName={repository?.fullName ?? null}
-            active={active && tab === "changes"}
+            active={reviewing && tab === "changes"}
             onViewChange={setDiff}
             drafts={draftsSource}
             threads={threadsSource}
@@ -306,6 +315,7 @@ export function FollowedPrView({
         </div>
       </ThreadOutboxContext.Provider>
       {review.element}
+      {symbolSearch.element}
     </div>
     </CurrentPr.Provider>
   );

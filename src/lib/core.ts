@@ -605,6 +605,69 @@ export interface FullFileRequest {
   gaps: DiffGap[];
 }
 
+// ─── Symbol search (mirror reviewer-core `symbols`) ─────────────────────────
+
+export type DefinitionKind =
+  | "class"
+  | "function"
+  | "method"
+  | "component"
+  | "hook"
+  | "variable"
+  | "field"
+  | "interface"
+  | "type"
+  | "enum"
+  | "namespace";
+
+export interface SymbolIndexStatus {
+  /** The head commit indexed. */
+  head: string;
+  files: number;
+  symbols: number;
+  /** Files read this time. */
+  parsed: number;
+}
+
+export interface SymbolMatch {
+  name: string;
+  /** The dotted name within its file (`Shift.length`). */
+  qualified: string;
+  kind: DefinitionKind;
+  path: string;
+  /** 1-based, inclusive. */
+  startLine: number;
+  endLine: number;
+  /** Indexes of `name`'s characters that matched. */
+  matched: number[];
+}
+
+export interface SymbolSearch {
+  symbols: SymbolMatch[];
+  /** How many matched (more than `symbols` when cut). */
+  total: number;
+  index: SymbolIndexStatus;
+}
+
+export interface TextMatch {
+  path: string;
+  line: number;
+  text: string;
+}
+
+export interface TextSearch {
+  matches: TextMatch[];
+  truncated: boolean;
+  ignoreCase: boolean;
+}
+
+export interface SymbolFile {
+  path: string;
+  head: string;
+  lines: string[];
+  binary: boolean;
+}
+
 // ─── Review state (mirror reviewer-core `review_state`) ─────────────────────
 
 /** A display hunk's or file's state, derived from its change blocks. */
@@ -1693,6 +1756,19 @@ export const core = {
   /** The Guided flow of a followed PR's pinned revision: sections, modules, files, nodes. Offline. */
   prStructure: (repositoryId: RepositoryId, number: number, direction: ReadingDirection) =>
     call<PrStructure>("pr_structure", { repositoryId, number, direction }),
+
+  /** Indexes the definitions at a followed PR's pinned head (files not read before). Offline. */
+  indexSymbols: (repositoryId: RepositoryId, number: number) =>
+    call<SymbolIndexStatus>("index_symbols", { repositoryId, number }),
+  /** Definitions at a followed PR's pinned head whose name matches `query`, best first. */
+  searchSymbols: (repositoryId: RepositoryId, number: number, query: string, limit?: number) =>
+    call<SymbolSearch>("search_symbols", { repositoryId, number, query, limit: limit ?? null }),
+  /** Lines holding `query` in every file at the pinned head (case matters with a capital). */
+  searchText: (repositoryId: RepositoryId, number: number, query: string) =>
+    call<TextSearch>("search_text", { repositoryId, number, query }),
+  /** A file at a followed PR's pinned head, for the symbol viewer. */
+  symbolFile: (repositoryId: RepositoryId, number: number, path: string) =>
+    call<SymbolFile>("symbol_file", { repositoryId, number, path }),
 
   /**
    * Where a file of a followed PR opens in an editor: your worktree at exactly the pinned head,

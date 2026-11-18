@@ -34,7 +34,7 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
 ];
 
 export const SHORTCUTS: Shortcut[] = [
-  { section: "Global", keys: ["⌘", "O"], description: "Add repository" },
+  { section: "Global", keys: ["⌘", "O"], description: "Add repository (outside a PR)" },
   { section: "Global", keys: ["⌘", ","], description: "Settings" },
   { section: "Global", keys: ["⌘", "⇧", "R"], description: "Sync now" },
   { section: "Global", keys: ["⌘", "⇧", "H"], description: "Home" },
@@ -53,6 +53,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Pull request", keys: ["⌥", "⌘", "1–4"], description: "Switch PR view tab" },
   { section: "Pull request", keys: ["⌘", "⇧", "C"], description: "Toggle Discussions" },
   { section: "Pull request", keys: ["⌘", "R"], description: "Refresh the PR from GitHub" },
+  { section: "Pull request", keys: ["⌘", "O"], description: "Find a symbol or text in the repository (↑↓, ↵ opens the viewer)" },
   { section: "Pull request", keys: ["←", "→"], description: "Move between PR view tabs" },
   { section: "Pull request", keys: ["⌘", "↵"], description: "Review: publish your drafts" },
   { section: "Pull request", keys: ["Esc"], description: "Back to the repository" },
