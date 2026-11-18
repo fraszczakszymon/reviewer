@@ -707,7 +707,8 @@ function Code({
               key={index}
               className={clsx(
                 "flex whitespace-pre",
-                inTarget && (mark ? "bg-warning/15" : "bg-accent/[0.09]"),
+                // Marked, but quietly: it's code to read, not a selection.
+                inTarget && (mark ? "bg-warning/[0.08]" : "bg-accent/[0.035]"),
               )}
               style={{ height: ROW, lineHeight: `${ROW}px` }}
             >
@@ -715,7 +716,7 @@ function Code({
                 className={clsx(
                   "sticky left-0 shrink-0 select-none border-r pr-3 text-right",
                   inTarget
-                    ? "border-accent bg-accent/[0.12] text-fg"
+                    ? "border-accent/40 bg-raised text-muted"
                     : "border-separator bg-raised text-subtle",
                 )}
                 style={{ width: `${digits + 3}ch` }}
