@@ -1,9 +1,10 @@
-//! SQL for `llm_settings` and `llm_usage`.
+//! SQL for `llm_settings` (which also records whether a key is saved, never the key) and
+//! `llm_usage`.
 
 use reviewer_llm::{CacheTtl, Model, PricingTable, Purpose, UsageRecord};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{LlmSettings, UsageGroup, UsageReport, UsageRun, UsageTotals};
+use super::{LlmKeyRecord, LlmSettings, UsageGroup, UsageReport, UsageRun, UsageTotals};
 use crate::error::Result;
 
 fn get(conn: &Connection, key: &str) -> Result<Option<String>> {
@@ -46,6 +47,30 @@ pub(super) fn save_settings(conn: &Connection, settings: &LlmSettings) -> Result
             CacheTtl::OneHour => "1h",
         },
     )
+}
+
+pub(super) fn load_key_record(conn: &Connection) -> Result<Option<LlmKeyRecord>> {
+    let Some(set) = get(conn, "api_key_set")? else {
+        return Ok(None);
+    };
+    let set = set == "1";
+    let last4 = if set {
+        get(conn, "api_key_last4")?
+    } else {
+        None
+    };
+    Ok(Some(LlmKeyRecord { set, last4 }))
+}
+
+pub(super) fn save_key_record(conn: &Connection, set: bool, last4: Option<&str>) -> Result<()> {
+    put(conn, "api_key_set", if set { "1" } else { "0" })?;
+    match last4 {
+        Some(last4) => put(conn, "api_key_last4", last4),
+        None => {
+            conn.execute("DELETE FROM llm_settings WHERE key = 'api_key_last4'", [])?;
+            Ok(())
+        }
+    }
 }
 
 pub(super) fn load_pricing_override(conn: &Connection) -> Result<Option<PricingTable>> {

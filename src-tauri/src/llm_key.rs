@@ -4,11 +4,18 @@
 //! The key never leaves Rust except as [`KeyStatus`] ("set" plus its last four characters), and
 //! it is never logged or stored in SQLite. This module is deliberately thin and untested: it
 //! needs the real Keychain.
+//!
+//! **When the Keychain is read** (story 203): reading the key needs the Keychain's permission,
+//! which macOS asks for with a password prompt (again after every rebuild of the app: the
+//! permission is tied to the build's signature). So whether a key is saved comes from the core's
+//! record ([`Core::llm_key_record`]), written here when the key is saved or removed, and the key
+//! itself is read only by an LLM call (Generate's estimate, a run, a follow-up) or "Test key".
+//! Once read (or saved) it is kept in memory for the session, so it's asked for once.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use keyring::Entry;
-use reviewer_core::{Core, ErrorMessage};
+use reviewer_core::{Core, ErrorMessage, LlmKeyRecord};
 use reviewer_llm::{
     AnthropicClient, AnthropicProvider, FollowUpAnswer, FollowUpEstimate, FollowUpScope, LlmError,
     LlmProvider, OrderingEstimate, OrderingInput, OrderingRun, OrderingSession, PricingTable,
@@ -53,36 +60,67 @@ fn keychain_error(error: keyring::Error) -> ErrorMessage {
     )
 }
 
+/// The key once read or saved this session; never written anywhere.
+static SESSION_KEY: Mutex<Option<String>> = Mutex::new(None);
+
+fn session_key() -> std::sync::MutexGuard<'static, Option<String>> {
+    SESSION_KEY.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The key: from memory, else from the Keychain (macOS may ask for permission here).
 fn read() -> Result<Option<String>, ErrorMessage> {
+    let mut kept = session_key();
+    if let Some(key) = kept.as_ref() {
+        return Ok(Some(key.clone()));
+    }
     match entry()?.get_password() {
-        Ok(key) => Ok(Some(key)),
+        Ok(key) => {
+            *kept = Some(key.clone());
+            Ok(Some(key))
+        }
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(keychain_error(error)),
     }
 }
 
-pub fn status() -> Result<KeyStatus, ErrorMessage> {
-    Ok(match read()? {
-        Some(key) => KeyStatus {
-            set: true,
-            last4: Some(
-                key.chars()
-                    .rev()
-                    .take(4)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .rev()
-                    .collect(),
-            ),
-        },
-        None => KeyStatus {
-            set: false,
-            last4: None,
-        },
+fn last4(key: &str) -> String {
+    let chars: Vec<char> = key.chars().collect();
+    chars[chars.len().saturating_sub(4)..].iter().collect()
+}
+
+fn record(core: &Core, key: Option<&str>) -> Result<(), ErrorMessage> {
+    core.record_llm_key(&LlmKeyRecord {
+        set: key.is_some(),
+        last4: key.map(last4),
+    })
+    .map_err(ErrorMessage::from)
+}
+
+/// Whether a key is saved, and its last four characters: from the core's record, so this never
+/// touches the Keychain's data (and never prompts). With no record yet (an app from before the
+/// record), it looks at the Keychain item's attributes, which need no permission, and records
+/// that.
+pub fn status(core: &Core) -> Result<KeyStatus, ErrorMessage> {
+    let record = match core.llm_key_record().map_err(ErrorMessage::from)? {
+        Some(record) => record,
+        None => {
+            let record = LlmKeyRecord {
+                set: key_saved(),
+                last4: None,
+            };
+            core.record_llm_key(&record).map_err(ErrorMessage::from)?;
+            record
+        }
+    };
+    Ok(KeyStatus {
+        set: record.set,
+        last4: record.last4,
     })
 }
 
-pub fn save(key: &str) -> Result<KeyStatus, ErrorMessage> {
+/// Saves the key in the Keychain, records it and rebuilds the provider. The key is kept for the
+/// session too, so using it doesn't ask for the Keychain's permission.
+pub fn save(core: &Arc<Core>, key: &str) -> Result<KeyStatus, ErrorMessage> {
     let key = key.trim();
     if key.is_empty() {
         return Err(ErrorMessage::new(
@@ -91,26 +129,34 @@ pub fn save(key: &str) -> Result<KeyStatus, ErrorMessage> {
         ));
     }
     entry()?.set_password(key).map_err(keychain_error)?;
-    status()
+    *session_key() = Some(key.to_owned());
+    record(core, Some(key))?;
+    apply_to_core(core)?;
+    status(core)
 }
 
-pub fn delete() -> Result<KeyStatus, ErrorMessage> {
+/// Removes the key from the Keychain (and memory), records that and drops the provider.
+pub fn delete(core: &Arc<Core>) -> Result<KeyStatus, ErrorMessage> {
     match entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => {}
         Err(error) => return Err(keychain_error(error)),
     }
-    status()
+    *session_key() = None;
+    record(core, None)?;
+    apply_to_core(core)?;
+    status(core)
 }
 
-/// Hands the core a provider when a key is saved, or clears it. The key itself is read on the
-/// first LLM call, not here: reading it needs the Keychain's permission, which macOS asks for
-/// again after every rebuild of the app (the permission is tied to the build's signature), and
-/// a pending prompt must not hold up the app. Call at startup and whenever the key or the
-/// pricing changes.
-pub fn apply_to_core(core: &Core) -> Result<(), ErrorMessage> {
-    let provider = if key_saved() {
+/// Hands the core a provider when a key is recorded as saved, or clears it. The key itself is
+/// read on the first LLM call, not here (see the module docs). Call at startup and whenever the
+/// key or the pricing changes.
+pub fn apply_to_core(core: &Arc<Core>) -> Result<(), ErrorMessage> {
+    let provider = if status(core)?.set {
         let pricing = core.pricing_table().map_err(ErrorMessage::from)?;
-        Some(Arc::new(KeychainProvider::new(pricing)) as reviewer_core::SharedLlm)
+        Some(
+            Arc::new(KeychainProvider::new(pricing, Arc::downgrade(core)))
+                as reviewer_core::SharedLlm,
+        )
     } else {
         None
     };
@@ -142,29 +188,43 @@ fn key_saved() -> bool {
 struct KeychainProvider {
     pricing: PricingTable,
     provider: Mutex<Option<Arc<AnthropicProvider>>>,
+    /// To correct the record from what the Keychain holds (weak: the core holds this provider).
+    core: Weak<Core>,
 }
 
 impl KeychainProvider {
-    fn new(pricing: PricingTable) -> Self {
+    fn new(pricing: PricingTable, core: Weak<Core>) -> Self {
         KeychainProvider {
             pricing,
             provider: Mutex::new(None),
+            core,
         }
     }
 
     /// Reads the key (macOS may ask for permission here) the first time; later calls reuse it.
+    /// What it finds corrects the record: a key removed in Keychain Access is recorded as gone
+    /// (Generate then hides), and an app from before the record learns the last four characters.
     fn get(&self) -> Result<Arc<AnthropicProvider>, LlmError> {
         let mut slot = self.provider.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(provider) = slot.as_ref() {
             return Ok(provider.clone());
         }
-        let key = read()
-            .map_err(|error| LlmError::InvalidInput(error.message))?
-            .ok_or_else(|| {
-                LlmError::InvalidInput(
-                    "No Anthropic API key is saved. Add one in Settings › LLM.".into(),
-                )
-            })?;
+        let key = read().map_err(|error| LlmError::InvalidInput(error.message))?;
+        if let Some(core) = self.core.upgrade() {
+            let known = core.llm_key_record().ok().flatten();
+            let found = LlmKeyRecord {
+                set: key.is_some(),
+                last4: key.as_deref().map(last4),
+            };
+            if known.as_ref() != Some(&found) {
+                let _ = core.record_llm_key(&found);
+            }
+        }
+        let key = key.ok_or_else(|| {
+            LlmError::InvalidInput(
+                "No Anthropic API key is saved. Add one in Settings › LLM.".into(),
+            )
+        })?;
         let provider = Arc::new(AnthropicProvider::new(key)?.with_pricing(self.pricing.clone()));
         *slot = Some(provider.clone());
         Ok(provider)

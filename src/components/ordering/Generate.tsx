@@ -3,8 +3,9 @@
  * estimate (the free token-counting endpoint), shows it ("~48k tokens · ≈ $0.29 on Claude Opus
  * 5.5") with Run and Cancel, and runs only on Run. With an ordering, the same dropdown is where
  * its cost lives: the last run's tokens, duration and cost, and what the PR's LLM calls cost so
- * far (ticket 30); nothing else in the PR shows them. It needs an Anthropic key (with a link to
- * Settings › LLM when there's none) and a connection. While the run is in flight (one request,
+ * far (ticket 30); nothing else in the PR shows them. It needs an Anthropic key, and shows only
+ * with one saved (`../llm/keyState.ts`): the click is what reads the key, so macOS's Keychain
+ * prompt (if any) comes then, never on opening the PR. It needs a connection too. While the run is in flight (one request,
  * no streaming) the button spins; the run belongs to the PR (see `store.ts`), so leaving the
  * view doesn't lose it and a second click can't pay twice.
  */
@@ -25,7 +26,8 @@ import { MODEL_NAMES, formatCost, formatTokens } from "../llm/format";
 import { Button, focusRing } from "../ui";
 import { Sparkle, Spinner, callBadgeData } from "./notes";
 import { usePrLlmCost } from "./PrLlmCost";
-import { openLlmSettings, startOrderingRun, useOrderingRun } from "./store";
+import { reloadLlmKeySet } from "../llm/keyState";
+import { startOrderingRun, useOrderingRun } from "./store";
 
 type Flow =
   | { state: "estimating"; anchor: DOMRect }
@@ -88,9 +90,13 @@ export function useGenerate({
       core.estimateOrdering(repositoryId, number).then(
         (estimate) =>
           mine === attempt.current && setFlow({ state: "ready", anchor: rect, estimate }),
-        (error) =>
-          mine === attempt.current &&
-          setFlow({ state: "error", anchor: rect, message: errorMessage(error) }),
+        (error) => {
+          if (mine === attempt.current) {
+            setFlow({ state: "error", anchor: rect, message: errorMessage(error) });
+          }
+          // Reading the key may have found it gone (removed in Keychain Access).
+          reloadLlmKeySet();
+        },
       );
     },
     [disabledReason, repositoryId, number],
@@ -111,7 +117,7 @@ export function useGenerate({
   return { running, disabledReason, request, popover };
 }
 
-/** The toolbar's Generate (or Regenerate) button. */
+/** The toolbar's Generate (or Regenerate) button; nothing without a key saved. */
 export function GenerateButton({
   flow,
   hasOrdering,
@@ -121,6 +127,7 @@ export function GenerateButton({
   hasOrdering: boolean;
   keySet: boolean | null;
 }) {
+  if (keySet !== true && !flow.running) return null;
   return (
     <span className="flex shrink-0 items-center gap-1.5">
       <button
@@ -144,15 +151,6 @@ export function GenerateButton({
         {flow.running ? <Spinner /> : <SparklesFillIcon size={14} />}
         {flow.running ? "Generating…" : hasOrdering ? "Regenerate" : "Generate"}
       </button>
-      {keySet === false && (
-        <button
-          type="button"
-          className={clsx("whitespace-nowrap text-xs text-accent hover:underline", focusRing)}
-          onClick={openLlmSettings}
-        >
-          Set up in Settings › LLM
-        </button>
-      )}
     </span>
   );
 }

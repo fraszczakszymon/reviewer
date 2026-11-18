@@ -1147,20 +1147,23 @@ where
         })?
 }
 
-/// Whether a key is saved in the Keychain, and its last four characters. Never the key.
+/// Whether a key is saved in the Keychain, and its last four characters, as recorded: never
+/// reads the key, so it never prompts (story 203).
 #[tauri::command]
-pub async fn llm_key_status() -> Result<KeyStatus, ErrorMessage> {
-    blocking(llm_key::status).await
+pub async fn llm_key_status(app: AppHandle) -> Result<KeyStatus, ErrorMessage> {
+    blocking(move || {
+        let core = app.state::<AppState>().core()?;
+        llm_key::status(&core)
+    })
+    .await
 }
 
 /// Saves the key in the Keychain and rebuilds the LLM provider with it.
 #[tauri::command]
 pub async fn set_llm_key(app: AppHandle, key: String) -> Result<KeyStatus, ErrorMessage> {
     blocking(move || {
-        let status = llm_key::save(&key)?;
         let core = app.state::<AppState>().core()?;
-        llm_key::apply_to_core(&core)?;
-        Ok(status)
+        llm_key::save(&core, &key)
     })
     .await
 }
@@ -1168,10 +1171,8 @@ pub async fn set_llm_key(app: AppHandle, key: String) -> Result<KeyStatus, Error
 #[tauri::command]
 pub async fn delete_llm_key(app: AppHandle) -> Result<KeyStatus, ErrorMessage> {
     blocking(move || {
-        let status = llm_key::delete()?;
         let core = app.state::<AppState>().core()?;
-        llm_key::apply_to_core(&core)?;
-        Ok(status)
+        llm_key::delete(&core)
     })
     .await
 }

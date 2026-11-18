@@ -80,10 +80,10 @@ import {
 import type { DraftsSource } from "../drafts/useComments";
 import { revisionLabel } from "../ordering/format";
 import { GenerateButton, useGenerate } from "../ordering/Generate";
+import { useLlmKeySet } from "../llm/keyState";
 import { Spinner } from "../ordering/notes";
 import {
   dismissRunError,
-  useLlmKeySet,
   useOrdering,
   useOrderingRun,
 } from "../ordering/store";
@@ -258,7 +258,7 @@ export function GuidedView({
 
   // ── The ordering run (tickets 26–29): nothing here runs on its own ─────────────────────────
   const offline = useOffline();
-  const keySet = useLlmKeySet(active);
+  const keySet = useLlmKeySet();
   const { load: orderingLoad, update: updateOrdering, reload: reloadOrdering } = useOrdering(
     repositoryId,
     number,

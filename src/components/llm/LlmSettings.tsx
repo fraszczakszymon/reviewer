@@ -1,6 +1,7 @@
 /**
  * Settings › LLM: the Anthropic API key (kept in the macOS Keychain), the model and the prompt
- * cache TTL. Nothing here calls the API except the "Test key" button.
+ * cache TTL. Nothing here calls the API except the "Test key" button, and nothing reads the key
+ * except it: what shows ("Saved in Keychain ••••abcd") is what Reviewer recorded (story 203).
  */
 import { Select } from "../Select";
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import {
 } from "../../lib/core";
 import { Button } from "../ui";
 import { MODEL_NAMES, formatPrice } from "./format";
+import { setLlmKeySet } from "./keyState";
 
 const MODELS: LlmModelId[] = [
   "claude-opus-5-5",
@@ -48,12 +50,21 @@ export function LlmSettingsSection() {
         LLM
       </h2>
       <p className="mt-1 max-w-3xl text-muted">
-        LLM runs only start when you click Generate; nothing runs automatically.
+        LLM runs only start when you click Generate; nothing runs automatically. The key is read
+        from the Keychain only then (macOS may ask for your password once), never on opening a
+        PR; without a key, Generate and Usage don't show.
       </p>
       {error && <p className="selectable mt-2 text-danger">{error}</p>}
 
       <div className="mt-3 divide-y divide-separator rounded-lg border border-separator">
-        <ApiKeyRow status={key} onChange={setKey} onError={setError} />
+        <ApiKeyRow
+          status={key}
+          onChange={(status) => {
+            setKey(status);
+            setLlmKeySet(status.set);
+          }}
+          onError={setError}
+        />
 
         <div className="grid grid-cols-[9rem_1fr] gap-3 px-3 py-2 text-sm">
           <div className="text-muted">Model</div>

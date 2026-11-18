@@ -6,6 +6,9 @@
 //!   [`Core::set_llm_provider`]; tests inject a `FakeProvider`. The key itself never reaches
 //!   this crate's storage.
 //! - **Settings** in SQLite: the chosen model and the cache TTL.
+//! - **Whether a key is saved** ([`LlmKeyRecord`], story 203): the app records it when the key is
+//!   saved or removed, so knowing whether to offer Generate (and Usage) never reads the Keychain,
+//!   which macOS may answer with a password prompt. Only an LLM call reads the key.
 //! - **Pricing**: the bundled table, or the user's override stored in SQLite. Build a provider
 //!   with [`Core::pricing_table`] so its costs follow the override.
 //! - **Ledger**: [`Core::record_usage`] stores one row per call with the cost and pricing date it
@@ -31,6 +34,15 @@ pub type SharedLlm = Arc<dyn LlmProvider + Send + Sync>;
 pub struct LlmSettings {
     pub model: Model,
     pub cache_ttl: CacheTtl,
+}
+
+/// What the app remembers about the Anthropic key: whether one is saved in the Keychain, and its
+/// last four characters for Settings ("••••abcd"). Never the key.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmKeyRecord {
+    pub set: bool,
+    pub last4: Option<String>,
 }
 
 /// The pricing table in effect, and whether it is the user's override.
@@ -138,6 +150,25 @@ impl Core {
     pub fn set_llm_settings(&self, settings: LlmSettings) -> Result<()> {
         self.store
             .with(|conn| store::save_settings(conn, &settings))
+    }
+
+    /// Whether an Anthropic key is saved, as last recorded; `None` before anything was (an app
+    /// from before story 203 then looks once without reading the key).
+    pub fn llm_key_record(&self) -> Result<Option<LlmKeyRecord>> {
+        self.store.with(|conn| store::load_key_record(conn))
+    }
+
+    /// Records that the key was saved (with its last four characters, when known) or removed.
+    /// Anything past four characters is dropped: the key itself is never stored here.
+    pub fn record_llm_key(&self, record: &LlmKeyRecord) -> Result<()> {
+        let last4 = record.last4.as_deref().filter(|_| record.set).map(|last4| {
+            let chars: Vec<char> = last4.chars().collect();
+            chars[chars.len().saturating_sub(4)..]
+                .iter()
+                .collect::<String>()
+        });
+        self.store
+            .with(|conn| store::save_key_record(conn, record.set, last4.as_deref()))
     }
 
     /// The pricing table in effect: the user's override, or the bundled table.

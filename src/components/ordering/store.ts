@@ -116,26 +116,6 @@ export function useOrdering(
   return { load, update, reload };
 }
 
-/**
- * Whether an Anthropic key is in the Keychain. Checked again whenever the view becomes active
- * (coming back from Settings), so adding a key there enables Generate.
- */
-export function useLlmKeySet(active: boolean): boolean | null {
-  const [set, setSet] = useState<boolean | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    core.llmKeyStatus().then(
-      (status) => !cancelled && setSet(status.set),
-      () => !cancelled && setSet(false),
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [active]);
-  return set;
-}
-
 /** Opens Settings at the LLM section (App listens for this). */
 export function openLlmSettings(): void {
   window.dispatchEvent(new CustomEvent("reviewer:open-settings", { detail: "llm-settings" }));

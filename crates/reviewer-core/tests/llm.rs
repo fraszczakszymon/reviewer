@@ -5,7 +5,7 @@ mod support;
 
 use std::sync::Arc;
 
-use reviewer_core::{Core, CoreConfig, LlmSettings};
+use reviewer_core::{Core, CoreConfig, LlmKeyRecord, LlmSettings};
 use reviewer_llm::{
     CacheTtl, FakeProvider, LlmProvider, Model, PricingTable, Purpose, Usage, UsageContext,
     UsageRecord,
@@ -63,6 +63,42 @@ fn settings_default_and_round_trip() {
     let saved = core.llm_settings().unwrap();
     assert_eq!(saved.model, Model::Haiku55);
     assert_eq!(saved.cache_ttl, CacheTtl::OneHour);
+}
+
+#[test]
+fn whether_a_key_is_saved_is_remembered_without_the_key() {
+    let sandbox = Sandbox::new();
+    let core = sandbox.open_core();
+    // Nothing recorded yet: the app looks once (without reading the key) and records it.
+    assert_eq!(core.llm_key_record().unwrap(), None);
+
+    // Saved: only the last four characters stay, whatever is passed.
+    core.record_llm_key(&LlmKeyRecord {
+        set: true,
+        last4: Some("sk-ant-api03-secretWXYZ".into()),
+    })
+    .unwrap();
+    let saved = LlmKeyRecord {
+        set: true,
+        last4: Some("WXYZ".into()),
+    };
+    assert_eq!(core.llm_key_record().unwrap(), Some(saved.clone()));
+    // It survives a restart.
+    assert_eq!(sandbox.open_core().llm_key_record().unwrap(), Some(saved));
+
+    // Removed: no characters are kept.
+    core.record_llm_key(&LlmKeyRecord {
+        set: false,
+        last4: Some("WXYZ".into()),
+    })
+    .unwrap();
+    assert_eq!(
+        core.llm_key_record().unwrap(),
+        Some(LlmKeyRecord {
+            set: false,
+            last4: None
+        })
+    );
 }
 
 #[test]

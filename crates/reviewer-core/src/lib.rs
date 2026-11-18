@@ -103,7 +103,9 @@ pub use error::{CoreError, ErrorMessage, Result};
 pub use find::{FindRequest, FindResult, FoundFile, FoundLine};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
-pub use llm::{LlmSettings, PrLlmCost, SharedLlm, UsageGroup, UsageReport, UsageRun, UsageTotals};
+pub use llm::{
+    LlmKeyRecord, LlmSettings, PrLlmCost, SharedLlm, UsageGroup, UsageReport, UsageRun, UsageTotals,
+};
 pub use ordering::{
     FollowUp, FollowUpCostEstimate, FollowUpTarget, LlmCall, OrderingCostEstimate, OrderingLayer,
     OrderingLayerKind, OrderingNode, OrderingRevision, PrOrdering,

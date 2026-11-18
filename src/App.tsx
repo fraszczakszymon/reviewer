@@ -26,6 +26,7 @@ import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrStat
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
 import { toggleViewerPanel } from "./components/diff/viewerPanel";
 import { repositoryForDigit } from "./components/repositoryShortcuts";
+import { useLlmKeySet } from "./components/llm/keyState";
 import {
   core,
   errorMessage,
@@ -80,6 +81,7 @@ export default function App() {
     state: "loading",
   });
   const [notice, setNotice] = useState<Notice | null>(null);
+  const llmKeySet = useLlmKeySet();
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const [followed, setFollowed] = useState<FollowedPr[] | null>(null);
@@ -506,7 +508,8 @@ export default function App() {
         settingsOpen={view === "settings"}
         usageOpen={view === "usage"}
         onOpenSettings={() => setView("settings")}
-        onOpenUsage={() => setView("usage")}
+        // The LLM's cost ledger: only with an Anthropic key saved (⌘⇧U still opens it).
+        onOpenUsage={llmKeySet ? () => setView("usage") : undefined}
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
         onSelectPr={selectPr}
