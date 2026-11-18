@@ -59,6 +59,8 @@ const FILE_LIMIT = 200;
 const ROW = 20;
 /** Waits this long after a keystroke before searching. */
 const DEBOUNCE_MS = 80;
+/** Files the viewer keeps read while it's open, least recently shown out first. */
+const CACHED_FILES = 20;
 
 type Mode = "closed" | "box" | "viewer";
 
@@ -767,8 +769,19 @@ function CodePane({
         : item.file.path
     : null;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  // Files read in this viewer, by path (the head doesn't change while it's open).
+  // Files read in this viewer, by path (the head doesn't change while it's open), in the order
+  // they were last shown.
   const cache = useRef(new Map<string, SymbolFile>());
+  const remember = (file: SymbolFile) => {
+    const files = cache.current;
+    files.delete(file.path);
+    files.set(file.path, file);
+    while (files.size > CACHED_FILES) {
+      const oldest = files.keys().next().value;
+      if (oldest === undefined) break;
+      files.delete(oldest);
+    }
+  };
   const highlighter = useMemo(() => new Highlighter(), []);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -779,6 +792,7 @@ function CodePane({
     }
     const cached = cache.current.get(path);
     if (cached) {
+      remember(cached);
       setLoaded({ state: "ready", file: cached });
       return;
     }
@@ -787,7 +801,7 @@ function CodePane({
     core
       .symbolFile(repositoryId, number, path)
       .then((file) => {
-        cache.current.set(path, file);
+        remember(file);
         if (live) setLoaded({ state: "ready", file });
       })
       .catch((error) => {

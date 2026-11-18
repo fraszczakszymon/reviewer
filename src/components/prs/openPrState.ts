@@ -2,9 +2,10 @@ import { samePr, type PrKey } from "./FollowedPrsSection";
 
 /**
  * Views of recently opened followed PRs stay mounted while hidden (keeping scroll and expanded
- * state) up to this many; least recently opened beyond.
+ * state) up to this many; least recently opened beyond. Each holds its diff, threads and
+ * highlighting, so it's kept small.
  */
-export const MAX_MOUNTED_PRS = 8;
+export const MAX_MOUNTED_PRS = 5;
 
 const STORAGE_KEY = "reviewer.openPr.v1";
 /** Written by the PR tab strip, removed 2026-11-12. */

@@ -62,6 +62,9 @@ export interface LineRef {
 
 /** Lines tokenized in one go: bounds the work done when a large file first comes into view. */
 const CHUNK_LINES = 300;
+/** Chunks a highlighter keeps, least recently used out first: a PR view stays mounted while
+ * hidden, and scrolling a large diff end to end shouldn't keep every line's tokens for good. */
+const CACHED_CHUNKS = 64;
 /** Longer lines (minified code, data) are shown plain. */
 const MAX_LINE_LENGTH = 1000;
 
@@ -142,8 +145,10 @@ export function languageOf(path: string): string | null {
   return language && Prism.languages[language] ? language : null;
 }
 
-/** Tokenizes segments on demand and remembers the results. One per open viewer. */
+/** Tokenizes segments on demand and remembers the recent results (up to `CACHED_CHUNKS` chunks).
+ * One per open viewer. */
 export class Highlighter {
+  /** In use order, least recent first (a Map keeps insertion order). */
   private chunks = new Map<string, Token[][]>();
 
   /** The tokens of one line, or null when the language isn't highlighted. */
@@ -152,11 +157,17 @@ export class Highlighter {
     const chunk = Math.floor(ref.index / CHUNK_LINES);
     const cacheKey = `${language}\u0000${ref.segment.key}\u0000${chunk}`;
     let lines = this.chunks.get(cacheKey);
-    if (!lines) {
+    if (lines) {
+      this.chunks.delete(cacheKey);
+    } else {
       const start = chunk * CHUNK_LINES;
       lines = tokenize(ref.segment.texts.slice(start, start + CHUNK_LINES), language);
-      this.chunks.set(cacheKey, lines);
+      if (this.chunks.size >= CACHED_CHUNKS) {
+        const oldest = this.chunks.keys().next().value;
+        if (oldest !== undefined) this.chunks.delete(oldest);
+      }
     }
+    this.chunks.set(cacheKey, lines);
     return lines[ref.index % CHUNK_LINES] ?? null;
   }
 }
