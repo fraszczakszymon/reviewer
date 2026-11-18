@@ -608,18 +608,25 @@ export function PullRequestList({
             >
               {status}
             </span>
-            <button
-              type="button"
-              onClick={home.onOpenRepository}
-              title={home.shortcut ? `Open repository (⌘${home.shortcut})` : undefined}
-              className={clsx(
-                "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10",
-                focusRing,
-              )}
-            >
-              Open repository
-              <RepositoryNumber number={home.shortcut} />
-            </button>
+            <span className="relative">
+              {/* Beside the button, over the end of the status while ⌘ is held: inside, it would
+                  pad the button with its room while hidden. */}
+              <RepositoryNumber
+                number={home.shortcut}
+                className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2"
+              />
+              <button
+                type="button"
+                onClick={home.onOpenRepository}
+                title={home.shortcut ? `Open repository (⌘${home.shortcut})` : undefined}
+                className={clsx(
+                  "rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10",
+                  focusRing,
+                )}
+              >
+                Open repository
+              </button>
+            </span>
           </>
         }
       >
