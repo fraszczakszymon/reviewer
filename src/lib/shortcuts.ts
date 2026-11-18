@@ -49,6 +49,7 @@ export const SHORTCUTS: Shortcut[] = [
 
   { section: "Repository", keys: ["⌘", "O"], description: "Find a symbol or text in the main clone's checkout" },
   { section: "Repository", keys: ["⌘", "⇧", "O"], description: "Find a file there by path" },
+  { section: "Repository", keys: ["⌘", "F"], description: "In ⌘O's viewer: find in the file shown" },
   { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request lists (also Home)" },
   { section: "Repository", keys: ["⌘", "F"], description: "Filter PRs by title or #number" },
   { section: "Repository", keys: ["⌘", "click"], description: "A PR not followed: follow it and open it" },
@@ -59,6 +60,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Pull request", keys: ["⌘", "R"], description: "Refresh the PR from GitHub" },
   { section: "Pull request", keys: ["⌘", "O"], description: "Find a symbol or text in the repository (↑↓, ↵ opens the viewer)" },
   { section: "Pull request", keys: ["⌘", "⇧", "O"], description: "Find a file by path (dir/name narrows, name:line opens at the line)" },
+  { section: "Pull request", keys: ["⌘", "F"], description: "In ⌘O's viewer: find in the file shown (↵ / ⌘G next, ⇧↵ / ⌘⇧G previous)" },
   { section: "Pull request", keys: ["←", "→"], description: "Move between PR view tabs" },
   { section: "Pull request", keys: ["⌘", "↵"], description: "Review: publish your drafts" },
   { section: "Pull request", keys: ["Esc"], description: "Back to the repository" },

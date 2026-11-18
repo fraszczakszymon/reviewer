@@ -19,6 +19,10 @@
  * narrow by directory (`emp/handlers`), and a `:line` at the end opens the file at that line.
  * The other shortcut switches an open box or viewer between the two, keeping the query.
  *
+ * In the viewer, ⌘F finds text in the file shown, as the diff's ⌘F does (the same bar: ↵ or ⌘G
+ * next, ⇧↵ or ⌘⇧G previous, match case; every match marked, the current one stronger); it stays
+ * open on the next file picked, and Esc closes it before the viewer.
+ *
  * The review underneath stays as it was: it stays mounted, and its keys pause while the box or
  * the viewer is open (the host passes `open` on). The PR's symbols are indexed in the background
  * as soon as it shows, so the first search is quick; it all works offline.
@@ -26,6 +30,7 @@
 import clsx from "clsx";
 import { FileIcon, SearchIcon, XIcon } from "@primer/octicons-react";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -49,6 +54,14 @@ import {
   type TextMatch,
   type TextSearch,
 } from "../../lib/core";
+import { FindBar, useFindState, type FindState } from "../diff/FindBar";
+import {
+  FIND_MAX_MATCHES,
+  markRanges,
+  occurrences,
+  type FindQuery,
+  type Range,
+} from "../diff/find";
 import { Highlighter, languageOf, type Segment } from "../diff/highlight";
 import "../diff/diff.css";
 import { Kbd } from "../ui";
@@ -61,6 +74,8 @@ const SYMBOL_LIMIT = 200;
 const FILE_LIMIT = 200;
 /** A code line's height in the viewer, in pixels (rows never wrap). */
 const ROW = 20;
+/** Room above the first line and below the last, in pixels. */
+const CODE_PADDING = 8;
 /** Waits this long after a keystroke before searching. */
 const DEBOUNCE_MS = 80;
 /** Files the viewer keeps read while it's open, least recently shown out first. */
@@ -129,6 +144,12 @@ export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSear
   const [preview, setPreview] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const open = mode !== "closed";
+  // ⌘F in the viewer: the file shown.
+  const find = useFindState(mode === "viewer");
+  const closeFind = find.close;
+  useEffect(() => {
+    if (mode !== "viewer") closeFind();
+  }, [mode, closeFind]);
 
   // Index in the background once the PR shows (and whenever the reviewed head changes): the
   // first search is then quick. Cheap when it's indexed already. The main clone's checkout may
@@ -225,15 +246,16 @@ export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSear
   }, [mode]);
 
   // ⌘O (symbols) and ⌘⇧O (files) open the box, switch it to their kind, or focus the query;
-  // while open, Esc, ↑/↓ and ↵ are this box's. Capturing, so App's Esc (leave the PR) and its
-  // ⌘O (add a repository) don't act too.
-  const latest = useRef({ mode, kind, items, current, at });
-  latest.current = { mode, kind, items, current, at };
+  // while open, Esc, ↑/↓ and ↵ are this box's (Esc closes the viewer's find bar first; ↑/↓ in
+  // that bar's field are the field's). Capturing, so App's Esc (leave the PR) and its ⌘O (add a
+  // repository) don't act too.
+  const latest = useRef({ mode, kind, items, current, at, findOpen: find.open, closeFind });
+  latest.current = { mode, kind, items, current, at, findOpen: find.open, closeFind };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const { mode, kind, items, current, at } = latest.current;
+      const { mode, kind, items, current, at, findOpen, closeFind } = latest.current;
       const take = () => {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -258,8 +280,14 @@ export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSear
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
       if (event.key === "Escape") {
         take();
-        setMode("closed");
+        if (mode === "viewer" && findOpen) {
+          closeFind();
+          input.current?.focus();
+        } else {
+          setMode("closed");
+        }
       } else if (plain && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        if (event.target !== input.current && isTextField(event.target)) return;
         take();
         if (items.length === 0) return;
         const step = event.key === "ArrowDown" ? 1 : -1;
@@ -388,6 +416,7 @@ export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSear
               item={shown}
               query={results?.query ?? ""}
               text={results?.text}
+              find={find}
             />
           </main>
         </div>
@@ -806,12 +835,48 @@ type Loaded =
   | { state: "ready"; file: SymbolFile }
   | { state: "failed"; path: string; message: string };
 
+/** ⌘F's matches in the file shown. */
+interface FoundInFile {
+  query: FindQuery;
+  /** Per line (0-based), where the phrase occurs in it. */
+  byLine: ReadonlyMap<number, readonly Range[]>;
+  /** Every match, in reading order. */
+  list: readonly { line: number; occurrence: number }[];
+  /** More than `FIND_MAX_MATCHES`: the rest aren't listed (nor marked). */
+  capped: boolean;
+}
+
+function findInFile(file: SymbolFile | null, query: FindQuery): FoundInFile {
+  const byLine = new Map<number, Range[]>();
+  const list: { line: number; occurrence: number }[] = [];
+  let capped = false;
+  if (file && !file.binary && query.phrase) {
+    for (let line = 0; line < file.lines.length && !capped; line++) {
+      const ranges = occurrences(file.lines[line], query);
+      if (ranges.length === 0) continue;
+      const kept = ranges.slice(0, FIND_MAX_MATCHES - list.length);
+      capped = kept.length < ranges.length;
+      byLine.set(line, kept);
+      kept.forEach((_, occurrence) => list.push({ line, occurrence }));
+    }
+  }
+  return { query, byLine, list, capped };
+}
+
+/** The first match on or after `line` (0-based), wrapping around; -1 with none. */
+function firstFromLine(found: FoundInFile, line: number): number {
+  if (found.list.length === 0) return -1;
+  const at = found.list.findIndex((match) => match.line >= line);
+  return at >= 0 ? at : 0;
+}
+
 function CodePane({
   repositoryId,
   number,
   item,
   query,
   text,
+  find,
 }: {
   repositoryId: RepositoryId;
   /** The PR, or null for the main clone. */
@@ -819,6 +884,8 @@ function CodePane({
   item: Item | null;
   query: string;
   text: TextSearch | null | undefined;
+  /** ⌘F's bar, for the file shown. */
+  find: FindState;
 }) {
   const path = item
     ? item.type === "symbol"
@@ -882,6 +949,58 @@ function CodePane({
           ? { from: item.line, to: item.line }
           : null;
 
+  // ⌘F: the matches in this file; the current one starts at the first from the target (or from
+  // the top of what shows) whenever the phrase or the file changes, and ↵ / ⌘G move it.
+  const found = useMemo(() => findInFile(file, find.query), [file, find.query]);
+  const [picked, setPicked] = useState<{ found: FoundInFile; index: number } | null>(null);
+  const findIndex =
+    picked?.found === found
+      ? picked.index
+      : firstFromLine(
+          found,
+          target ? target.from - 1 : Math.floor((scroller.current?.scrollTop ?? 0) / ROW),
+        );
+  const currentMatch = found.list[findIndex] ?? null;
+  const latestFind = useRef({ found, findIndex });
+  latestFind.current = { found, findIndex };
+  const { flush, open: findOpen, show: showFind } = find;
+  const step = useCallback(
+    (direction: 1 | -1) => {
+      // Text typed but not searched yet: search it now (that goes to its first match).
+      if (flush()) return;
+      const { found, findIndex } = latestFind.current;
+      const count = found.list.length;
+      if (count === 0) return;
+      const next =
+        findIndex >= 0 ? (findIndex + direction + count) % count : direction > 0 ? 0 : count - 1;
+      setPicked({ found, index: next });
+    },
+    [flush],
+  );
+  // ⌘G / ⌘⇧G: the next or previous match (reopening the bar on its last text when closed).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (!event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "g") return;
+      event.preventDefault();
+      if (!findOpen) showFind();
+      else step(event.shiftKey ? -1 : 1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [findOpen, showFind, step]);
+  // The current match in view: its line a third down when it's out of view, then sideways.
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element || !currentMatch) return;
+    const top = CODE_PADDING + currentMatch.line * ROW;
+    if (top < element.scrollTop || top + ROW > element.scrollTop + element.clientHeight) {
+      element.scrollTop = Math.max(0, top - element.clientHeight / 3);
+    }
+    element.querySelector(".find-current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [found, currentMatch]);
+
   if (!item || !path) {
     return (
       <div className="flex flex-1 items-center justify-center text-sm text-muted">
@@ -905,6 +1024,14 @@ function CodePane({
           {target && `:${target.from}`}
         </span>
       </div>
+      {find.open && (
+        <FindBar
+          state={find}
+          found={{ matches: found.list, capped: found.capped, index: findIndex, step }}
+          across={null}
+          scope="file"
+        />
+      )}
       {loaded?.state === "failed" && loaded.path === path ? (
         <p className="p-4 text-sm text-danger">{loaded.message}</p>
       ) : !file ? (
@@ -922,6 +1049,8 @@ function CodePane({
               ? { query, ignoreCase: text?.ignoreCase ?? true, line: item.match.line }
               : null
           }
+          found={found}
+          current={currentMatch}
         />
       )}
     </>
@@ -934,6 +1063,8 @@ function Code({
   highlighter,
   scroller,
   mark,
+  found,
+  current,
 }: {
   file: SymbolFile;
   target: { from: number; to: number } | null;
@@ -941,6 +1072,9 @@ function Code({
   scroller: RefObject<HTMLDivElement>;
   /** For a text match: its line, with the query marked. */
   mark: { query: string; ignoreCase: boolean; line: number } | null;
+  /** ⌘F's matches (over the colours, and over `mark` on its line). */
+  found: FoundInFile;
+  current: { line: number; occurrence: number } | null;
 }) {
   const language = languageOf(file.path);
   const segment = useMemo<Segment>(
@@ -960,12 +1094,14 @@ function Code({
 
   return (
     <div ref={scroller} className="diff-code min-h-0 flex-1 overflow-auto bg-raised">
-      <div className="min-w-max py-2 font-mono text-[12px]">
+      <div className="min-w-max font-mono text-[12px]" style={{ paddingBlock: CODE_PADDING }}>
         {file.lines.map((line, index) => {
           const number = index + 1;
           const inTarget = target !== null && number >= target.from && number <= target.to;
-          const tokens =
-            mark?.line === number ? null : highlighter.line({ segment, index }, language);
+          const ranges = found.byLine.get(index);
+          const marked = !ranges && mark?.line === number;
+          const tokens = marked ? null : highlighter.line({ segment, index }, language);
+          const currentOccurrence = current?.line === index ? current.occurrence : -1;
           return (
             <div
               key={index}
@@ -988,7 +1124,24 @@ function Code({
                 {number}
               </span>
               <code className="selectable pl-4 pr-6">
-                {mark?.line === number ? (
+                {ranges ? (
+                  markRanges(tokens ?? [{ text: line }], ranges).map((piece, at) =>
+                    piece.className || piece.range >= 0 ? (
+                      <span
+                        key={at}
+                        className={clsx(
+                          piece.className,
+                          piece.range >= 0 &&
+                            (piece.range === currentOccurrence ? "find-current" : "find-match"),
+                        )}
+                      >
+                        {piece.text}
+                      </span>
+                    ) : (
+                      piece.text
+                    ),
+                  )
+                ) : marked && mark ? (
                   <Marked text={line} query={mark.query} ignoreCase={mark.ignoreCase} />
                 ) : tokens ? (
                   tokens.map((token, at) => (
@@ -1005,5 +1158,12 @@ function Code({
         })}
       </div>
     </div>
+  );
+}
+
+function isTextField(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
   );
 }

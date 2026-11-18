@@ -11,7 +11,8 @@
  * - `useFindMatches`: the matches in what the stream shows (one hunk at a time: the slice shown),
  *   the current one, Enter / ⇧Enter and ⌘G / ⌘⇧G to move between them, and scrolling them into
  *   view below the pinned headers.
- * - `FindBar`: the slim bar above the stream.
+ * - `FindBar`: the slim bar above the stream. ⌘O's viewer uses it, and `useFindState`, for the
+ *   file it shows (`../symbols/SymbolSearch.tsx`).
  */
 import clsx from "clsx";
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "@primer/octicons-react";
@@ -431,7 +432,21 @@ export function useFindMatches({
   return { matches, capped, index, current, step };
 }
 
-/** The slim bar above the stream: the text, the count, match case, previous / next, close. */
+/** What the bar shows of the matches and moves through (the stream's, or ⌘O viewer's file's). */
+export interface FindProgress {
+  matches: { readonly length: number };
+  /** More matches than are listed. */
+  capped: boolean;
+  /** The current match's position; -1 for none. */
+  index: number;
+  /** The next (1) or previous (-1) match, wrapping around. */
+  step: (direction: 1 | -1) => void;
+}
+
+/**
+ * The slim bar above the stream (or above ⌘O viewer's file): the text, the count, match case,
+ * previous / next, close.
+ */
 export function FindBar({
   state,
   found,
@@ -439,8 +454,8 @@ export function FindBar({
   scope,
 }: {
   state: FindState;
-  found: FindMatches;
-  /** Finding across the PR; null one hunk at a time. */
+  found: FindProgress;
+  /** Finding across the PR; null one hunk at a time (and in a single file). */
   across: FindAcross | null;
   /** What is searched, for the placeholder. */
   scope: "pr" | "hunk" | "file";
