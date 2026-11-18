@@ -20,6 +20,26 @@ import "prismjs/components/prism-markdown";
 import "prismjs/components/prism-rust";
 import "prismjs/components/prism-toml";
 import "prismjs/components/prism-bash";
+// The languages the symbol index reads (story 198), and a few that sit next to them. Order
+// matters: a grammar extends the ones imported before it (C++ → C, Scala → Java, PHP → markup
+// templating).
+import "prismjs/components/prism-c";
+import "prismjs/components/prism-cpp";
+import "prismjs/components/prism-java";
+import "prismjs/components/prism-scala";
+import "prismjs/components/prism-kotlin";
+import "prismjs/components/prism-go";
+import "prismjs/components/prism-csharp";
+import "prismjs/components/prism-swift";
+import "prismjs/components/prism-ruby";
+import "prismjs/components/prism-markup-templating";
+import "prismjs/components/prism-php";
+import "prismjs/components/prism-dart";
+import "prismjs/components/prism-elixir";
+import "prismjs/components/prism-lua";
+import "prismjs/components/prism-hcl";
+import "prismjs/components/prism-docker";
+import "prismjs/components/prism-graphql";
 
 /** A run of text within one line and its CSS classes (`hl-*`), if any. */
 export interface Token {
@@ -73,11 +93,49 @@ const LANGUAGES: Record<string, string> = {
   html: "markup",
   svg: "markup",
   xml: "markup",
+  c: "c",
+  h: "cpp",
+  hh: "cpp",
+  hpp: "cpp",
+  hxx: "cpp",
+  cc: "cpp",
+  cpp: "cpp",
+  cxx: "cpp",
+  ipp: "cpp",
+  java: "java",
+  scala: "scala",
+  sc: "scala",
+  kt: "kotlin",
+  kts: "kotlin",
+  go: "go",
+  cs: "csharp",
+  swift: "swift",
+  rb: "ruby",
+  rake: "ruby",
+  php: "php",
+  dart: "dart",
+  ex: "elixir",
+  exs: "elixir",
+  lua: "lua",
+  tf: "hcl",
+  tfvars: "hcl",
+  hcl: "hcl",
+  graphql: "graphql",
+  gql: "graphql",
+};
+
+/** Files named for their language rather than by an extension. */
+const NAMES: Record<string, string> = {
+  dockerfile: "docker",
+  gemfile: "ruby",
+  rakefile: "ruby",
 };
 
 /** The Prism language for a path, or null when it isn't highlighted. */
 export function languageOf(path: string): string | null {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  const named = NAMES[name] ?? (name.startsWith("dockerfile.") ? "docker" : undefined);
+  if (named) return Prism.languages[named] ? named : null;
   const dot = name.lastIndexOf(".");
   if (dot < 0) return null;
   const language = LANGUAGES[name.slice(dot + 1)];
