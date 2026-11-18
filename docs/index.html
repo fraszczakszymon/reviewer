@@ -235,6 +235,48 @@ mark.hit.cur { background: rgba(255,140,40,.7); box-shadow: 0 0 0 1px rgba(255,1
 .audit div:first-child { border-top: 0; }
 .audit .ok { color: var(--green); margin-left: auto; }
 
+/* Look up (⌘O) */
+.lk-stage { position: relative; height: 292px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg-2); }
+.lk-review { padding: 10px 0; transition: opacity .3s, filter .3s; }
+.lk-review .file-head { font-size: 11.5px; padding: 6px 12px; }
+.lk-review .ln { font-size: 11.5px; }
+.lk-review .ln .lk-word { box-shadow: inset 0 -1px 0 var(--accent-2); }
+.lk-stage.box .lk-review { filter: blur(1.5px); opacity: .35; }
+.lk-stage.viewer .lk-review { opacity: 0; }
+.lk-box { position: absolute; left: 7%; right: 7%; top: 16px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--card-2); box-shadow: 0 24px 60px -20px rgba(0,0,0,.9); opacity: 0; transform: translateY(-6px) scale(.98); transition: opacity .25s, transform .25s; overflow: hidden; }
+.lk-stage.box .lk-box { opacity: 1; transform: none; }
+.lk-input { display: flex; gap: 8px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--subtle); }
+.lk-input .q { font-family: var(--mono); color: var(--fg); }
+.lk-input .q::after { content: "|"; color: var(--accent); animation: blink 1s steps(1) infinite; }
+.lk-results { max-height: 0; opacity: 0; overflow: hidden; transition: max-height .3s ease, opacity .25s; }
+.lk-stage.found .lk-results { max-height: 240px; opacity: 1; padding-bottom: 6px; }
+.lk-sec { display: flex; gap: 6px; padding: 7px 12px 3px; font-size: 10px; font-weight: 650; letter-spacing: .07em; color: var(--subtle); }
+.lk-sec span { font-weight: 400; }
+.lk-row { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 12px; font-size: 12px; white-space: nowrap; transition: background .15s; }
+.lk-row.sel { background: rgba(61,139,255,.16); }
+.lk-row .nm { font-family: var(--mono); color: var(--fg); }
+.lk-row .nm b { color: var(--accent-2); font-weight: 650; }
+.lk-row .ctr { font-family: var(--mono); font-size: 11px; color: var(--subtle); }
+.lk-row .path { margin-left: auto; font-size: 11px; color: var(--subtle); }
+.lk-row .lk-file { flex: none; font-size: 11px; color: var(--muted); }
+.lk-row code { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.lk-row mark { background: rgba(255,179,64,.3); color: inherit; border-radius: 2px; }
+.lk-kind { width: 15px; height: 15px; flex: none; display: grid; place-items: center; border-radius: 4px; font-family: var(--mono); font-size: 9.5px; font-weight: 700; }
+.lk-kind.c { background: rgba(255,179,64,.18); color: var(--orange); }
+.lk-kind.f { background: rgba(61,139,255,.16); color: var(--accent-2); }
+.lk-kind.v { background: rgba(54,200,112,.14); color: var(--green); }
+.lk-viewer { position: absolute; inset: 0; display: grid; grid-template-columns: 40% 1fr; background: var(--card); opacity: 0; transform: scale(.98); transition: opacity .3s, transform .3s; }
+.lk-stage.viewer .lk-viewer { opacity: 1; transform: none; }
+.lk-side { border-right: 1px solid var(--line); background: var(--bg-2); padding-top: 4px; overflow: hidden; }
+.lk-side .lk-row { height: 22px; padding: 0 8px; font-size: 11px; }
+.lk-side .lk-row .path, .lk-side .lk-row .ctr { display: none; }
+.lk-code { overflow: hidden; }
+.lk-code .file-head { font-size: 11px; padding: 6px 10px; }
+.lk-code .ln { font-size: 11px; line-height: 18px; max-height: 18px; }
+.lk-code .ln .no { width: 26px; }
+.lk-code .ln.mk { background: rgba(61,139,255,.05); }
+.lk-code .ln.mk .no { color: var(--muted); box-shadow: inset -1px 0 0 rgba(61,139,255,.45); }
+
 /* Footer */
 footer { border-top: 1px solid var(--line); padding: 40px 0 60px; color: var(--subtle); font-size: 14px; }
 footer .row2 { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; }
@@ -249,6 +291,8 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   .feature-grid.flip > :first-child { order: 0; }
   nav .links { display: none; }
   .shield-grid { grid-template-columns: 1fr; }
+  .lk-viewer { grid-template-columns: 1fr; }
+  .lk-side { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -267,6 +311,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     <span class="name">Reviewer</span>
     <div class="links">
       <a href="#guided">Guided view</a>
+      <a href="#lookup">Look up</a>
       <a href="#viewed">Viewed state</a>
       <a href="#offline">Offline</a>
       <a href="#reading">Reading</a>
@@ -374,17 +419,95 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   </div>
 </section>
 
-<!-- 2. Viewed state -->
-<section class="feature" id="viewed">
+<!-- 2. Look up -->
+<section class="feature" id="lookup">
   <div class="wrap feature-grid flip">
     <div class="reveal">
       <div class="num">02</div>
+      <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/><path d="M8 9.2 6.6 10.5 8 11.8M13 9.2l1.4 1.3-1.4 1.3"/></svg></div>
+      <h2>Look anything up. Your place stays put.</h2>
+      <p class="lead">Halfway through a hunk you meet a name you don't know. Press <span class="kbd">⌘O</span>, type a few letters, read its definition, and <span class="kbd">esc</span> takes you back to exactly where you were.</p>
+      <ul class="points">
+        <li><span><b>Every symbol in the repository,</b> not just the diff: classes, functions, methods, fields, constants and TypeScript types.</span></li>
+        <li><span><b>Finds what you mean:</b> the start of a name, a word inside it, or just its initials: <code>qna</code> finds <code>QuoteNotAccepted</code>.</span></li>
+        <li><span><b>Text too:</b> every line that mentions it, for what isn't a definition, searched at the commit you're reviewing.</span></li>
+        <li><span><b>A full-window viewer</b> over your review: the file scrolled to the definition, the results beside it; hover to preview, arrows to move.</span></li>
+        <li><span><b>Indexed in the background, offline,</b> by file content: a new push re-reads only the files it changed.</span></li>
+      </ul>
+    </div>
+    <div class="panel reveal" aria-hidden="true">
+      <div class="keys" id="lk-keys">
+        <div class="key" data-k="o">⌘O<small>find</small></div>
+        <div class="key" data-k="down">↓<small>select</small></div>
+        <div class="key" data-k="enter">↵<small>open</small></div>
+        <div class="key" data-k="esc">esc<small>back</small></div>
+      </div>
+      <div class="lk-stage" id="lk-stage">
+        <div class="lk-review">
+          <div class="file-head"><span class="path">billing/<b>invoices.py</b></span></div>
+          <div class="ln"><span class="no">12</span><span class="sg"></span><span>    <span class="k">def</span> <span class="f">issue</span>(self, quote):</span></div>
+          <div class="ln r"><span class="no">13</span><span class="sg">−</span><span>        <span class="k">if</span> quote.status != <span class="s">"sent"</span>:</span></div>
+          <div class="ln a"><span class="no">13</span><span class="sg">+</span><span>        <span class="k">if not</span> quote.<span class="f">is_accepted</span>():</span></div>
+          <div class="ln a"><span class="no">14</span><span class="sg">+</span><span>            <span class="k">raise</span> <span class="t lk-word">QuoteNotAccepted</span>(quote.id)</span></div>
+          <div class="ln"><span class="no">15</span><span class="sg"></span><span>        total = quote.<span class="f">total</span>(currency=self.currency)</span></div>
+          <div class="ln"><span class="no">16</span><span class="sg"></span><span>        <span class="k">return</span> <span class="t">Invoice</span>(quote.id, total)</span></div>
+        </div>
+        <div class="lk-box">
+          <div class="lk-input"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="q" id="lk-q"></span></div>
+          <div class="lk-results">
+            <div class="lk-sec">SYMBOLS <span>4</span></div>
+            <div class="lk-row sel"><span class="lk-kind c">C</span><span class="nm"><b>Quote</b></span><span class="path">billing/quotes.py:8</span></div>
+            <div class="lk-row"><span class="lk-kind c">C</span><span class="nm"><b>Quote</b>NotAccepted</span><span class="path">billing/errors.py:4</span></div>
+            <div class="lk-row"><span class="lk-kind v">f</span><span class="nm"><b>quote</b>_id</span><span class="ctr">Invoice</span><span class="path">billing/models.py:19</span></div>
+            <div class="lk-row"><span class="lk-kind f">ƒ</span><span class="nm">accept_<b>quote</b></span><span class="path">billing/quotes.py:52</span></div>
+            <div class="lk-sec">TEXT MATCHES <span>9</span></div>
+            <div class="lk-row"><span class="lk-file">invoices.py:13</span><code>if not <mark>quote</mark>.is_accepted():</code></div>
+            <div class="lk-row"><span class="lk-file">api.py:42</span><code><mark>quote</mark> = quotes.get(<mark>quote</mark>_id)</code></div>
+          </div>
+        </div>
+        <div class="lk-viewer">
+          <div class="lk-side">
+            <div class="lk-sec">SYMBOLS <span>4</span></div>
+            <div class="lk-row"><span class="lk-kind c">C</span><span class="nm"><b>Quote</b></span></div>
+            <div class="lk-row sel"><span class="lk-kind c">C</span><span class="nm"><b>Quote</b>NotAccepted</span></div>
+            <div class="lk-row"><span class="lk-kind v">f</span><span class="nm"><b>quote</b>_id</span></div>
+            <div class="lk-row"><span class="lk-kind f">ƒ</span><span class="nm">accept_<b>quote</b></span></div>
+            <div class="lk-sec">TEXT MATCHES <span>9</span></div>
+            <div class="lk-row"><span class="lk-file">invoices.py:13</span></div>
+            <div class="lk-row"><span class="lk-file">api.py:42</span></div>
+          </div>
+          <div class="lk-code">
+            <div class="file-head"><span class="lk-kind c">C</span><span class="path">billing/<b>errors.py</b>:4</span></div>
+            <div class="ln"><span class="no">1</span><span class="sg"></span><span><span class="k">class</span> <span class="t">BillingError</span>(Exception):</span></div>
+            <div class="ln"><span class="no">2</span><span class="sg"></span><span>    <span class="s">"""Something billing won't do."""</span></span></div>
+            <div class="ln"><span class="no">3</span><span class="sg"></span><span></span></div>
+            <div class="ln mk"><span class="no">4</span><span class="sg"></span><span><span class="k">class</span> <span class="t">QuoteNotAccepted</span>(BillingError):</span></div>
+            <div class="ln mk"><span class="no">5</span><span class="sg"></span><span>    <span class="k">def</span> <span class="f">__init__</span>(self, quote_id: int):</span></div>
+            <div class="ln mk"><span class="no">6</span><span class="sg"></span><span>        <span class="f">super</span>().<span class="f">__init__</span>(</span></div>
+            <div class="ln mk"><span class="no">7</span><span class="sg"></span><span>            <span class="s">f"Quote {quote_id} isn't accepted"</span></span></div>
+            <div class="ln mk"><span class="no">8</span><span class="sg"></span><span>        )</span></div>
+            <div class="ln mk"><span class="no">9</span><span class="sg"></span><span>        self.quote_id = quote_id</span></div>
+            <div class="ln"><span class="no">10</span><span class="sg"></span><span></span></div>
+            <div class="ln"><span class="no">11</span><span class="sg"></span><span><span class="k">class</span> <span class="t">InvoiceAlreadyVoid</span>(BillingError):</span></div>
+            <div class="ln"><span class="no">12</span><span class="sg"></span><span>    <span class="k">pass</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Viewed state -->
+<section class="feature" id="viewed">
+  <div class="wrap feature-grid">
+    <div class="reveal">
+      <div class="num">03</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div>
       <h2>Viewed means viewed. Even after a rebase.</h2>
       <p class="lead">GitHub's "Viewed" box is per file and forgets everything when the author pushes. Reviewer remembers each change by its content, hunk by hunk.</p>
       <ul class="points">
         <li><span><b>Per hunk, not per file.</b> A viewed hunk reads as the resulting code; hold <span class="kbd">⌥</span> to peek at the diff.</span></li>
-        <li><span><b>Survives rebases, retargets and squash-merges,</b> and carries across the PRs of a stack.</span></li>
+        <li><span><b>Survives rebases, retargets, squash-merges and renamed files,</b> and carries across the PRs of a stack.</span></li>
         <li><span><b>A diff of the diffs:</b> when a change you viewed moves on, you re-read only what changed since.</span></li>
         <li><span><b>Progress you can trust:</b> a percentage, hunks and lines left, and <span class="kbd">v</span> to view and jump on. A regenerated lockfile counts as one change, not two hundred.</span></li>
       </ul>
@@ -414,11 +537,11 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   </div>
 </section>
 
-<!-- 3. Drafts + offline -->
+<!-- 4. Drafts + offline -->
 <section class="feature" id="offline">
-  <div class="wrap feature-grid">
+  <div class="wrap feature-grid flip">
     <div class="reveal">
-      <div class="num">03</div>
+      <div class="num">04</div>
       <div class="icon-badge"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7.25 2c-.69 0-1.351.13-1.957.371a.75.75 0 1 0 .554 1.394c.43-.17.903-.265 1.403-.265a3.72 3.72 0 0 1 3.541 2.496.75.75 0 0 0 .709.504c1.676 0 3 1.324 3 3a3 3 0 0 1-.681 1.92.75.75 0 0 0 1.156.955A4.496 4.496 0 0 0 16 9.5a4.472 4.472 0 0 0-3.983-4.471A5.222 5.222 0 0 0 7.25 2ZM.72 1.72a.75.75 0 0 1 1.06 0l2.311 2.31c.03.025.056.052.08.08l8.531 8.532.035.034 2.043 2.044a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215l-1.8-1.799a4.54 4.54 0 0 1-.42.019h-8A3.474 3.474 0 0 1 0 10.5c0-1.41.809-2.614 2.001-3.17a5.218 5.218 0 0 1 .646-2.622L.72 2.78a.75.75 0 0 1 0-1.06ZM3.5 7.25c.004.161.018.322.041.481a.75.75 0 0 1-.557.833c-.86.22-1.484.986-1.484 1.936 0 1.124.876 2 2 2h6.94L3.771 5.832A3.788 3.788 0 0 0 3.5 7.25Z"/></svg></div>
       <h2>Review on a plane. Publish when you land.</h2>
       <p class="lead">Follow a PR and everything comes with it: commits, conversation, threads. Your comments are local drafts until you send them as one review.</p>
@@ -449,16 +572,17 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   </div>
 </section>
 
-<!-- 4. Reading -->
+<!-- 5. Reading -->
 <section class="feature" id="reading">
-  <div class="wrap feature-grid flip">
+  <div class="wrap feature-grid">
     <div class="reveal">
-      <div class="num">04</div>
+      <div class="num">05</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></div>
       <h2>Reading that keeps up with you.</h2>
       <p class="lead">One continuous stream, a keyboard for everything, and nothing waiting on the network: it all opens from your machine.</p>
       <ul class="points">
         <li><span><b>One hunk at a time,</b> or the whole PR in one scroll; <span class="kbd">f</span> opens the full file around the hunk, reading on without <code>@@</code> breaks.</span></li>
+        <li><span><b><span class="kbd">k</span> takes you back:</b> after <span class="kbd">v</span> skips what you've viewed, or a jump from the tree, the outline or ⌘F, <span class="kbd">k</span> returns to the hunk you came from and <span class="kbd">j</span> retraces your path.</span></li>
         <li><span><b>A key for everything:</b> <span class="kbd">t</span> <span class="kbd">g</span> switch views, <span class="kbd">h</span> one hunk at a time, <span class="kbd">⌘⇧O</span> the outline; every button's tooltip shows its key.</span></li>
         <li><span><b>⌘F across the whole PR,</b> unchanged code too (git grep on the reviewed commit), showing only the files that match.</span></li>
         <li><span><b>Generated files and lockfiles fold away;</b> migrations never do.</span></li>
@@ -490,11 +614,11 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   </div>
 </section>
 
-<!-- 5. Stacks -->
+<!-- 6. Stacks -->
 <section class="feature" id="stacks">
-  <div class="wrap feature-grid">
+  <div class="wrap feature-grid flip">
     <div class="reveal">
-      <div class="num">05</div>
+      <div class="num">06</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8l-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5"/></svg></div>
       <h2>Stacks, treated like stacks.</h2>
       <p class="lead">Stacked PRs show as trees everywhere, and one home screen lists every open PR across your repositories.</p>
@@ -522,11 +646,11 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   </div>
 </section>
 
-<!-- 6. Safety -->
+<!-- 7. Safety -->
 <section class="feature" id="safety">
-  <div class="wrap feature-grid flip">
+  <div class="wrap feature-grid">
     <div class="reveal">
-      <div class="num">06</div>
+      <div class="num">07</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
       <h2>It only does what it says it does.</h2>
       <p class="lead">Every call Reviewer makes to GitHub is on a short, fixed list you can read in Settings, with the permission it needs.</p>
@@ -540,7 +664,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     </div>
     <div class="panel reveal" aria-hidden="true">
       <div class="shield-grid">
-        <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>23 operations</b><span>13 reads, 10 writes. That's all.</span></div>
+        <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg><b>24 operations</b><span>13 reads, 11 writes. That's all.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><b>Keychain</b><span>Your token and API key, nowhere else.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><b>Audit log</b><span>When, what and what GitHub answered.</span></div>
         <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg><b>Read-only mode</b><span>Browse and review with no write access at all.</span></div>
@@ -571,7 +695,13 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     for (const entry of entries) if (entry.isIntersecting) { entry.target.classList.add("in"); io.unobserve(entry.target); }
   }, { threshold: 0.15 });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
-  if (reduce) return;
+  const lookup = document.getElementById("lk-stage");
+  const lookupQuery = document.getElementById("lk-q");
+  if (reduce) {
+    lookup.classList.add("box", "found");
+    lookupQuery.textContent = "quote";
+    return;
+  }
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const press = async (el, ms = 260) => { el.classList.add("press"); await sleep(ms); el.classList.remove("press"); };
@@ -640,6 +770,35 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
         await sleep(650);
       }
       if (n > 40) n = 12;
+    }
+  })();
+
+  // Look up: ⌘O, type, ↓ to the symbol, ↵ opens the viewer, esc back to the review.
+  const lookupKey = (k) => document.querySelector(`#lk-keys [data-k="${k}"]`);
+  const lookupRows = [...lookup.querySelectorAll(".lk-box .lk-row")];
+  const selectRow = (i) => lookupRows.forEach((row, j) => row.classList.toggle("sel", j === i));
+  (async function lookupLoop() {
+    for (;;) {
+      lookup.classList.remove("box", "found", "viewer");
+      lookupQuery.textContent = "";
+      selectRow(0);
+      await sleep(1600);
+      await press(lookupKey("o"));
+      lookup.classList.add("box");
+      await sleep(500);
+      for (const ch of "quote") { lookupQuery.textContent += ch; await sleep(150); }
+      lookup.classList.add("found");
+      await sleep(1100);
+      await press(lookupKey("down"));
+      selectRow(1);
+      await sleep(900);
+      await press(lookupKey("enter"));
+      lookup.classList.remove("box");
+      lookup.classList.add("viewer");
+      await sleep(3800);
+      await press(lookupKey("esc"));
+      lookup.classList.remove("viewer", "found");
+      await sleep(600);
     }
   })();
 
