@@ -42,6 +42,7 @@ pub(crate) use time::rfc3339;
 
 pub use newer::NewerRevision;
 
+use std::sync::atomic::Ordering;
 use std::time::SystemTime;
 
 use reviewer_git::{Repo, Revision};
@@ -300,6 +301,11 @@ impl Core {
         if only.is_none() {
             report.unfollowed = self.unfollow_finished(&now, &mut report.problems)?;
             report.refs_deleted = self.delete_expired_refs(&now, &mut report.problems)?;
+            // The attachments only unfollowed PRs linked; and once after the app starts.
+            let first = !self.attachments.swept.swap(true, Ordering::Relaxed);
+            if first || !report.unfollowed.is_empty() {
+                self.sweep_attachments_quietly();
+            }
         }
         report.last_synced_at = self.store.with(|conn| store::last_synced_at(conn))?;
         Ok(report)

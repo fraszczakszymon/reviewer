@@ -212,7 +212,10 @@ impl Core {
         self.remove_managed_worktree(&repository, number);
         self.delete_pr_refs(&repository, number)?;
         self.store
-            .with(|conn| store::delete_followed(conn, repository_id, number))
+            .with(|conn| store::delete_followed(conn, repository_id, number))?;
+        // The attachments only this PR linked.
+        self.sweep_attachments_quietly();
+        Ok(())
     }
 
     /// Every followed PR, grouped by repository (`owner/repo` order), then by number.

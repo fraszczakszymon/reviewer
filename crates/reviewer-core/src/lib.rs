@@ -80,7 +80,7 @@ pub use adopt::{AdoptedReview, PendingReviewCheck};
 pub use assignees::{Assignable, AssigneeChange};
 pub use attachments::{
     AttachedFile, AttachmentFetchError, AttachmentFetcher, AttachmentKind, AttachmentStatus,
-    CachedAttachment, HttpAttachmentFetcher, LOCAL_LINK, MAX_UPLOAD_IMAGE_BYTES,
+    AttachmentSweep, CachedAttachment, HttpAttachmentFetcher, LOCAL_LINK, MAX_UPLOAD_IMAGE_BYTES,
     MAX_UPLOAD_VIDEO_BYTES,
 };
 pub use audit::AuditEntry;

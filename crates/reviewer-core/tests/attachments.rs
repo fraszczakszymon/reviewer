@@ -7,6 +7,9 @@
 //! Files put into comment boxes (story 194): kept on this Mac (offline too) in the same cache, so
 //! comments show them; publishing or Send now uploads them (W11) before anything else is written
 //! and sends GitHub's links. Files GitHub wouldn't take are refused when they're attached.
+//!
+//! The sweep (story 200): attachments nothing kept links any more are forgotten and their files
+//! deleted, after unfollowing a PR and with the first background sync.
 
 mod support;
 
@@ -798,4 +801,80 @@ fn a_file_github_wont_take_or_that_is_gone_stops_the_publish_with_nothing_writte
     std::fs::remove_file(path).unwrap();
     assert!(t.core.publish_review(t.id, 1, &summary(&body)).is_err());
     assert!(t.s.github.writes().is_empty());
+}
+
+#[test]
+fn the_sweep_deletes_what_only_unfollowed_prs_linked() {
+    let t = followed(|gh, pr| {
+        gh.add_attachment(SCREENSHOT, "png", PNG);
+        gh.add_attachment(RECORDING, "mp4", MP4);
+        gh.set_body(pr, &format!("Before:\n\n![shot]({})", asset(SCREENSHOT)));
+        gh.add_conversation_comment(pr, "alice", &format!("{}\n", asset(RECORDING)));
+    });
+    // PR #2 shows the same screenshot.
+    t.s.fx.create_branch("more", "main");
+    t.s.fx
+        .commit("more", "more", vec![write("more.txt", "more\n")]);
+    assert_eq!(t.s.fx.open_pr("more", "main"), 2);
+    let second = t.s.publish_with(2, |pr| pr.title("More").author("dave"));
+    t.s.github
+        .set_body(&second, &format!("Same: ![shot]({})", asset(SCREENSHOT)));
+    t.core.follow_pull_request(t.id, 2).unwrap();
+    // A file put into a comment box of PR #1, not saved anywhere yet.
+    let pasted = t.core.attach_file(t.id, 1, "pasted.png", PNG).unwrap();
+    let stored = |key: &str| {
+        cached(&t.core, &[key])
+            .first()
+            .and_then(|a| a.path.clone())
+            .map(std::path::PathBuf::from)
+    };
+    let recording = stored(RECORDING).expect("downloaded");
+    let screenshot = stored(SCREENSHOT).expect("downloaded");
+    let dir = recording.parent().unwrap().to_path_buf();
+
+    // A file the cache doesn't index goes once it's an hour old.
+    let stray = dir.join("stray.png");
+    let fresh = dir.join("downloading.png.tmp");
+    std::fs::write(&stray, PNG).unwrap();
+    std::fs::write(&fresh, PNG).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&stray)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(2 * 3600))
+        .unwrap();
+    let swept = t.core.sweep_attachments().unwrap();
+    assert_eq!((swept.files, swept.bytes), (1, PNG.len() as u64));
+    assert!(!stray.exists() && fresh.exists());
+    // The first background sync after the app starts sweeps too; the next ones don't.
+    let aged = |path: &std::path::Path| {
+        std::fs::write(path, PNG).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(2 * 3600))
+            .unwrap();
+    };
+    aged(&stray);
+    t.core.sync_followed_pull_requests().unwrap();
+    assert!(!stray.exists());
+    aged(&stray);
+    t.core.sync_followed_pull_requests().unwrap();
+    assert!(stray.exists());
+    std::fs::remove_file(&stray).unwrap();
+    assert!(recording.exists() && screenshot.exists());
+    assert!(stored(&pasted.key).is_some());
+
+    // Unfollowing PR #1 deletes what only it linked; PR #2 still shows the screenshot.
+    t.core.unfollow_pull_request(t.id, 1).unwrap();
+    assert!(cached(&t.core, &[RECORDING]).is_empty());
+    assert!(!recording.exists());
+    assert!(cached(&t.core, &[pasted.key.as_str()]).is_empty());
+    assert_eq!(stored(SCREENSHOT), Some(screenshot.clone()));
+
+    t.core.unfollow_pull_request(t.id, 2).unwrap();
+    assert!(cached(&t.core, &[SCREENSHOT]).is_empty());
+    assert!(!screenshot.exists());
+    assert_eq!(t.core.sweep_attachments().unwrap(), Default::default());
 }

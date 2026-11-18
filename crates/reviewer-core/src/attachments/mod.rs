@@ -21,7 +21,8 @@
 //!
 //! Files live in `attachments/<key>.<extension>` in the data directory, indexed by the
 //! `attachments` table. They're keyed by the asset, not by PR, so the same screenshot in two PRs
-//! is downloaded once, and unfollowing a PR leaves them.
+//! is downloaded once; once nothing kept links one any more (its PR unfollowed, say), the sweep
+//! deletes it ([`Core::sweep_attachments`]).
 //!
 //! Attachments are best effort: a failure never fails the follow or the refresh. While GitHub or
 //! the attachment host can't be reached nothing is recorded, so the next refresh tries again; any
@@ -31,9 +32,11 @@
 mod fetch;
 mod local;
 mod store;
+mod sweep;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reviewer_github::{AttachmentLink, attachment_keys, queries::MAX_NODES};
@@ -42,6 +45,7 @@ use serde::Serialize;
 pub use fetch::{AttachmentFetchError, AttachmentFetcher, HttpAttachmentFetcher};
 pub use local::{AttachedFile, LOCAL_LINK, MAX_UPLOAD_IMAGE_BYTES, MAX_UPLOAD_VIDEO_BYTES};
 pub use reviewer_github::AttachmentKind;
+pub use sweep::AttachmentSweep;
 
 use store::{Row, Status};
 
@@ -103,6 +107,8 @@ pub struct CachedAttachment {
 pub(crate) struct AttachmentCache {
     dir: PathBuf,
     fetcher: Arc<dyn AttachmentFetcher>,
+    /// The first background sync has swept the cache.
+    pub(crate) swept: AtomicBool,
 }
 
 impl AttachmentCache {
@@ -110,6 +116,7 @@ impl AttachmentCache {
         AttachmentCache {
             dir: data_dir.join("attachments"),
             fetcher,
+            swept: AtomicBool::new(false),
         }
     }
 
