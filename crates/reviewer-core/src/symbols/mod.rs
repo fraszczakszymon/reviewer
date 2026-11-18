@@ -18,9 +18,12 @@
 //! a dot matches the dotted name (`Shift.len`). Classes and other types come before functions,
 //! functions before methods and fields, and tests last. [`Core::search_text`] is `git grep` over
 //! the whole tree at the pinned head, for what isn't a definition; [`Core::symbol_file`] reads a
-//! file there, for the viewer.
+//! file there, for the viewer. [`Core::search_files`] (⌘⇧O) ranks the head's files by path.
 
+mod files;
 mod store;
+
+pub use files::{FileMatch, FileSearch, MAX_FILE_RESULTS};
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -419,12 +422,16 @@ struct IndexKey {
     noise: String,
 }
 
-/// Recently used indexes, most recently used last.
+/// Recently used indexes, most recently used last (and, for the file search, recently used
+/// heads' file lists).
 #[derive(Default)]
 pub(crate) struct SymbolIndexCache {
     entries: Mutex<VecDeque<(IndexKey, Arc<SymbolIndex>)>>,
     building: Mutex<()>,
+    files: Mutex<VecDeque<FileList>>,
 }
+
+type FileList = ((RepositoryId, git::Oid), Arc<Vec<String>>);
 
 impl SymbolIndexCache {
     fn get(&self, key: &IndexKey) -> Option<Arc<SymbolIndex>> {

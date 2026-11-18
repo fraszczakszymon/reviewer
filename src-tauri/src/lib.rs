@@ -100,6 +100,7 @@ pub fn run() {
             commands::index_symbols,
             commands::search_symbols,
             commands::search_text,
+            commands::search_files,
             commands::symbol_file,
             commands::create_draft,
             commands::update_draft,

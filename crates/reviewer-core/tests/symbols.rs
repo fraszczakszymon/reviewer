@@ -1,7 +1,7 @@
 //! ⌘O's symbol index and search (story 197): every source file at a followed PR's pinned head
 //! indexed by blob (once, offline), definitions ranked by how their name matches, `git grep`
-//! over the whole tree for text, and a file read for the viewer. Driven through the core service
-//! API on real fixture repositories.
+//! over the whole tree for text, files by path (⌘⇧O, story 199), and a file read for the viewer.
+//! Driven through the core service API on real fixture repositories.
 
 mod support;
 
@@ -237,4 +237,51 @@ fn the_viewer_reads_a_file_at_the_pinned_head() {
         .symbol_file(pr.id, pr.number, "app/gone.py")
         .unwrap_err();
     assert_eq!(missing.code(), "file_not_in_revision");
+}
+
+fn paths(pr: &Pr, query: &str) -> Vec<String> {
+    pr.core
+        .search_files(pr.id, pr.number, query, 50)
+        .unwrap()
+        .files
+        .into_iter()
+        .map(|file| file.path)
+        .collect()
+}
+
+#[test]
+fn files_rank_by_how_their_path_matches() {
+    let pr = pr();
+    pr.s.set_offline(true);
+    // The file named so first, then one with the name as a word; every file at the head counts.
+    let found = pr
+        .core
+        .search_files(pr.id, pr.number, "services", 50)
+        .unwrap();
+    let listed: Vec<&str> = found.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(listed, ["app/services.py", "app/tests/test_services.py"]);
+    assert_eq!(found.files[0].matched, (4..12).collect::<Vec<u32>>());
+    assert_eq!((found.total, found.searched, found.line), (2, 6, None));
+
+    // Directory parts narrow it; letters in order from word starts; `:line` is kept.
+    assert_eq!(paths(&pr, "tests/serv"), ["app/tests/test_services.py"]);
+    assert_eq!(paths(&pr, "uss")[0], "web/src/useShifts.ts");
+    let at = pr
+        .core
+        .search_files(pr.id, pr.number, "services.py:4", 50)
+        .unwrap();
+    assert_eq!(
+        (at.files[0].path.as_str(), at.line),
+        ("app/services.py", Some(4))
+    );
+
+    // Noise files are found, marked, after the others.
+    let noise = pr
+        .core
+        .search_files(pr.id, pr.number, "package", 50)
+        .unwrap();
+    assert_eq!(noise.files[0].path, "package-lock.json");
+    assert!(noise.files[0].noise);
+    assert!(paths(&pr, "").is_empty());
+    assert!(paths(&pr, "nothing_like_it").is_empty());
 }

@@ -770,6 +770,21 @@ pub async fn search_text(
     .await
 }
 
+/// Files at a followed PR's pinned head whose path matches `query`, best first (⌘⇧O). Offline.
+#[tauri::command]
+pub async fn search_files(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    query: String,
+    limit: Option<u32>,
+) -> Result<reviewer_core::FileSearch, ErrorMessage> {
+    with_core(app, move |core| {
+        core.search_files(repository_id, number, &query, limit.unwrap_or(200))
+    })
+    .await
+}
+
 /// A file at a followed PR's pinned head, for the symbol viewer. Offline.
 #[tauri::command]
 pub async fn symbol_file(

@@ -661,6 +661,24 @@ export interface TextSearch {
   ignoreCase: boolean;
 }
 
+export interface FileMatch {
+  path: string;
+  /** Indexes of `path`'s characters that matched. */
+  matched: number[];
+  /** A noise file (the repository's noise rules); ranked after the others. */
+  noise: boolean;
+}
+
+export interface FileSearch {
+  files: FileMatch[];
+  /** How many matched (more than `files` when cut). */
+  total: number;
+  /** Files at the head. */
+  searched: number;
+  /** The line the query ends with (`views.py:120`), 1-based. */
+  line: number | null;
+}
+
 export interface SymbolFile {
   path: string;
   head: string;
@@ -1766,6 +1784,10 @@ export const core = {
   /** Lines holding `query` in every file at the pinned head (case matters with a capital). */
   searchText: (repositoryId: RepositoryId, number: number, query: string) =>
     call<TextSearch>("search_text", { repositoryId, number, query }),
+  /** Files at a followed PR's pinned head whose path matches `query` (⌘⇧O). */
+  searchFiles: (repositoryId: RepositoryId, number: number, query: string, limit?: number) =>
+    call<FileSearch>("search_files", { repositoryId, number, query, limit: limit ?? null }),
+
   /** A file at a followed PR's pinned head, for the symbol viewer. */
   symbolFile: (repositoryId: RepositoryId, number: number, path: string) =>
     call<SymbolFile>("symbol_file", { repositoryId, number, path }),
