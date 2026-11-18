@@ -6,7 +6,7 @@
 mod support;
 
 use reviewer_core::{Core, CoreError, DiffOfDiffsChange, MoveReport, ReopenedBlock, RepositoryId};
-use reviewer_testkit::{numbered_lines, write};
+use reviewer_testkit::{numbered_lines, rename, write};
 use support::review::{self, Text, applied, reopened, set, sync_new_revision, text, view};
 use support::scenario::Scenario;
 
@@ -439,6 +439,67 @@ fn a_whitespace_only_edit_reopens_the_block() {
             (Added, "+      return 2"),
         ]
     );
+}
+
+#[test]
+fn a_rename_in_the_base_keeps_the_blocks_of_the_renamed_file_applied() {
+    let s = Scenario::new();
+    base_files(&s);
+    s.fx.create_branch("feature", "main");
+    s.fx.commit(
+        "feature",
+        "feature",
+        vec![
+            write("app/views.py", edited("view", &[(30, "view thirty")])),
+            write("app/models.py", edited("line", &[(10, "line ten")])),
+        ],
+    );
+    let pr = s.fx.open_pr("feature", "main");
+    s.publish(pr);
+    let (core, id) = s.core_with_repository();
+    let ten = text("app/models.py", "-line 10\n+line ten\n");
+    follow_and_apply(&core, id, pr, &[&view_thirty(), &ten]);
+    let first = core.followed_pull_request(id, pr).unwrap().pinned_revision;
+
+    // The base renames the file (the block's identity has its path); the PR is rebased.
+    s.fx.commit(
+        "main",
+        "rename",
+        vec![rename("app/views.py", "app/screens.py")],
+    );
+    let head = s.fx.rebase_pr(pr);
+    s.github.push(&s.repo.pr(pr), &head);
+    sync_new_revision(&core, pr);
+    let report = move_to_latest(&s, &core, id, pr);
+    // Its text is what was applied: nothing to re-read.
+    assert_eq!(counts(&report), (2, 0, 0, 2));
+
+    let after = view(&core, id, pr);
+    let state = core.review_state(id, pr).unwrap();
+    let thirty = text("app/screens.py", "-view 30\n+view thirty\n");
+    assert_eq!(applied(&after, &state), set(&[&thirty, &ten]));
+    assert!(state.reopened.is_empty());
+    assert_eq!(state.progress.applied_blocks, 2);
+    // Where it was applied is still what the badge names.
+    let renamed = state
+        .applied
+        .iter()
+        .find(|block| block.id.path == "app/screens.py")
+        .unwrap();
+    assert_eq!(renamed.source.head_oid, first.head_oid);
+
+    // Moving again (to the same revision) keeps it so.
+    let pinned = core.followed_pull_request(id, pr).unwrap().pinned_revision;
+    let report = core.move_to_revision(id, pr, pinned.number).unwrap();
+    assert_eq!(counts(&report), (2, 0, 0, 2));
+
+    // Un-applying it works like any other block, and applying it again records it.
+    let ids = review::ids(&after, &[&thirty]);
+    let state = core.unapply_blocks(id, pr, &ids).unwrap();
+    assert_eq!(applied(&after, &state), set(&[&ten]));
+    assert!(state.reopened.is_empty());
+    let state = core.apply_blocks(id, pr, &ids).unwrap();
+    assert_eq!(applied(&after, &state), set(&[&thirty, &ten]));
 }
 
 #[test]

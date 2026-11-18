@@ -30,7 +30,9 @@ pub struct MoveReport {
     /// The revision it is pinned to now.
     pub to: RevisionInfo,
     /// Blocks of `to` that are applied: their identity still exists (or another PR of the
-    /// repository applied them, with repository-wide matching).
+    /// repository applied them, with repository-wide matching), or only their identity changed
+    /// (their file was renamed, or an identical block above them came or went) and their text
+    /// is what was applied there.
     pub carried: u32,
     /// Blocks of `to` that reworked a block applied in `from` and need another look; see
     /// [`crate::ReviewState::reopened`].
@@ -103,7 +105,7 @@ impl Core {
                     number,
                 });
             }
-            review_state::replace_reopened(&tx, repository_id, number, &recheck.reopened)?;
+            review_state::replace_reopened(&tx, repository_id, number, &recheck.records)?;
             tx.commit()?;
             Ok(())
         })?;
@@ -113,7 +115,7 @@ impl Core {
             from,
             to,
             carried: recheck.carried,
-            reopened: recheck.reopened.len() as u32,
+            reopened: recheck.reopened,
             new: recheck.new,
             total: recheck.total,
             drafts,

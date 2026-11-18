@@ -254,9 +254,9 @@ impl Core {
         self.review_state_at(repository_id, number, &revision)
     }
 
-    /// Un-applies change blocks of a followed PR, in this PR only: its own records go, and blocks
-    /// applied through another PR of the repository get a local override here, so that PR keeps
-    /// its state.
+    /// Un-applies change blocks of a followed PR, in this PR only: its own records (and reopened
+    /// state) go, and blocks applied through another PR of the repository get a local override
+    /// here, so that PR keeps its state.
     pub fn unapply_blocks(
         &self,
         repository_id: RepositoryId,
@@ -315,6 +315,7 @@ fn review_state(
     applied: &HashMap<BlockId, AppliedSource>,
     reopened: &HashMap<BlockId, store::Reopened>,
 ) -> ReviewState {
+    let applied = counted(diff, applied, reopened);
     let is_applied = |id: &BlockId| applied.contains_key(id);
     let files: Vec<FileProgress> = diff
         .files
@@ -358,6 +359,27 @@ fn review_state(
             .collect(),
         progress,
     }
+}
+
+/// What counts as applied in `diff`: the applied records, plus the reopened blocks whose text is
+/// exactly what was applied (their file was renamed, or an identical block above them came or
+/// went: only their identity changed, so there is nothing to re-read), with where that was.
+fn counted(
+    diff: &git::Diff,
+    applied: &HashMap<BlockId, AppliedSource>,
+    reopened: &HashMap<BlockId, store::Reopened>,
+) -> HashMap<BlockId, AppliedSource> {
+    let mut counted = applied.clone();
+    for block in diff.blocks() {
+        if let Some(stored) = reopened.get(&block.id)
+            && stored.previous == block.normalized
+        {
+            counted
+                .entry(block.id.clone())
+                .or_insert_with(|| stored.source.clone());
+        }
+    }
+    counted
 }
 
 fn reopened_block(block: &git::ChangeBlock, stored: &store::Reopened) -> ReopenedBlock {

@@ -79,7 +79,8 @@ pub(super) fn insert(
     Ok(())
 }
 
-/// Un-applies `blocks` in PR `number`: forgets this PR's own records and, for blocks that another
+/// Un-applies `blocks` in PR `number`: forgets this PR's own records and reopened state (a
+/// reopened block whose text is what was applied counts as applied) and, for blocks that another
 /// PR of the repository applied, records a local override so they stop matching here (that PR
 /// keeps its state).
 pub(super) fn delete(
@@ -91,6 +92,7 @@ pub(super) fn delete(
     let tx = conn.transaction()?;
     let ids: Vec<&BlockId> = blocks.iter().collect();
     forget(&tx, "applied_blocks", repository_id, number, &ids)?;
+    forget(&tx, "reopened_blocks", repository_id, number, &ids)?;
     {
         let mut override_stmt = tx.prepare(
             "INSERT INTO applied_overrides (repository_id, pr_number, path, hash, occurrence)

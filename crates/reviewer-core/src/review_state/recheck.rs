@@ -8,7 +8,9 @@
 //!   it), and it overlaps the region of a block that was applied in the previous pinned revision
 //!   and whose identity is gone. A block that was reopened before and still hasn't been applied
 //!   counts as applied here, with the text applied back then, so a block stays reopened until the
-//!   reviewer applies it again;
+//!   reviewer applies it again. A reopened block whose text is exactly what had been applied (its
+//!   file was renamed, or an identical block above it came or went: only its identity changed)
+//!   counts as carried: there is nothing to re-read (see `super::counted`);
 //! - **new**: not applied, not reopened, and its identity is new;
 //! - the rest: unapplied blocks that the previous revision had too.
 //!
@@ -36,11 +38,25 @@ use super::store::Reopened;
 /// What a move does to applied state, before it is stored.
 #[derive(Debug, Default)]
 pub(crate) struct Recheck {
-    /// Reopened blocks of the new revision, in diff order, with what had been applied.
-    pub reopened: Vec<(BlockId, Reopened)>,
+    /// The reopened records to store: blocks of the new revision, in diff order, with what had
+    /// been applied (those whose text is still that count as carried, not reopened).
+    pub records: Vec<(BlockId, Reopened)>,
     pub carried: u32,
+    pub reopened: u32,
     pub new: u32,
     pub total: u32,
+}
+
+impl Recheck {
+    /// Records `block` as reopened against `read`: carried if its text is what was applied.
+    fn reopen(&mut self, block: &git::ChangeBlock, read: Reopened) {
+        if read.previous == block.normalized {
+            self.carried += 1;
+        } else {
+            self.reopened += 1;
+        }
+        self.records.push((block.id.clone(), read));
+    }
 }
 
 /// Re-checks applied state from `previous` (the pinned revision's diff) to `next`. `heads` is the
@@ -89,7 +105,7 @@ pub(crate) fn recheck(
             }
             if let Some(stored) = reopened.get(&block.id) {
                 // Reopened before and still not applied.
-                out.reopened.push((block.id.clone(), stored.clone()));
+                out.reopen(block, stored.clone());
                 continue;
             }
             if previous_ids.contains(&block.id) {
@@ -104,13 +120,13 @@ pub(crate) fn recheck(
                 .map(|(_, read)| read)
                 .collect();
             match overlapping.first() {
-                Some(first) => out.reopened.push((
-                    block.id.clone(),
+                Some(first) => out.reopen(
+                    block,
                     Reopened {
                         previous: merged(&overlapping),
                         source: first.source.clone(),
                     },
-                )),
+                ),
                 None => out.new += 1,
             }
         }
