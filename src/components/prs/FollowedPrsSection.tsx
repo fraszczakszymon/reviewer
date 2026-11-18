@@ -13,6 +13,7 @@ import { PullRequestIcon } from "../icons";
 import { NewRepliesBadge, newRepliesText } from "../threads/NewReplies";
 import { UnpublishedDraftsMark } from "../triage/TriageButtons";
 import { focusRing } from "../ui";
+import { RepositoryNumber, repositoryNumber } from "../repositoryShortcuts";
 import { FollowEye } from "./followStack";
 import { LayersIcon } from "./icons";
 import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
@@ -268,8 +269,13 @@ export function FollowedPrsSection({
         });
         return (
           <div key={repositoryId}>
-            <p className="truncate px-2 text-xs text-subtle">
+            <p className="relative truncate px-2 text-xs text-subtle">
               {repository?.fullName ?? "Repository"}
+              {/* Over the end of a long name, rather than shortening every name. */}
+              <RepositoryNumber
+                number={repositoryNumber(repositories, repositoryId)}
+                className="absolute right-1 top-1/2 -translate-y-1/2"
+              />
             </p>
             <ul className="mt-px space-y-px">
               {items.map(({ item, stacked, hidden }) => (

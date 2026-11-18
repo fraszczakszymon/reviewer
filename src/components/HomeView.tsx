@@ -125,7 +125,7 @@ export function HomeView({
                 : "No open PR matches these filters."}
             </p>
           )}
-          {repositories.map((repository) => (
+          {repositories.map((repository, at) => (
             <PullRequestList
               key={repository.id}
               repository={repository}
@@ -145,6 +145,7 @@ export function HomeView({
                 query,
                 refreshKey,
                 onOpenRepository: () => onOpenRepository(repository.id),
+                shortcut: at < 9 ? at + 1 : null,
                 onCount: countSetters.get(repository.id),
               }}
             />

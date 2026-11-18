@@ -1,13 +1,15 @@
 /**
- * The registered repositories (the Repositories page, from the sidebar), grouped by owner: open
- * one (a click goes to the repository's view), open it in Finder, the terminal or the editor,
- * remove it; and "Add Repository…" (⌘O).
+ * The registered repositories (the Repositories page, from the sidebar or ⌘0), grouped by owner:
+ * open one (a click, or ⌘1–⌘9 by its place in the list, shown while ⌘ is held, goes to the
+ * repository's view), open it in Finder, the terminal or the editor, remove it; and
+ * "Add Repository…" (⌘O).
  */
 import clsx from "clsx";
 import type { MouseEvent } from "react";
 import { type Repository, type RepositoryId } from "../../lib/core";
 import { showRepositoryMenu } from "../repositoryMenu";
 import { ChevronDownIcon, PlusIcon, RepoIcon } from "../icons";
+import { RepositoryNumber, repositoryNumber } from "../repositoryShortcuts";
 import { Button, Kbd, focusRing } from "../ui";
 
 export function RepositoriesTab({
@@ -59,13 +61,16 @@ export function RepositoriesTab({
                 <button
                   type="button"
                   onClick={() => onOpen(repository.id)}
-                  title={`Open ${repository.fullName}`}
+                  title={`Open ${repository.fullName}${shortcutHint(repositoryNumber(repositories, repository.id))}`}
                   className={clsx("flex min-w-0 flex-1 items-center gap-3 rounded text-left", focusRing)}
                 >
                   <RepoIcon width={20} height={20} className="shrink-0 text-muted" />
                   <span className="min-w-0">
-                    <span className="block truncate font-medium group-hover:underline">
-                      {repository.name}
+                    <span className="flex items-center gap-2">
+                      <span className="truncate font-medium group-hover:underline">
+                        {repository.name}
+                      </span>
+                      <RepositoryNumber number={repositoryNumber(repositories, repository.id)} />
                     </span>
                     <span
                       title={repository.folders.map((folder) => folder.path).join("\n")}
@@ -99,6 +104,10 @@ export function RepositoriesTab({
       ))}
     </div>
   );
+}
+
+function shortcutHint(number: number | null): string {
+  return number === null ? "" : ` (⌘${number})`;
 }
 
 /** Consecutive repositories with the same owner (organization or user), in list order. */

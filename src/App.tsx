@@ -25,6 +25,7 @@ import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
 import { toggleViewerPanel } from "./components/diff/viewerPanel";
+import { repositoryForDigit } from "./components/repositoryShortcuts";
 import {
   core,
   errorMessage,
@@ -391,9 +392,9 @@ export default function App() {
     return () => window.removeEventListener("reviewer:open-settings", onOpen);
   }, []);
 
-  // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, ⌘⇧L the viewer's outline or file tree,
-  // ⌘⇧H Home, ⌘⇧U Usage,
-  // Esc dismiss / close settings.
+  // App-wide shortcuts: ⌘O add (a repository's or a PR's view finds code with it instead), ⌘,
+  // settings, ⌘⌫ remove, ⌘⇧L the viewer's outline or file tree, ⌘⇧H Home, ⌘⇧U Usage, ⌘0 the
+  // Repositories page, ⌘1–⌘9 a repository (in that page's order), Esc dismiss / close settings.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
@@ -415,13 +416,25 @@ export default function App() {
       } else if (command && event.key === ",") {
         event.preventDefault();
         setView((current) => (current === "settings" ? "repositories" : "settings"));
+      } else if (command && /^Digit\d$/.test(event.code)) {
+        // By physical key, as ⌥⌘1–4 (the PR tabs) are.
+        event.preventDefault();
+        const digit = Number(event.code.slice("Digit".length));
+        if (digit === 0) {
+          setView("repositoryList");
+        } else {
+          const repository = repositoryForDigit(repositories, digit);
+          if (repository) selectRepository(repository.id);
+        }
       } else if (
         command &&
         event.key === "Backspace" &&
         view === "repositories" &&
         selected &&
         !selectedPr &&
-        !isEditable(event.target)
+        !isEditable(event.target) &&
+        // Not under ⌘O's viewer, or a dialog.
+        !document.querySelector('[aria-modal="true"]')
       ) {
         event.preventDefault();
         void removeRepository(selected);
@@ -438,8 +451,10 @@ export default function App() {
     removeRepository,
     notice,
     view,
+    repositories,
     selected,
     selectedPr,
+    selectRepository,
     goHome,
     closeAside,
     leavePr,

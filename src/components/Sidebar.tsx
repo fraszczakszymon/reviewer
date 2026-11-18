@@ -1,6 +1,7 @@
 /**
  * The sidebar: Home, followed PRs (as stack trees), and the footer (sync, drafts, usage,
- * settings). Repositories are managed on Home's Repositories tab. Its width is dragged at its right edge and remembered on this Mac (double-click the
+ * settings). Repositories are managed on the Repositories page (its button, or ⌘0; ⌘1–⌘9 open
+ * one, and holding ⌘ shows their numbers on the groups of followed PRs). Its width is dragged at its right edge and remembered on this Mac (double-click the
  * edge for the default). It collapses (its button, or ⌘⇧S) to a rail of the footer's icons, to
  * leave the review more room; that's remembered too.
  */
@@ -94,7 +95,11 @@ export function Sidebar({
           <RailButton label="Home (⌘⇧H)" current={homeOpen} onClick={onOpenHome}>
             <HomeIcon size={16} />
           </RailButton>
-          <RailButton label="Repositories" current={repositoriesOpen} onClick={onOpenRepositories}>
+          <RailButton
+            label="Repositories (⌘0)"
+            current={repositoriesOpen}
+            onClick={onOpenRepositories}
+          >
             <RepoIcon size={16} />
           </RailButton>
           <IconButton
@@ -138,7 +143,7 @@ export function Sidebar({
           <HomeIcon size={14} />
         </IconButton>
         <IconButton
-          label="Repositories"
+          label="Repositories (⌘0)"
           aria-current={repositoriesOpen ? "page" : undefined}
           onClick={onOpenRepositories}
           className={clsx(repositoriesOpen && "bg-accent/15 !text-accent")}

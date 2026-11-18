@@ -6,6 +6,7 @@ import {
   PersonIcon,
 } from "@primer/octicons-react";
 import { ToolbarIconButton } from "../diff/toolbarControls";
+import { RepositoryNumber } from "../repositoryShortcuts";
 import { FilterBox, useFilterShortcut } from "../FilterBox";
 import clsx from "clsx";
 import {
@@ -227,6 +228,8 @@ export interface HomeListOptions {
   /** Refreshes when it changes (the home screen's Refresh). */
   refreshKey: number;
   onOpenRepository: () => void;
+  /** The digit ⌘ opens the repository with (1–9), shown while ⌘ is held; null past the ninth. */
+  shortcut: number | null;
   /** How many PRs it lists now (after the filter and Show drafts); null while not loaded. */
   onCount?: (count: number | null) => void;
 }
@@ -608,12 +611,14 @@ export function PullRequestList({
             <button
               type="button"
               onClick={home.onOpenRepository}
+              title={home.shortcut ? `Open repository (⌘${home.shortcut})` : undefined}
               className={clsx(
-                "rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10",
+                "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium text-accent hover:bg-accent/10",
                 focusRing,
               )}
             >
               Open repository
+              <RepositoryNumber number={home.shortcut} />
             </button>
           </>
         }

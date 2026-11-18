@@ -34,7 +34,9 @@ export const SHORTCUT_SECTIONS: ShortcutSection[] = [
 ];
 
 export const SHORTCUTS: Shortcut[] = [
-  { section: "Global", keys: ["⌘", "O"], description: "Add repository (outside a PR)" },
+  { section: "Global", keys: ["⌘", "O"], description: "Add repository (outside a repository or PR)" },
+  { section: "Global", keys: ["⌘", "0"], description: "Repositories" },
+  { section: "Global", keys: ["⌘", "1–9"], description: "Open a repository (hold ⌘ to see their numbers)" },
   { section: "Global", keys: ["⌘", ","], description: "Settings" },
   { section: "Global", keys: ["⌘", "⇧", "R"], description: "Sync now" },
   { section: "Global", keys: ["⌘", "⇧", "H"], description: "Home" },
@@ -45,6 +47,8 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Global", keys: ["⌘", "⇧", "L"], description: "Show / hide the outline (Guided) or file tree (Tree)" },
   { section: "Global", keys: ["Esc"], description: "Dismiss / close Settings or panel" },
 
+  { section: "Repository", keys: ["⌘", "O"], description: "Find a symbol or text in the main clone's checkout" },
+  { section: "Repository", keys: ["⌘", "⇧", "O"], description: "Find a file there by path" },
   { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request lists (also Home)" },
   { section: "Repository", keys: ["⌘", "F"], description: "Filter PRs by title or #number" },
   { section: "Repository", keys: ["⌘", "click"], description: "A PR not followed: follow it and open it" },
