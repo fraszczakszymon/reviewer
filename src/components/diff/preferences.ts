@@ -13,7 +13,7 @@ export const FULL_FILES_BY_DEFAULT = "viewer.fullFilesByDefault";
 /** Show one hunk at a time instead of every hunk in one scroll. */
 export const ONE_HUNK_AT_A_TIME = "viewer.oneHunkAtATime";
 
-/** The viewer's side panel is open: the file tree (Tree) or the outline (Guided). ⌘⇧O toggles it. */
+/** The viewer's side panel is open: the file tree (Tree) or the outline (Guided). ⌘⇧L toggles it. */
 export const VIEWER_PANEL_OPEN = "viewer.fileTreeOpen";
 
 /** ⌘F matches case (otherwise ASCII letters fold). */

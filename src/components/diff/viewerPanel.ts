@@ -1,7 +1,7 @@
 /**
  * The viewer's side panel (the Tree view's file tree, the Guided view's outline). It sits beside
  * the code while there's room for both; when the viewer is too narrow it stays out of the way and
- * opens over the code on demand (its button or ⌘⇧O), closing again after a pick or a press
+ * opens over the code on demand (its button or ⌘⇧L), closing again after a pick or a press
  * outside it. The remembered preference only applies beside the code.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
@@ -15,7 +15,7 @@ const MIN_CODE_WIDTH = 560;
 
 const TOGGLE_EVENT = "reviewer:toggle-viewer-panel";
 
-/** ⌘⇧O: the viewer in front shows or hides its panel. */
+/** ⌘⇧L: the viewer in front shows or hides its panel. */
 export function toggleViewerPanel() {
   window.dispatchEvent(new Event(TOGGLE_EVENT));
 }

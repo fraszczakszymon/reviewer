@@ -12,12 +12,17 @@
  * or to the matching line, highlighted like the diff. The query stays editable; Esc closes it,
  * and ⌘O focuses the query again.
  *
+ * ⌘⇧O opens the same box to find a **file** by path instead (story 199), as an IDE's "go to
+ * file": the name first (`views.py`, `vie`, `eh` for `event_handlers.py`), parts before a `/`
+ * narrow by directory (`emp/handlers`), and a `:line` at the end opens the file at that line.
+ * The other shortcut switches an open box or viewer between the two, keeping the query.
+ *
  * The review underneath stays as it was: it stays mounted, and its keys pause while the box or
  * the viewer is open (the host passes `open` on). The PR's symbols are indexed in the background
  * as soon as it shows, so the first search is quick; it all works offline.
  */
 import clsx from "clsx";
-import { SearchIcon, XIcon } from "@primer/octicons-react";
+import { FileIcon, SearchIcon, XIcon } from "@primer/octicons-react";
 import {
   useEffect,
   useLayoutEffect,
@@ -31,6 +36,8 @@ import {
   core,
   errorMessage,
   type DefinitionKind,
+  type FileMatch,
+  type FileSearch,
   type FollowedPr,
   type SymbolFile,
   type SymbolMatch,
@@ -46,6 +53,8 @@ import { Kbd } from "../ui";
 const MIN_TEXT_QUERY = 3;
 /** Symbols asked for per search. */
 const SYMBOL_LIMIT = 200;
+/** Files asked for per search. */
+const FILE_LIMIT = 200;
 /** A code line's height in the viewer, in pixels (rows never wrap). */
 const ROW = 20;
 /** Waits this long after a keystroke before searching. */
@@ -53,14 +62,27 @@ const DEBOUNCE_MS = 80;
 
 type Mode = "closed" | "box" | "viewer";
 
-type Item = { type: "symbol"; symbol: SymbolMatch } | { type: "text"; match: TextMatch };
+/** What the box finds: symbols and text (⌘O) or files by path (⌘⇧O). */
+type Kind = "symbols" | "files";
+
+type Item =
+  | { type: "symbol"; symbol: SymbolMatch }
+  | { type: "text"; match: TextMatch }
+  | { type: "file"; file: FileMatch; line: number | null };
 
 interface Results {
+  kind: Kind;
   query: string;
   symbols: SymbolResults | null;
   text: TextSearch | null;
+  files: FileSearch | null;
   error: string | null;
 }
+
+const PLACEHOLDER: Record<Kind, (number: number) => string> = {
+  symbols: (number) => `Find a symbol or text in #${number}…`,
+  files: (number) => `Find a file in #${number} by path (dir/name, name:line)…`,
+};
 
 export interface SymbolSearchHandle {
   /** The box or the viewer is open: the review's keys should pause. */
@@ -73,8 +95,11 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
   const { repositoryId, number } = pr;
   const head = pr.pinnedRevision.headOid;
   const [mode, setMode] = useState<Mode>("closed");
+  const [kind, setKind] = useState<Kind>("symbols");
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Results | null>(null);
+  const [found, setResults] = useState<Results | null>(null);
+  // Results of the other kind (just switched) aren't shown.
+  const results = found?.kind === kind ? found : null;
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState(0);
   /** In the viewer: the row under the pointer, whose file shows until the pointer leaves the
@@ -90,7 +115,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
     core.indexSymbols(repositoryId, number).catch(() => {});
   }, [active, repositoryId, number, head]);
 
-  // Search as you type: symbols and text together; a newer query wins.
+  // Search as you type: symbols and text together, or files; a newer query wins.
   const serial = useRef(0);
   useEffect(() => {
     if (!open) return;
@@ -104,17 +129,24 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
     setSearching(true);
     const timer = window.setTimeout(() => {
       void Promise.allSettled([
-        core.searchSymbols(repositoryId, number, text, SYMBOL_LIMIT),
-        text.length >= MIN_TEXT_QUERY
+        kind === "symbols"
+          ? core.searchSymbols(repositoryId, number, text, SYMBOL_LIMIT)
+          : Promise.resolve(null),
+        kind === "symbols" && text.length >= MIN_TEXT_QUERY
           ? core.searchText(repositoryId, number, text)
           : Promise.resolve(null),
-      ]).then(([symbols, found]) => {
+        kind === "files"
+          ? core.searchFiles(repositoryId, number, text, FILE_LIMIT)
+          : Promise.resolve(null),
+      ]).then(([symbols, found, files]) => {
         if (serial.current !== mine) return;
-        const failed = [symbols, found].find((result) => result.status === "rejected");
+        const failed = [symbols, found, files].find((result) => result.status === "rejected");
         setResults({
+          kind,
           query: text,
           symbols: symbols.status === "fulfilled" ? symbols.value : null,
           text: found.status === "fulfilled" ? found.value : null,
+          files: files.status === "fulfilled" ? files.value : null,
           error: failed?.status === "rejected" ? errorMessage(failed.reason) : null,
         });
         setSelected(0);
@@ -123,15 +155,16 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
       });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [open, query, repositoryId, number, head]);
+  }, [open, kind, query, repositoryId, number, head]);
 
-  const items = useMemo<Item[]>(
-    () => [
+  const items = useMemo<Item[]>(() => {
+    const line = results?.files?.line ?? null;
+    return [
       ...(results?.symbols?.symbols ?? []).map((symbol): Item => ({ type: "symbol", symbol })),
       ...(results?.text?.matches ?? []).map((match): Item => ({ type: "text", match })),
-    ],
-    [results],
-  );
+      ...(results?.files?.files ?? []).map((file): Item => ({ type: "file", file, line })),
+    ];
+  }, [results]);
   const at = Math.min(selected, items.length - 1);
   const current = items[at] ?? null;
   const shown = (preview !== null ? items[preview] : undefined) ?? current;
@@ -146,24 +179,31 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
     }
   }, [mode]);
 
-  // ⌘O opens (or focuses the query); while open, Esc, ↑/↓ and ↵ are this box's. Capturing, so
-  // App's Esc (leave the PR) and its ⌘O (add a repository) don't act too.
-  const latest = useRef({ mode, items, current, at });
-  latest.current = { mode, items, current, at };
+  // ⌘O (symbols) and ⌘⇧O (files) open the box, switch it to their kind, or focus the query;
+  // while open, Esc, ↑/↓ and ↵ are this box's. Capturing, so App's Esc (leave the PR) and its
+  // ⌘O (add a repository) don't act too.
+  const latest = useRef({ mode, kind, items, current, at });
+  latest.current = { mode, kind, items, current, at };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const { mode, items, current, at } = latest.current;
+      const { mode, kind, items, current, at } = latest.current;
       const take = () => {
         event.preventDefault();
         event.stopImmediatePropagation();
       };
-      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      const command = event.metaKey && !event.ctrlKey && !event.altKey;
       if (command && event.key.toLowerCase() === "o") {
         take();
-        if (mode === "closed") setMode("box");
-        else {
+        const wanted: Kind = event.shiftKey ? "files" : "symbols";
+        if (mode === "closed") {
+          setKind(wanted);
+          setMode("box");
+        } else if (kind !== wanted) {
+          setKind(wanted);
+          input.current?.focus();
+        } else {
           input.current?.focus();
           input.current?.select();
         }
@@ -194,8 +234,14 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
     if (!active) setMode("closed");
   }, [active]);
 
+  const switchKind = (next: Kind) => {
+    setKind(next);
+    input.current?.focus();
+  };
+
   const list = (
     <ResultList
+      kind={kind}
       results={results}
       searching={searching}
       query={query}
@@ -218,10 +264,10 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
       ref={input}
       value={query}
       onChange={(event) => setQuery(event.target.value)}
-      placeholder={`Find a symbol or text in #${number}…`}
+      placeholder={PLACEHOLDER[kind](number)}
       spellCheck={false}
       autoComplete="off"
-      aria-label="Find a symbol or text"
+      aria-label={kind === "files" ? "Find a file" : "Find a symbol or text"}
       className={clsx("min-w-0 bg-transparent outline-none placeholder:text-subtle", className)}
     />
   );
@@ -238,16 +284,17 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Find a symbol or text"
+          aria-label={kind === "files" ? "Find a file" : "Find a symbol or text"}
           className="flex max-h-[72vh] w-[min(46rem,92vw)] flex-col overflow-hidden rounded-xl border border-separator bg-raised shadow-2xl"
         >
           <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-separator px-4">
             <SearchIcon size={16} className="shrink-0 text-muted" />
             {queryInput("h-full flex-1 text-[15px]")}
             {searching && <span className="shrink-0 text-xs text-subtle">Searching…</span>}
+            <KindSwitch kind={kind} onSwitch={switchKind} />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
-          <Footer />
+          <Footer kind={kind} />
         </div>
       </div>
     );
@@ -256,7 +303,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Symbol viewer"
+        aria-label="Viewer"
         className="fixed inset-0 z-50 flex flex-col bg-surface"
       >
         <header
@@ -268,6 +315,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
             {queryInput("h-full flex-1 text-sm")}
             {searching && <span className="shrink-0 text-2xs text-subtle">Searching…</span>}
           </div>
+          <KindSwitch kind={kind} onSwitch={switchKind} />
           <span className="truncate text-xs text-muted" data-tauri-drag-region>
             #{number} at {head.slice(0, 7)}
           </span>
@@ -296,7 +344,33 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
   return { open, element };
 }
 
-function Footer() {
+/** Which of the two the box finds, as tabs (a click, or the other shortcut, switches). */
+function KindSwitch({ kind, onSwitch }: { kind: Kind; onSwitch: (kind: Kind) => void }) {
+  const tab = (value: Kind, label: string, keys: string) => (
+    <button
+      type="button"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onSwitch(value)}
+      aria-pressed={kind === value}
+      title={`${label} (${keys})`}
+      className={clsx(
+        "inline-flex h-6 items-center gap-1.5 rounded px-2 text-xs",
+        kind === value ? "bg-fg/10 text-fg" : "text-muted hover:bg-fg/[0.06] hover:text-fg",
+      )}
+    >
+      {label}
+      <span className="text-2xs text-subtle">{keys}</span>
+    </button>
+  );
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      {tab("symbols", "Symbols & text", "⌘O")}
+      {tab("files", "Files", "⌘⇧O")}
+    </div>
+  );
+}
+
+function Footer({ kind }: { kind: Kind }) {
   return (
     <div className="flex h-8 shrink-0 items-center gap-3 border-t border-separator px-4 text-2xs text-subtle">
       <span>
@@ -308,7 +382,9 @@ function Footer() {
       <span>
         <Kbd>esc</Kbd> close
       </span>
-      <span className="ml-auto">Symbols and text at the reviewed head</span>
+      <span className="ml-auto">
+        {kind === "files" ? "Files at the reviewed head" : "Symbols and text at the reviewed head"}
+      </span>
     </div>
   );
 }
@@ -316,6 +392,7 @@ function Footer() {
 // ─── Results ─────────────────────────────────────────────────────────────────
 
 function ResultList({
+  kind,
   results,
   searching,
   query,
@@ -327,6 +404,7 @@ function ResultList({
   onPick,
   compact,
 }: {
+  kind: Kind;
   results: Results | null;
   searching: boolean;
   query: string;
@@ -352,7 +430,9 @@ function ResultList({
   if (!text) {
     return (
       <p className="px-4 py-6 text-center text-sm text-muted">
-        Type a class, function, field or constant name — or any text.
+        {kind === "files"
+          ? "Type part of a file name: dir/ before it narrows, :line after it opens there."
+          : "Type a class, function, field or constant name — or any text."}
       </p>
     );
   }
@@ -386,6 +466,38 @@ function ResultList({
       {child}
     </div>
   );
+  if (kind === "files") {
+    const files = results.files?.files ?? [];
+    const total = results.files?.total ?? 0;
+    return (
+      <div
+        ref={container}
+        role="listbox"
+        aria-label="Files"
+        className="py-1"
+        onMouseLeave={onLeave}
+      >
+        {results.error && <p className="px-4 py-2 text-xs text-danger">{results.error}</p>}
+        <SectionHeader
+          compact={compact}
+          title="Files"
+          count={total > files.length ? `${files.length} of ${total}` : `${files.length}`}
+          note={
+            results.files
+              ? `${results.files.searched.toLocaleString()} files${
+                  results.files.line ? ` · at line ${results.files.line}` : ""
+                }`
+              : undefined
+          }
+        />
+        {files.length === 0 ? (
+          <p className="px-4 py-1.5 text-xs text-subtle">No file path matches “{results.query}”.</p>
+        ) : (
+          files.map((file, index) => row(index, <FileRow file={file} compact={compact} />))
+        )}
+      </div>
+    );
+  }
   const total = results.symbols?.total ?? 0;
   return (
     <div
@@ -533,6 +645,46 @@ function SymbolRow({ symbol, compact }: { symbol: SymbolMatch; compact: boolean 
   );
 }
 
+function FileRow({ file, compact }: { file: FileMatch; compact: boolean }) {
+  const chars = [...file.path];
+  const matched = new Set(file.matched);
+  const slash = chars.lastIndexOf("/");
+  const marked = (from: number, to: number) =>
+    chars.slice(from, to).map((char, at) => (
+      <span key={from + at} className={matched.has(from + at) ? "font-semibold text-accent" : ""}>
+        {char}
+      </span>
+    ));
+  return (
+    <>
+      <FileIcon size={14} className="shrink-0 text-subtle" />
+      <span className="min-w-0 shrink truncate font-mono text-[12.5px]" title={file.path}>
+        {marked(slash + 1, chars.length)}
+      </span>
+      {slash > 0 && (
+        <span
+          className={clsx(
+            "min-w-0 shrink-[2] truncate text-subtle",
+            compact ? "text-2xs" : "text-xs",
+          )}
+          dir="rtl"
+        >
+          {/* rtl: a long directory loses its start, not its end. */}
+          <bdi>{marked(0, slash)}</bdi>
+        </span>
+      )}
+      {file.noise && (
+        <span
+          className="ml-auto shrink-0 rounded bg-fg/[0.06] px-1.5 text-2xs text-subtle"
+          title="A noise file (generated or a lockfile, by the repository's noise rules)"
+        >
+          noise
+        </span>
+      )}
+    </>
+  );
+}
+
 function TextRow({
   match,
   query,
@@ -607,7 +759,13 @@ function CodePane({
   text: TextSearch | null | undefined;
 }) {
   const { repositoryId, number } = pr;
-  const path = item ? (item.type === "symbol" ? item.symbol.path : item.match.path) : null;
+  const path = item
+    ? item.type === "symbol"
+      ? item.symbol.path
+      : item.type === "text"
+        ? item.match.path
+        : item.file.path
+    : null;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // Files read in this viewer, by path (the head doesn't change while it's open).
   const cache = useRef(new Map<string, SymbolFile>());
@@ -641,11 +799,15 @@ function CodePane({
   }, [path, repositoryId, number]);
 
   const file = loaded?.state === "ready" && loaded.file.path === path ? loaded.file : null;
-  const target = item
-    ? item.type === "symbol"
+  const target = !item
+    ? null
+    : item.type === "symbol"
       ? { from: item.symbol.startLine, to: item.symbol.endLine }
-      : { from: item.match.line, to: item.match.line }
-    : null;
+      : item.type === "text"
+        ? { from: item.match.line, to: item.match.line }
+        : item.line
+          ? { from: item.line, to: item.line }
+          : null;
 
   if (!item || !path) {
     return (
@@ -666,7 +828,8 @@ function CodePane({
         )}
         <span className="min-w-0 truncate text-xs text-muted" title={path}>
           {slash >= 0 && <span>{path.slice(0, slash + 1)}</span>}
-          <span className="font-medium text-fg">{path.slice(slash + 1)}</span>:{target?.from}
+          <span className="font-medium text-fg">{path.slice(slash + 1)}</span>
+          {target && `:${target.from}`}
         </span>
       </div>
       {loaded?.state === "failed" && loaded.path === path ? (
@@ -713,11 +876,13 @@ function Code({
   );
   const digits = String(file.lines.length).length;
 
-  // The target near the top, a few lines of context above it.
+  // The target near the top, a few lines of context above it; a file without one from its top.
   useLayoutEffect(() => {
     const element = scroller.current;
-    if (!element || !target) return;
-    element.scrollTop = Math.max(0, (target.from - 1) * ROW - Math.min(120, element.clientHeight / 4));
+    if (!element) return;
+    element.scrollTop = target
+      ? Math.max(0, (target.from - 1) * ROW - Math.min(120, element.clientHeight / 4))
+      : 0;
   }, [file, target?.from, target?.to, scroller]);
 
   return (

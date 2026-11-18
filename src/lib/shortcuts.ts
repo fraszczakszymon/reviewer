@@ -42,7 +42,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Global", keys: ["⌘", "⇧", "D"], description: "Show / hide the drafts panel" },
   { section: "Global", keys: ["⌘", "."], description: "Keyboard shortcuts" },
   { section: "Global", keys: ["⌘", "⇧", "S"], description: "Show / hide the sidebar" },
-  { section: "Global", keys: ["⌘", "⇧", "O"], description: "Show / hide the outline (Guided) or file tree (Tree)" },
+  { section: "Global", keys: ["⌘", "⇧", "L"], description: "Show / hide the outline (Guided) or file tree (Tree)" },
   { section: "Global", keys: ["Esc"], description: "Dismiss / close Settings or panel" },
 
   { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request lists (also Home)" },
@@ -54,6 +54,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Pull request", keys: ["⌘", "⇧", "C"], description: "Toggle Discussions" },
   { section: "Pull request", keys: ["⌘", "R"], description: "Refresh the PR from GitHub" },
   { section: "Pull request", keys: ["⌘", "O"], description: "Find a symbol or text in the repository (↑↓, ↵ opens the viewer)" },
+  { section: "Pull request", keys: ["⌘", "⇧", "O"], description: "Find a file by path (dir/name narrows, name:line opens at the line)" },
   { section: "Pull request", keys: ["←", "→"], description: "Move between PR view tabs" },
   { section: "Pull request", keys: ["⌘", "↵"], description: "Review: publish your drafts" },
   { section: "Pull request", keys: ["Esc"], description: "Back to the repository" },

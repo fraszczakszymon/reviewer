@@ -179,7 +179,7 @@ export function DiffViewer({
         active={active}
         sidebar={{
           open: panel.shown,
-          label: panel.shown ? "Hide file tree (⌘⇧O)" : "Show file tree (⌘⇧O)",
+          label: panel.shown ? "Hide file tree (⌘⇧L)" : "Show file tree (⌘⇧L)",
           onToggle: panel.toggle,
         }}
         viewedFold={load.state === "ready" ? viewedFold : null}

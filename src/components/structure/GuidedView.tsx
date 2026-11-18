@@ -332,7 +332,7 @@ export function GuidedView({
         active={active}
         sidebar={{
           open: panel.shown,
-          label: panel.shown ? "Hide outline (⌘⇧O)" : "Show outline (⌘⇧O)",
+          label: panel.shown ? "Hide outline (⌘⇧L)" : "Show outline (⌘⇧L)",
           onToggle: panel.toggle,
         }}
         end={<GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />}

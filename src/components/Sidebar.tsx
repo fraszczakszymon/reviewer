@@ -71,7 +71,7 @@ export function Sidebar({
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const width = clampWidth(dragWidth ?? savedWidth);
 
-  // ⌘⇧S: show or hide the sidebar (with ⌘⇧D for the drafts panel and ⌘⇧O for the outline).
+  // ⌘⇧S: show or hide the sidebar (with ⌘⇧D for the drafts panel and ⌘⇧L for the outline).
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;

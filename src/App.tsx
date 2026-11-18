@@ -391,7 +391,7 @@ export default function App() {
     return () => window.removeEventListener("reviewer:open-settings", onOpen);
   }, []);
 
-  // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, ⌘⇧O the viewer's outline or file tree,
+  // App-wide shortcuts: ⌘O add, ⌘, settings, ⌘⌫ remove, ⌘⇧L the viewer's outline or file tree,
   // ⌘⇧H Home, ⌘⇧U Usage,
   // Esc dismiss / close settings.
   useEffect(() => {
@@ -402,7 +402,7 @@ export default function App() {
       if (command && event.key.toLowerCase() === "o") {
         event.preventDefault();
         void addRepository();
-      } else if (commandShift && event.key.toLowerCase() === "o") {
+      } else if (commandShift && event.key.toLowerCase() === "l") {
         event.preventDefault();
         toggleViewerPanel();
       } else if (commandShift && event.key.toLowerCase() === "h") {
