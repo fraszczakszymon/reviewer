@@ -1,10 +1,12 @@
 //! The symbol index and ⌘O's search (story 197).
 //!
-//! **Index.** Every source file the structure engine parses (Python, TS/TSX, JavaScript) at a
-//! followed PR's pinned head, minus noise files and files over [`MAX_FILE_BYTES`], is read for
-//! its definitions (`reviewer_structure::definitions`): classes, functions, methods, React
-//! components and hooks, module-level variables and constants, class fields, TS interfaces,
-//! types, enums and namespaces. What is found is stored by blob (`symbol_blobs`,
+//! **Index.** Every source file at a followed PR's pinned head in a language
+//! `reviewer_structure::definitions` knows (Python, TypeScript and JavaScript through the flow's
+//! parsers; Java, Kotlin, Go, Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell
+//! and Terraform through their grammar's tags query), minus noise files and files over
+//! [`MAX_FILE_BYTES`], is read for its definitions: classes, functions, methods, React components
+//! and hooks, module-level variables and constants, class fields, interfaces, types, enums and
+//! modules. What is found is stored by blob (`symbol_blobs`,
 //! `symbol_definitions`), so a file is parsed once whatever revision or PR shows it: the first
 //! index of a repository reads every file (in parallel), a new revision only the files it
 //! changed. A head's index is kept in memory for searching ([`SymbolIndexCache`]). It reads the

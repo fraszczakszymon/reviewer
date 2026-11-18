@@ -112,6 +112,196 @@ fn a_part_that_does_not_parse_keeps_the_rest() {
 fn only_languages_the_engine_parses() {
     assert!(indexes_definitions("app/models.py"));
     assert!(indexes_definitions("web/src/App.tsx"));
+    assert!(indexes_definitions("cmd/main.go"));
+    assert!(indexes_definitions("infra/main.tf"));
     assert!(!indexes_definitions("README.md"));
     assert_eq!(definitions("config.yaml", "a: 1\n"), None);
+}
+
+/// Asserts `expected` are among the definitions of `text` (as `path`), as (kind, qualified).
+#[track_caller]
+fn finds(path: &str, text: &str, expected: &[(DefinitionKind, &str)]) {
+    let found = listed(path, text);
+    for (kind, qualified) in expected {
+        assert!(
+            found.iter().any(|(k, q, ..)| k == kind && q == qualified),
+            "{path}: no {kind:?} {qualified} in {found:?}"
+        );
+    }
+}
+
+#[test]
+fn java_kotlin_scala() {
+    finds(
+        "src/Invoice.java",
+        "package billing;\n\npublic class Invoice {\n  private final int total;\n  public int total() { return total; }\n}\n\nenum Status { DRAFT, SENT }\n\nrecord Line(int cents) {}\n\ninterface Payable { void pay(); }\n",
+        &[
+            (Class, "Invoice"),
+            (Field, "Invoice.total"),
+            (Method, "Invoice.total"),
+            (Enum, "Status"),
+            (Class, "Line"),
+            (Interface, "Payable"),
+            (Method, "Payable.pay"),
+        ],
+    );
+    finds(
+        "app/Invoice.kt",
+        "class Invoice(val total: Int) {\n    fun pay() {}\n    companion object Factory { fun empty() = Invoice(0) }\n}\n\nobject Registry\n\nval LIMIT = 3\n\nfun issue() = Invoice(1)\n",
+        &[
+            (Class, "Invoice"),
+            (Method, "Invoice.pay"),
+            (Class, "Invoice.Factory"),
+            (Method, "Invoice.Factory.empty"),
+            (Class, "Registry"),
+            (Variable, "LIMIT"),
+            (Function, "issue"),
+        ],
+    );
+    finds(
+        "src/Invoice.scala",
+        "package billing\n\ntrait Payable { def pay(): Unit }\n\ncase class Invoice(total: Int) extends Payable {\n  def pay(): Unit = ()\n}\n\nobject Invoice { val Limit = 3 }\n",
+        &[
+            (Interface, "Payable"),
+            (Class, "Invoice"),
+            (Method, "Invoice.pay"),
+            (Variable, "Invoice.Limit"),
+        ],
+    );
+}
+
+#[test]
+fn go_rust_c_cpp() {
+    finds(
+        "billing/invoice.go",
+        "package billing\n\nconst Limit = 3\n\nvar registry = map[string]int{}\n\ntype Invoice struct {\n\tTotal int\n}\n\nfunc (i *Invoice) Pay() error { return nil }\n\nfunc Issue() *Invoice { return &Invoice{} }\n",
+        &[
+            (Variable, "Limit"),
+            (Variable, "registry"),
+            (Type, "Invoice"),
+            (Method, "Invoice.Pay"),
+            (Function, "Issue"),
+        ],
+    );
+    finds(
+        "src/invoice.rs",
+        "pub struct Invoice { total: u32 }\n\nimpl<T> Invoice {\n    pub fn pay(&self) {}\n}\n\npub trait Payable { fn pay(&self); }\n\npub enum Status { Draft }\n\nmod tests {}\n\nfn issue() -> Invoice { Invoice { total: 1 } }\n",
+        &[
+            (Class, "Invoice"),
+            (Method, "Invoice.pay"),
+            (Interface, "Payable"),
+            (Class, "Status"),
+            (Namespace, "tests"),
+            (Function, "issue"),
+        ],
+    );
+    finds(
+        "src/invoice.c",
+        "struct invoice { int total; };\n\ntypedef struct invoice invoice_t;\n\nint invoice_pay(struct invoice *i) { return 0; }\n",
+        &[
+            (Class, "invoice"),
+            (Type, "invoice_t"),
+            (Function, "invoice_pay"),
+        ],
+    );
+    finds(
+        "src/invoice.hpp",
+        "namespace billing {\nclass Invoice {\n public:\n  int pay();\n};\n}\n\nint issue() { return 1; }\n",
+        &[(Class, "Invoice"), (Function, "issue")],
+    );
+}
+
+#[test]
+fn csharp_swift_dart() {
+    finds(
+        "Billing/Invoice.cs",
+        "namespace Billing {\n  public class Invoice {\n    public int Total { get; set; }\n    public void Pay() {}\n  }\n  public enum Status { Draft }\n  public interface IPayable {}\n  public record Line(int Cents);\n}\n",
+        &[
+            (Namespace, "Billing"),
+            (Class, "Billing.Invoice"),
+            (Field, "Billing.Invoice.Total"),
+            (Method, "Billing.Invoice.Pay"),
+            (Enum, "Billing.Status"),
+            (Interface, "Billing.IPayable"),
+            (Class, "Billing.Line"),
+        ],
+    );
+    finds(
+        "Sources/Invoice.swift",
+        "protocol Payable { func pay() }\n\nclass Invoice: Payable {\n    func pay() {}\n}\n\nfunc issue() -> Invoice { Invoice() }\n",
+        &[
+            (Interface, "Payable"),
+            (Class, "Invoice"),
+            (Method, "Invoice.pay"),
+            (Function, "issue"),
+        ],
+    );
+    finds(
+        "lib/invoice.dart",
+        "class Invoice {\n  void pay() {}\n}\n\nInvoice issue() => Invoice();\n",
+        &[(Class, "Invoice"), (Function, "issue")],
+    );
+}
+
+#[test]
+fn ruby_php_elixir_lua_shell() {
+    finds(
+        "app/models/invoice.rb",
+        "module Billing\n  class Invoice\n    def pay\n    end\n\n    def self.issue\n    end\n  end\nend\n",
+        &[
+            (Namespace, "Billing"),
+            (Class, "Billing.Invoice"),
+            (Method, "Billing.Invoice.pay"),
+        ],
+    );
+    finds(
+        "src/Invoice.php",
+        "<?php\nnamespace Billing;\n\nclass Invoice {\n    public function pay() {}\n}\n\ninterface Payable {}\n\nfunction issue() { return new Invoice(); }\n",
+        &[
+            (Class, "Invoice"),
+            (Interface, "Payable"),
+            (Function, "issue"),
+        ],
+    );
+    finds(
+        "lib/billing/invoice.ex",
+        "defmodule Billing.Invoice do\n  def pay(invoice), do: invoice\n  defp total(invoice), do: 0\nend\n",
+        &[
+            (Namespace, "Billing.Invoice"),
+            (Function, "Billing.Invoice.pay"),
+        ],
+    );
+    finds(
+        "lua/invoice.lua",
+        "local M = {}\n\nfunction M.pay(invoice)\n  return invoice\nend\n\nfunction issue()\n  return {}\nend\n\nreturn M\n",
+        &[(Function, "issue")],
+    );
+    finds(
+        "scripts/deploy.sh",
+        "#!/bin/bash\n\nbuild() {\n  echo build\n}\n\nfunction release {\n  build\n}\n",
+        &[(Function, "build"), (Function, "release")],
+    );
+}
+
+#[test]
+fn terraform_blocks_are_named_as_terraform_addresses_them() {
+    finds(
+        "infra/main.tf",
+        "variable \"region\" {\n  default = \"eu-west-1\"\n}\n\nresource \"aws_s3_bucket\" \"logs\" {\n  bucket = \"logs\"\n}\n\ndata \"aws_iam_policy\" \"read\" {\n  name = \"read\"\n}\n\nmodule \"vpc\" {\n  source = \"./vpc\"\n}\n\nlocals {\n  prefix = \"app\"\n}\n\noutput \"bucket\" {\n  value = aws_s3_bucket.logs.id\n}\n",
+        &[
+            (Variable, "var.region"),
+            (Class, "aws_s3_bucket.logs"),
+            (Class, "data.aws_iam_policy.read"),
+            (Namespace, "module.vpc"),
+            (Variable, "local.prefix"),
+            (Field, "output.bucket"),
+        ],
+    );
+    let names: Vec<String> =
+        definitions("infra/main.tf", "resource \"aws_s3_bucket\" \"logs\" {}\n")
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+    assert_eq!(names, ["logs"]);
 }

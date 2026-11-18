@@ -28,6 +28,7 @@ mod order;
 mod paths;
 mod resolve;
 mod syntax;
+mod tags;
 
 use std::collections::{HashMap, HashSet};
 

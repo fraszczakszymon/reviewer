@@ -1,11 +1,14 @@
-//! The definitions of one file, for the symbol index (story 197): what a reviewer can look up by
-//! name. The same parsing as the flow (Python, TS/TSX and JavaScript), but tolerant: a file with
-//! a part that doesn't parse still gives the definitions around it.
+//! The definitions of one file, for the symbol index (stories 197, 198): what a reviewer can look
+//! up by name. Python, TS/TSX and JavaScript go through the flow's own parsing, tolerant here: a
+//! file with a part that doesn't parse still gives the definitions around it. Java, Kotlin, Go,
+//! Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell and HCL go through their
+//! grammar's tags query (`tags.rs`).
 
 use serde::{Deserialize, Serialize};
 
 use crate::lang::Lang;
 use crate::syntax::{self, NameKind, SymbolKind};
+use crate::tags::{self, TagLang};
 
 /// What a [`Definition`] defines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -83,17 +86,27 @@ pub struct Definition {
 /// version read their files again.
 pub const DEFINITIONS_VERSION: u32 = 1;
 
-/// Whether [`definitions`] reads files at `path` (a language the engine parses).
+/// Whether [`definitions`] reads files at `path` (a language it knows).
 pub fn indexes(path: &str) -> bool {
-    Lang::for_path(path).is_some()
+    Lang::for_path(path).is_some() || TagLang::for_path(path).is_some()
 }
 
 /// The definitions in `text`, the file at `path`, in file order; `None` when its language isn't
-/// one the engine parses.
+/// one it knows.
 pub fn definitions(path: &str, text: &str) -> Option<Vec<Definition>> {
-    let lang = Lang::for_path(path)?;
+    let mut out = match Lang::for_path(path) {
+        Some(lang) => engine_definitions(lang, text)?,
+        None => tags::definitions(TagLang::for_path(path)?, text)?,
+    };
+    // Stable: names on one line keep their order.
+    out.sort_by_key(|definition| (definition.start_line, definition.end_line));
+    out.dedup_by(|a, b| a.qualified == b.qualified && a.start_line == b.start_line);
+    Some(out)
+}
+
+fn engine_definitions(lang: Lang, text: &str) -> Option<Vec<Definition>> {
     let syntax = syntax::parse_tolerant(lang, text)?;
-    let mut out: Vec<Definition> = syntax
+    let out: Vec<Definition> = syntax
         .symbols
         .iter()
         .map(|symbol| Definition {
@@ -125,9 +138,6 @@ pub fn definitions(path: &str, text: &str) -> Option<Vec<Definition>> {
         }))
         .filter(|definition| !definition.name.is_empty())
         .collect();
-    // Stable: names on one line keep their order.
-    out.sort_by_key(|definition| (definition.start_line, definition.end_line));
-    out.dedup_by(|a, b| a.qualified == b.qualified && a.start_line == b.start_line);
     Some(out)
 }
 
