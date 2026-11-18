@@ -289,8 +289,23 @@ const CHANGE = {
 } as const;
 
 /**
+ * The row's tint: what changed since applying, in the colours of the code as it ends up. A line
+ * gone since then is red (struck through); a new one is green when the change adds it and red
+ * when it now removes it, as in the diff, so the green rows always read as the resulting code.
+ */
+function tintOf(change: DiffOfDiffsLine["change"], sign: string): { row: string; label?: string } {
+  if (change === "added" && sign === "-") {
+    return {
+      row: CHANGE.removed.row,
+      label: "New since you applied it: the change now removes this line",
+    };
+  }
+  return CHANGE[change];
+}
+
+/**
  * One line of a diff of diffs: the outer mark says how it changed since applying, the inner sign
- * and colour are the line's own (`-` removed / `+` added by the change).
+ * is the line's own (`-` removed / `+` added by the change); the tint is `tintOf`'s.
  */
 export function DiffOfDiffsLineRow({ row }: { row: DiffOfDiffsRow }) {
   if (!row.line) {
@@ -305,12 +320,13 @@ export function DiffOfDiffsLineRow({ row }: { row: DiffOfDiffsRow }) {
   const { change, text } = row.line;
   const tone = CHANGE[change];
   const sign = text.charAt(0);
+  const tint = tintOf(change, sign);
   const inner = sign === "-" ? "text-danger/80" : sign === "+" ? "text-success/80" : "text-subtle";
   return (
     <Card>
       <div
-        className={clsx("flex min-h-5 font-mono text-[12px] leading-5", tone.row)}
-        title={tone.label}
+        className={clsx("flex min-h-5 font-mono text-[12px] leading-5", tint.row)}
+        title={tint.label}
       >
         <span
           className={clsx(
