@@ -35,7 +35,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - ⌘F find across the whole PR (`git grep` on the reviewed commit; only matching files shown, opened and in full) or within the hunk shown (179).
 - Keyboard-first: `j`/`k`, `n`/`p`, `v`, `f`, `c`, `o`, `r`, ⌥; `t`/`g` for Tree and Guided, `h` one hunk at a time, `s` the reading direction, `x` the viewed files; ⌘⇧S/D/O for the sidebar, drafts and outline; every button's tooltip shows its key (35, 40, 183–184).
 - `j`/`k` (and the tree's `n`/`p`) walk back through where you went before moving on: after `v` skips viewed hunks or a jump from the tree, outline or Find, `k` returns to the hunk you came from, and `j` retraces your path (196).
-- ⌘O in a PR finds any symbol (classes, functions, fields, constants, TS types…) or text in the whole repository at the reviewed head, and shows its file in a viewer over the review without disturbing it; the index is built in the background, by file content, offline (197).
+- ⌘O in a PR finds any symbol (classes, functions, fields, constants, types…) or text in the whole repository at the reviewed head, and shows its file in a viewer over the review without disturbing it; the index is built in the background, by file content, offline, in 18 languages: Python, TypeScript, JavaScript, Java, Kotlin, Go, Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell and Terraform (197, 198).
 - A file in full reads as code, without `@@` lines or node labels between its hunks.
 - In a narrow window the sidebar folds to a rail and the drafts panel and outline open over the code instead of squeezing it.
 - Open the code in your editor at the line, at the reviewed commit (157–).
