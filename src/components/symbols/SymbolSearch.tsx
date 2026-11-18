@@ -7,7 +7,8 @@
  * and **Text matches** (`git grep` over every file, from 3 characters; case matters once the
  * query has a capital letter). ↑/↓ move through both sections, ↵ opens the **viewer**, Esc
  * closes. The viewer takes the whole window: the same results on the left (↑/↓ or a click
- * switch), the file at the pinned head on the right, scrolled to the symbol (its lines marked)
+ * select; pointing at a row previews its file until the pointer leaves the list), the file at
+ * the pinned head on the right, scrolled to the symbol (its lines marked)
  * or to the matching line, highlighted like the diff. The query stays editable; Esc closes it,
  * and ⌘O focuses the query again.
  *
@@ -76,6 +77,9 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
   const [results, setResults] = useState<Results | null>(null);
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState(0);
+  /** In the viewer: the row under the pointer, whose file shows until the pointer leaves the
+   * list (the selection, which ↑/↓ and a click move, shows again then). */
+  const [preview, setPreview] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const open = mode !== "closed";
 
@@ -114,6 +118,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
           error: failed?.status === "rejected" ? errorMessage(failed.reason) : null,
         });
         setSelected(0);
+        setPreview(null);
         setSearching(false);
       });
     }, DEBOUNCE_MS);
@@ -129,6 +134,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
   );
   const at = Math.min(selected, items.length - 1);
   const current = items[at] ?? null;
+  const shown = (preview !== null ? items[preview] : undefined) ?? current;
 
   // The box selects the query to type over it; the viewer keeps it as it is.
   useEffect(() => {
@@ -172,6 +178,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
         take();
         if (items.length === 0) return;
         const step = event.key === "ArrowDown" ? 1 : -1;
+        setPreview(null);
         setSelected(Math.max(0, Math.min(items.length - 1, at + step)));
       } else if (plain && event.key === "Enter" && mode === "box") {
         take();
@@ -194,9 +201,13 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
       query={query}
       items={items}
       selected={at}
-      onHover={setSelected}
+      previewed={mode === "viewer" ? preview : null}
+      // The box follows the pointer like a menu; the viewer previews the row's file.
+      onHover={mode === "viewer" ? setPreview : setSelected}
+      onLeave={() => setPreview(null)}
       onPick={(index) => {
         setSelected(index);
+        setPreview(null);
         if (mode === "box") setMode("viewer");
       }}
       compact={mode === "viewer"}
@@ -276,7 +287,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
             {list}
           </aside>
           <main className="flex min-w-0 flex-1 flex-col">
-            <CodePane pr={pr} item={current} query={results?.query ?? ""} text={results?.text} />
+            <CodePane pr={pr} item={shown} query={results?.query ?? ""} text={results?.text} />
           </main>
         </div>
       </div>
@@ -310,7 +321,9 @@ function ResultList({
   query,
   items,
   selected,
+  previewed,
   onHover,
+  onLeave,
   onPick,
   compact,
 }: {
@@ -319,7 +332,10 @@ function ResultList({
   query: string;
   items: Item[];
   selected: number;
+  /** The row whose file the viewer previews (under the pointer), if not the selected one. */
+  previewed: number | null;
   onHover: (index: number) => void;
+  onLeave: () => void;
   onPick: (index: number) => void;
   /** In the viewer's sidebar. */
   compact: boolean;
@@ -355,12 +371,16 @@ function ResultList({
       data-index={index}
       role="option"
       aria-selected={index === selected}
-      onMouseMove={() => index !== selected && onHover(index)}
+      onMouseMove={() => index !== (previewed ?? selected) && onHover(index)}
       onClick={() => onPick(index)}
       className={clsx(
         "flex cursor-default items-center gap-2 px-3",
         compact ? "h-7" : "h-8",
-        index === selected ? "bg-accent/15" : "hover:bg-fg/[0.04]",
+        index === selected
+          ? "bg-accent/15"
+          : index === previewed
+            ? "bg-fg/[0.06]"
+            : "hover:bg-fg/[0.04]",
       )}
     >
       {child}
@@ -368,7 +388,13 @@ function ResultList({
   );
   const total = results.symbols?.total ?? 0;
   return (
-    <div ref={container} role="listbox" aria-label="Results" className="py-1">
+    <div
+      ref={container}
+      role="listbox"
+      aria-label="Results"
+      className="py-1"
+      onMouseLeave={onLeave}
+    >
       {results.error && <p className="px-4 py-2 text-xs text-danger">{results.error}</p>}
       <SectionHeader
         compact={compact}
