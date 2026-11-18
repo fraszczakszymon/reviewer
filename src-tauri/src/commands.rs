@@ -729,6 +729,61 @@ pub async fn pr_structure(
     .await
 }
 
+// ─── Symbol search (⌘O) ─────────────────────────────────────────────────────
+
+/// Indexes the definitions at a followed PR's pinned head (only files not read before). Offline.
+#[tauri::command]
+pub async fn index_symbols(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+) -> Result<reviewer_core::SymbolIndexStatus, ErrorMessage> {
+    with_core(app, move |core| core.index_symbols(repository_id, number)).await
+}
+
+/// Definitions at a followed PR's pinned head whose name matches `query`, best first. Offline.
+#[tauri::command]
+pub async fn search_symbols(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    query: String,
+    limit: Option<u32>,
+) -> Result<reviewer_core::SymbolSearch, ErrorMessage> {
+    with_core(app, move |core| {
+        core.search_symbols(repository_id, number, &query, limit.unwrap_or(200))
+    })
+    .await
+}
+
+/// Lines holding `query` in every file at a followed PR's pinned head. Offline.
+#[tauri::command]
+pub async fn search_text(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    query: String,
+) -> Result<reviewer_core::TextSearch, ErrorMessage> {
+    with_core(app, move |core| {
+        core.search_text(repository_id, number, &query)
+    })
+    .await
+}
+
+/// A file at a followed PR's pinned head, for the symbol viewer. Offline.
+#[tauri::command]
+pub async fn symbol_file(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: u64,
+    path: String,
+) -> Result<reviewer_core::SymbolFile, ErrorMessage> {
+    with_core(app, move |core| {
+        core.symbol_file(repository_id, number, &path)
+    })
+    .await
+}
+
 // ─── Drafts (local review comments) ─────────────────────────────────────────
 
 #[tauri::command]

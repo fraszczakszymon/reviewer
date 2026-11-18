@@ -64,6 +64,7 @@ pub mod review_data;
 pub mod review_state;
 mod storage;
 pub mod structure;
+pub mod symbols;
 pub mod sync;
 pub mod test_settings;
 pub mod threads;
@@ -137,6 +138,9 @@ pub use test_settings::TestSettings;
 pub use tools::ToolEnv;
 
 pub use structure::{PrStructure, ReadingDirection, Structure, StructureBlock};
+pub use symbols::{
+    SymbolFile, SymbolIndexStatus, SymbolMatch, SymbolSearch, TextMatch, TextSearch,
+};
 pub use threads::{
     MovedReason, OutdatedReason, PullRequestThreads, Thread, ThreadComment, ThreadFit,
     ThreadOrigin, ThreadPosition,
@@ -248,6 +252,7 @@ pub struct Core {
     attachments: attachments::AttachmentCache,
     /// Recent PR structures for the Layers view (see [`structure`]).
     structures: structure::StructureCache,
+    symbols: symbols::SymbolIndexCache,
     /// Keeps publishes and "Send now" from overlapping (see [`publisher`], [`outbox`]).
     publish_lock: Mutex<()>,
     /// The LLM provider, if a key is set (see [`llm`]).
@@ -288,6 +293,7 @@ impl Core {
             avatars: avatars::AvatarCache::new(&config.data_dir, avatar_fetcher),
             attachments: attachments::AttachmentCache::new(&config.data_dir, attachment_fetcher),
             structures: structure::StructureCache::default(),
+            symbols: symbols::SymbolIndexCache::default(),
             publish_lock: Mutex::new(()),
             llm: std::sync::RwLock::new(config.llm),
             ordering_runs: ordering::RunGuard::default(),

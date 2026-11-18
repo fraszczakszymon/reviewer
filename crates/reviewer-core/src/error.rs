@@ -137,6 +137,9 @@ pub enum CoreError {
     #[error("{message}")]
     InvalidAttachment { message: String },
 
+    #[error("{path} isn't in the revision being reviewed.")]
+    FileNotInRevision { path: String },
+
     /// The GitHub credentials can't write (a token without Pull requests: write), so publishing
     /// and "Send now" are refused. Drafts and queued items still save.
     #[error(
@@ -204,6 +207,7 @@ impl CoreError {
             Self::InvalidOutboxItem { .. } => "invalid_outbox_item",
             Self::InvalidLlmSettings { .. } => "invalid_llm_settings",
             Self::InvalidAttachment { .. } => "invalid_attachment",
+            Self::FileNotInRevision { .. } => "file_not_in_revision",
             Self::ReadOnly => "read_only",
             Self::LlmNotConfigured => "llm_not_configured",
             Self::Llm { .. } => "llm",
