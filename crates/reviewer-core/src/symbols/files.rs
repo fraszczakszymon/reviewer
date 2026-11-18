@@ -1,5 +1,6 @@
-//! ⌘⇧O's file search (story 199): every file at a followed PR's pinned head, ranked by how its
-//! path matches the query, the way an IDE's "go to file" does.
+//! ⌘⇧O's file search (story 199): every file at a followed PR's pinned head (or the main clone's
+//! checked-out commit, story 201), ranked by how its path matches the query, the way an IDE's
+//! "go to file" does.
 //!
 //! The last part of the query (after the last `/`) matches the file's name, as a symbol's name
 //! is matched (the whole name, its start, a word in it, anywhere, then its letters in order from
@@ -7,14 +8,14 @@
 //! (`emp/handlers` → `modules/employment/application/event_handlers.py`). A query ending in `/`
 //! lists the files of matching directories. A `:line` (or `:line:column`) at the end, as stack
 //! traces and review comments write it, is kept for the viewer to scroll to. Noise files are
-//! found, but after the others. The file list of a head is kept in memory.
+//! found, but after the others. The file list of a commit is kept in memory.
 
 use std::sync::Arc;
 
 use reviewer_git as git;
 use serde::Serialize;
 
-use super::{lock, match_score};
+use super::{CodeAt, lock, match_score};
 use crate::Core;
 use crate::diff::git_error;
 use crate::error::Result;
@@ -46,25 +47,27 @@ pub struct FileSearch {
     pub files: Vec<FileMatch>,
     /// How many files matched (more than `files` holds when the limit cut it).
     pub total: u32,
-    /// Files at the head.
+    /// Files at the commit.
     pub searched: u32,
+    /// The commit searched.
+    pub head: String,
     /// The line the query ends with (`views.py:120`), 1-based.
     pub line: Option<u32>,
 }
 
 impl Core {
-    /// The files at a followed PR's pinned head whose path matches `query` (see the module
-    /// docs), best first, at most `limit` (up to [`MAX_FILE_RESULTS`]). An empty query finds
-    /// nothing. Works offline.
+    /// The files of the code `at` whose path matches `query` (see the module docs), best first,
+    /// at most `limit` (up to [`MAX_FILE_RESULTS`]). An empty query finds nothing. Works
+    /// offline.
     pub fn search_files(
         &self,
         repository_id: RepositoryId,
-        number: u64,
+        at: CodeAt,
         query: &str,
         limit: u32,
     ) -> Result<FileSearch> {
-        let revision = self.pinned_revision(repository_id, number)?;
-        let paths = self.file_list(repository_id, &revision.head)?;
+        let head = self.code_head(repository_id, at)?;
+        let paths = self.file_list(repository_id, &head)?;
         let query = PathQuery::new(query);
         let line = query.as_ref().and_then(|query| query.line);
         let noise = self.noise_rules(repository_id)?;
@@ -101,6 +104,7 @@ impl Core {
                 .collect(),
             total,
             searched: paths.len() as u32,
+            head: head.to_string(),
             line,
         })
     }

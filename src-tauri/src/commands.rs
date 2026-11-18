@@ -4,6 +4,7 @@
 //! Keep these one-liners. Argument names are camelCase on the JS side (`src/lib/core.ts`).
 
 use reviewer_core::AttachedFile;
+use reviewer_core::CodeAt;
 use reviewer_core::EditorLocation;
 use reviewer_core::PullRequestThreads;
 use reviewer_core::disk_usage::DiskUsage;
@@ -731,70 +732,85 @@ pub async fn pr_structure(
 
 // ─── Symbol search (⌘O) ─────────────────────────────────────────────────────
 
-/// Indexes the definitions at a followed PR's pinned head (only files not read before). Offline.
+// `number`: a followed PR (its pinned head), or `None` for the main clone's checked-out commit.
+
+/// Indexes the definitions of a PR's or the main clone's code (only files not read before). Offline.
 #[tauri::command]
 pub async fn index_symbols(
     app: AppHandle,
     repository_id: RepositoryId,
-    number: u64,
+    number: Option<u64>,
 ) -> Result<reviewer_core::SymbolIndexStatus, ErrorMessage> {
-    with_core(app, move |core| core.index_symbols(repository_id, number)).await
+    with_core(app, move |core| {
+        core.index_symbols(repository_id, CodeAt::from_number(number))
+    })
+    .await
 }
 
-/// Definitions at a followed PR's pinned head whose name matches `query`, best first. Offline.
+/// Definitions whose name matches `query`, best first. Offline.
 #[tauri::command]
 pub async fn search_symbols(
     app: AppHandle,
     repository_id: RepositoryId,
-    number: u64,
+    number: Option<u64>,
     query: String,
     limit: Option<u32>,
 ) -> Result<reviewer_core::SymbolSearch, ErrorMessage> {
     with_core(app, move |core| {
-        core.search_symbols(repository_id, number, &query, limit.unwrap_or(200))
+        core.search_symbols(
+            repository_id,
+            CodeAt::from_number(number),
+            &query,
+            limit.unwrap_or(200),
+        )
     })
     .await
 }
 
-/// Lines holding `query` in every file at a followed PR's pinned head. Offline.
+/// Lines holding `query` in every file. Offline.
 #[tauri::command]
 pub async fn search_text(
     app: AppHandle,
     repository_id: RepositoryId,
-    number: u64,
+    number: Option<u64>,
     query: String,
 ) -> Result<reviewer_core::TextSearch, ErrorMessage> {
     with_core(app, move |core| {
-        core.search_text(repository_id, number, &query)
+        core.search_text(repository_id, CodeAt::from_number(number), &query)
     })
     .await
 }
 
-/// Files at a followed PR's pinned head whose path matches `query`, best first (⌘⇧O). Offline.
+/// Files whose path matches `query`, best first (⌘⇧O). Offline.
 #[tauri::command]
 pub async fn search_files(
     app: AppHandle,
     repository_id: RepositoryId,
-    number: u64,
+    number: Option<u64>,
     query: String,
     limit: Option<u32>,
 ) -> Result<reviewer_core::FileSearch, ErrorMessage> {
     with_core(app, move |core| {
-        core.search_files(repository_id, number, &query, limit.unwrap_or(200))
+        core.search_files(
+            repository_id,
+            CodeAt::from_number(number),
+            &query,
+            limit.unwrap_or(200),
+        )
     })
     .await
 }
 
-/// A file at a followed PR's pinned head, for the symbol viewer. Offline.
+/// A file, for the symbol viewer. Offline.
 #[tauri::command]
 pub async fn symbol_file(
     app: AppHandle,
     repository_id: RepositoryId,
-    number: u64,
+    number: Option<u64>,
     path: String,
 ) -> Result<reviewer_core::SymbolFile, ErrorMessage> {
     with_core(app, move |core| {
-        core.symbol_file(repository_id, number, &path)
+        core.symbol_file(repository_id, CodeAt::from_number(number), &path)
     })
     .await
 }

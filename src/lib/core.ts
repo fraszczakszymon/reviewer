@@ -606,6 +606,9 @@ export interface FullFileRequest {
 }
 
 // ─── Symbol search (mirror reviewer-core `symbols`) ─────────────────────────
+//
+// `number` names where the code is read: a followed PR's pinned head, or `null` for the commit the
+// main clone has checked out (a repository's view, no PR followed; story 201).
 
 export type DefinitionKind =
   | "class"
@@ -621,7 +624,7 @@ export type DefinitionKind =
   | "namespace";
 
 export interface SymbolIndexStatus {
-  /** The head commit indexed. */
+  /** The commit indexed. */
   head: string;
   files: number;
   symbols: number;
@@ -673,8 +676,10 @@ export interface FileSearch {
   files: FileMatch[];
   /** How many matched (more than `files` when cut). */
   total: number;
-  /** Files at the head. */
+  /** Files at the commit. */
   searched: number;
+  /** The commit searched. */
+  head: string;
   /** The line the query ends with (`views.py:120`), 1-based. */
   line: number | null;
 }
@@ -1775,21 +1780,32 @@ export const core = {
   prStructure: (repositoryId: RepositoryId, number: number, direction: ReadingDirection) =>
     call<PrStructure>("pr_structure", { repositoryId, number, direction }),
 
-  /** Indexes the definitions at a followed PR's pinned head (files not read before). Offline. */
-  indexSymbols: (repositoryId: RepositoryId, number: number) =>
+  /**
+   * Indexes the definitions at a followed PR's pinned head, or the main clone's checked-out commit
+   * (`number` null), reading files not read before. Offline.
+   */
+  indexSymbols: (repositoryId: RepositoryId, number: number | null) =>
     call<SymbolIndexStatus>("index_symbols", { repositoryId, number }),
-  /** Definitions at a followed PR's pinned head whose name matches `query`, best first. */
-  searchSymbols: (repositoryId: RepositoryId, number: number, query: string, limit?: number) =>
-    call<SymbolSearch>("search_symbols", { repositoryId, number, query, limit: limit ?? null }),
-  /** Lines holding `query` in every file at the pinned head (case matters with a capital). */
-  searchText: (repositoryId: RepositoryId, number: number, query: string) =>
+  /** Definitions whose name matches `query`, best first (`number` null: the main clone). */
+  searchSymbols: (
+    repositoryId: RepositoryId,
+    number: number | null,
+    query: string,
+    limit?: number,
+  ) => call<SymbolSearch>("search_symbols", { repositoryId, number, query, limit: limit ?? null }),
+  /** Lines holding `query` in every file (case matters with a capital; `number` null: the main clone). */
+  searchText: (repositoryId: RepositoryId, number: number | null, query: string) =>
     call<TextSearch>("search_text", { repositoryId, number, query }),
-  /** Files at a followed PR's pinned head whose path matches `query` (⌘⇧O). */
-  searchFiles: (repositoryId: RepositoryId, number: number, query: string, limit?: number) =>
-    call<FileSearch>("search_files", { repositoryId, number, query, limit: limit ?? null }),
+  /** Files whose path matches `query` (⌘⇧O; `number` null: the main clone). */
+  searchFiles: (
+    repositoryId: RepositoryId,
+    number: number | null,
+    query: string,
+    limit?: number,
+  ) => call<FileSearch>("search_files", { repositoryId, number, query, limit: limit ?? null }),
 
-  /** A file at a followed PR's pinned head, for the symbol viewer. */
-  symbolFile: (repositoryId: RepositoryId, number: number, path: string) =>
+  /** A file, for the symbol viewer (`number` null: the main clone). */
+  symbolFile: (repositoryId: RepositoryId, number: number | null, path: string) =>
     call<SymbolFile>("symbol_file", { repositoryId, number, path }),
 
   /**

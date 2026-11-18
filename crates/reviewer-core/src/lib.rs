@@ -139,8 +139,8 @@ pub use tools::ToolEnv;
 
 pub use structure::{PrStructure, ReadingDirection, Structure, StructureBlock};
 pub use symbols::{
-    FileMatch, FileSearch, SymbolFile, SymbolIndexStatus, SymbolMatch, SymbolSearch, TextMatch,
-    TextSearch,
+    CodeAt, FileMatch, FileSearch, SymbolFile, SymbolIndexStatus, SymbolMatch, SymbolSearch,
+    TextMatch, TextSearch,
 };
 pub use threads::{
     MovedReason, OutdatedReason, PullRequestThreads, Thread, ThreadComment, ThreadFit,

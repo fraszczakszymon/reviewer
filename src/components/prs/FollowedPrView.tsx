@@ -112,7 +112,7 @@ export function FollowedPrView({
 
   // ⌘O (story 197): find a symbol or text in the whole repository at the pinned head. While its
   // box or viewer is open, the review underneath keeps its state but its keys pause.
-  const symbolSearch = useSymbolSearch(pr, active);
+  const symbolSearch = useSymbolSearch({ type: "pr", pr }, active);
   const reviewing = active && !symbolSearch.open;
 
   // Review threads (ticket 14): inline in Changes, placed on the pinned revision. Showing the PR

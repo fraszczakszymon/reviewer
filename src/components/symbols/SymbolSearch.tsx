@@ -1,6 +1,8 @@
 /**
  * ⌘O in a followed PR (story 197): look up a symbol, or any text, in the whole repository at the
- * pinned head without leaving the review.
+ * pinned head without leaving the review. In a repository's view (no PR open) the same box reads
+ * the commit the main clone has checked out, so the code can be read without following a PR
+ * (story 201); checking out another branch there shows at the next search.
  *
  * ⌘O opens a Spotlight-like box over the PR. As you type it lists **Symbols** (definitions from
  * the symbol index: classes, functions, methods, fields, constants, TS types…, best match first)
@@ -39,6 +41,8 @@ import {
   type FileMatch,
   type FileSearch,
   type FollowedPr,
+  type Repository,
+  type RepositoryId,
   type SymbolFile,
   type SymbolMatch,
   type SymbolSearch as SymbolResults,
@@ -81,21 +85,37 @@ interface Results {
   error: string | null;
 }
 
-const PLACEHOLDER: Record<Kind, (number: number) => string> = {
-  symbols: (number) => `Find a symbol or text in #${number}…`,
-  files: (number) => `Find a file in #${number} by path (dir/name, name:line)…`,
+const PLACEHOLDER: Record<Kind, (where: string) => string> = {
+  symbols: (where) => `Find a symbol or text in ${where}…`,
+  files: (where) => `Find a file in ${where} by path (dir/name, name:line)…`,
 };
+
+/** Where the box reads the code: a followed PR's pinned head, or the main clone's checkout. */
+export type CodeSource =
+  | { type: "pr"; pr: FollowedPr }
+  | { type: "mainClone"; repository: Repository };
 
 export interface SymbolSearchHandle {
   /** The box or the viewer is open: the review's keys should pause. */
   open: boolean;
-  /** Render once, anywhere in the PR view. */
+  /** Opens the box, as ⌘O (symbols) or ⌘⇧O (files) do. */
+  show: (kind: "symbols" | "files") => void;
+  /** Render once, anywhere in the host view. */
   element: ReactNode;
 }
 
-export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHandle {
-  const { repositoryId, number } = pr;
-  const head = pr.pinnedRevision.headOid;
+export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSearchHandle {
+  const repositoryId = source.type === "pr" ? source.pr.repositoryId : source.repository.id;
+  /** The PR, or null for the main clone (the core's commands take it so). */
+  const number = source.type === "pr" ? source.pr.number : null;
+  const mainBranch =
+    source.type === "mainClone"
+      ? (source.repository.folders.find((folder) => folder.isMain)?.branch ?? null)
+      : null;
+  const where = source.type === "pr" ? `#${source.pr.number}` : source.repository.name;
+  // The main clone's commit is whatever it has checked out when asked: the latest one seen.
+  const [seenHead, setSeenHead] = useState<string | null>(null);
+  const head = source.type === "pr" ? source.pr.pinnedRevision.headOid : seenHead;
   const [mode, setMode] = useState<Mode>("closed");
   const [kind, setKind] = useState<Kind>("symbols");
   const [query, setQuery] = useState("");
@@ -111,11 +131,30 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
   const open = mode !== "closed";
 
   // Index in the background once the PR shows (and whenever the reviewed head changes): the
-  // first search is then quick. Cheap when it's indexed already.
+  // first search is then quick. Cheap when it's indexed already. The main clone's checkout may
+  // have moved while the app was in the background: again on coming back.
+  const prHead = source.type === "pr" ? source.pr.pinnedRevision.headOid : null;
+  // A repository's view stays mounted when another repository opens in it: start over there.
+  useEffect(() => {
+    setSeenHead(null);
+    setResults(null);
+    setMode("closed");
+  }, [repositoryId]);
   useEffect(() => {
     if (!active) return;
-    core.indexSymbols(repositoryId, number).catch(() => {});
-  }, [active, repositoryId, number, head]);
+    const index = () => {
+      core
+        .indexSymbols(repositoryId, number)
+        .then((status) => {
+          if (number === null) setSeenHead(status.head);
+        })
+        .catch(() => {});
+    };
+    index();
+    if (number !== null) return;
+    window.addEventListener("focus", index);
+    return () => window.removeEventListener("focus", index);
+  }, [active, repositoryId, number, prHead]);
 
   // Search as you type: symbols and text together, or files; a newer query wins.
   const serial = useRef(0);
@@ -143,6 +182,10 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
       ]).then(([symbols, found, files]) => {
         if (serial.current !== mine) return;
         const failed = [symbols, found, files].find((result) => result.status === "rejected");
+        const searched =
+          (symbols.status === "fulfilled" ? symbols.value?.index.head : undefined) ??
+          (files.status === "fulfilled" ? files.value?.head : undefined);
+        if (number === null && searched) setSeenHead(searched);
         setResults({
           kind,
           query: text,
@@ -157,7 +200,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
       });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [open, kind, query, repositoryId, number, head]);
+  }, [open, kind, query, repositoryId, number, prHead]);
 
   const items = useMemo<Item[]>(() => {
     const line = results?.files?.line ?? null;
@@ -266,7 +309,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
       ref={input}
       value={query}
       onChange={(event) => setQuery(event.target.value)}
-      placeholder={PLACEHOLDER[kind](number)}
+      placeholder={PLACEHOLDER[kind](where)}
       spellCheck={false}
       autoComplete="off"
       aria-label={kind === "files" ? "Find a file" : "Find a symbol or text"}
@@ -296,7 +339,7 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
             <KindSwitch kind={kind} onSwitch={switchKind} />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
-          <Footer kind={kind} />
+          <Footer kind={kind} mainClone={number === null} />
         </div>
       </div>
     );
@@ -319,7 +362,9 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
           </div>
           <KindSwitch kind={kind} onSwitch={switchKind} />
           <span className="truncate text-xs text-muted" data-tauri-drag-region>
-            #{number} at {head.slice(0, 7)}
+            {number !== null
+              ? `#${number} at ${head?.slice(0, 7) ?? ""}`
+              : `${where}: main clone${mainBranch ? ` on ${mainBranch}` : ""}${head ? ` at ${head.slice(0, 7)}` : ""}`}
           </span>
           <button
             type="button"
@@ -337,13 +382,24 @@ export function useSymbolSearch(pr: FollowedPr, active: boolean): SymbolSearchHa
             {list}
           </aside>
           <main className="flex min-w-0 flex-1 flex-col">
-            <CodePane pr={pr} item={shown} query={results?.query ?? ""} text={results?.text} />
+            <CodePane
+              repositoryId={repositoryId}
+              number={number}
+              item={shown}
+              query={results?.query ?? ""}
+              text={results?.text}
+            />
           </main>
         </div>
       </div>
     );
   }
-  return { open, element };
+  const show = (wanted: Kind) => {
+    setKind(wanted);
+    setMode((current) => (current === "closed" ? "box" : current));
+    input.current?.focus();
+  };
+  return { open, show, element };
 }
 
 /** Which of the two the box finds, as tabs (a click, or the other shortcut, switches). */
@@ -372,7 +428,8 @@ function KindSwitch({ kind, onSwitch }: { kind: Kind; onSwitch: (kind: Kind) => 
   );
 }
 
-function Footer({ kind }: { kind: Kind }) {
+function Footer({ kind, mainClone }: { kind: Kind; mainClone: boolean }) {
+  const at = mainClone ? "the main clone's checkout" : "the reviewed head";
   return (
     <div className="flex h-8 shrink-0 items-center gap-3 border-t border-separator px-4 text-2xs text-subtle">
       <span>
@@ -385,7 +442,7 @@ function Footer({ kind }: { kind: Kind }) {
         <Kbd>esc</Kbd> close
       </span>
       <span className="ml-auto">
-        {kind === "files" ? "Files at the reviewed head" : "Symbols and text at the reviewed head"}
+        {kind === "files" ? `Files at ${at}` : `Symbols and text at ${at}`}
       </span>
     </div>
   );
@@ -750,17 +807,19 @@ type Loaded =
   | { state: "failed"; path: string; message: string };
 
 function CodePane({
-  pr,
+  repositoryId,
+  number,
   item,
   query,
   text,
 }: {
-  pr: FollowedPr;
+  repositoryId: RepositoryId;
+  /** The PR, or null for the main clone. */
+  number: number | null;
   item: Item | null;
   query: string;
   text: TextSearch | null | undefined;
 }) {
-  const { repositoryId, number } = pr;
   const path = item
     ? item.type === "symbol"
       ? item.symbol.path
@@ -769,8 +828,8 @@ function CodePane({
         : item.file.path
     : null;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  // Files read in this viewer, by path (the head doesn't change while it's open), in the order
-  // they were last shown.
+  // Files read in this viewer, by path (a PR's head doesn't change while it's open; the main
+  // clone's checkout rarely does), in the order they were last shown.
   const cache = useRef(new Map<string, SymbolFile>());
   const remember = (file: SymbolFile) => {
     const files = cache.current;

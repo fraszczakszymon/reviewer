@@ -1,11 +1,12 @@
 //! ⌘O's symbol index and search (story 197): every source file at a followed PR's pinned head
 //! indexed by blob (once, offline), definitions ranked by how their name matches, `git grep`
-//! over the whole tree for text, files by path (⌘⇧O, story 199), and a file read for the viewer.
+//! over the whole tree for text, files by path (⌘⇧O, story 199), and a file read for the viewer;
+//! all of it also at the commit the main clone has checked out, with no PR followed (story 201).
 //! Driven through the core service API on real fixture repositories.
 
 mod support;
 
-use reviewer_core::{Core, RepositoryId};
+use reviewer_core::{CodeAt, Core, RepositoryId};
 use reviewer_structure::DefinitionKind;
 use reviewer_testkit::write;
 use support::review::sync_new_revision;
@@ -85,9 +86,15 @@ fn pr() -> Pr {
     }
 }
 
+impl Pr {
+    fn at(&self) -> CodeAt {
+        CodeAt::PullRequest(self.number)
+    }
+}
+
 fn names(pr: &Pr, query: &str) -> Vec<(String, String)> {
     pr.core
-        .search_symbols(pr.id, pr.number, query, 50)
+        .search_symbols(pr.id, pr.at(), query, 50)
         .unwrap()
         .symbols
         .into_iter()
@@ -99,7 +106,7 @@ fn names(pr: &Pr, query: &str) -> Vec<(String, String)> {
 fn every_source_file_is_indexed_once_by_blob_offline() {
     let pr = pr();
     pr.s.set_offline(true);
-    let first = pr.core.index_symbols(pr.id, pr.number).unwrap();
+    let first = pr.core.index_symbols(pr.id, pr.at()).unwrap();
     // The Python and TS files; not the README nor the lockfile.
     assert_eq!((first.files, first.parsed), (4, 4));
     assert_eq!(
@@ -113,9 +120,9 @@ fn every_source_file_is_indexed_once_by_blob_offline() {
     // A class, its two fields and method; two functions, a test helper; an interface, a hook.
     assert_eq!(first.symbols, 9);
     // In memory now, and stored: a fresh core reads nothing again.
-    assert_eq!(pr.core.index_symbols(pr.id, pr.number).unwrap().parsed, 0);
+    assert_eq!(pr.core.index_symbols(pr.id, pr.at()).unwrap().parsed, 0);
     let fresh = pr.s.open_core();
-    let again = fresh.index_symbols(pr.id, pr.number).unwrap();
+    let again = fresh.index_symbols(pr.id, pr.at()).unwrap();
     assert_eq!(
         (again.files, again.symbols, again.parsed),
         (4, first.symbols, 0)
@@ -133,7 +140,7 @@ fn every_source_file_is_indexed_once_by_blob_offline() {
     pr.s.github.push(&pr.s.repo.pr(pr.number), &head);
     let latest = sync_new_revision(&fresh, pr.number);
     fresh.move_to_revision(pr.id, pr.number, latest).unwrap();
-    let moved = fresh.index_symbols(pr.id, pr.number).unwrap();
+    let moved = fresh.index_symbols(pr.id, pr.at()).unwrap();
     assert_eq!((moved.files, moved.parsed), (4, 1));
     assert_eq!(moved.symbols, first.symbols + 1);
 }
@@ -143,7 +150,7 @@ fn symbols_rank_by_how_their_name_matches() {
     let pr = pr();
     let found = pr
         .core
-        .search_symbols(pr.id, pr.number, "minimum_validity", 50)
+        .search_symbols(pr.id, pr.at(), "minimum_validity", 50)
         .unwrap();
     let field = &found.symbols[0];
     assert_eq!(
@@ -170,10 +177,7 @@ fn symbols_rank_by_how_their_name_matches() {
     assert!(plans.iter().any(|(name, _)| name == "plan_shifts_helper"));
     assert_eq!(names(&pr, "evaluate")[0].0, "evaluate_onboarding");
     // TS interfaces and hooks.
-    let shifts = pr
-        .core
-        .search_symbols(pr.id, pr.number, "shift", 50)
-        .unwrap();
+    let shifts = pr.core.search_symbols(pr.id, pr.at(), "shift", 50).unwrap();
     let kinds: Vec<DefinitionKind> = shifts.symbols.iter().map(|s| s.kind).collect();
     assert_eq!(kinds[0], DefinitionKind::Interface);
     assert!(kinds.contains(&DefinitionKind::Hook));
@@ -185,10 +189,7 @@ fn symbols_rank_by_how_their_name_matches() {
 fn text_matches_come_from_every_file_but_noise() {
     let pr = pr();
     pr.s.set_offline(true);
-    let found = pr
-        .core
-        .search_text(pr.id, pr.number, "plan_shifts")
-        .unwrap();
+    let found = pr.core.search_text(pr.id, pr.at(), "plan_shifts").unwrap();
     let lines: Vec<(&str, u32)> = found
         .matches
         .iter()
@@ -206,11 +207,11 @@ fn text_matches_come_from_every_file_but_noise() {
     assert!(found.ignore_case && !found.truncated);
 
     // A capital letter makes case matter; too short a query finds nothing.
-    let exact = pr.core.search_text(pr.id, pr.number, "Call PLAN").unwrap();
+    let exact = pr.core.search_text(pr.id, pr.at(), "Call PLAN").unwrap();
     assert!(exact.matches.is_empty() && !exact.ignore_case);
     assert!(
         pr.core
-            .search_text(pr.id, pr.number, "pl")
+            .search_text(pr.id, pr.at(), "pl")
             .unwrap()
             .matches
             .is_empty()
@@ -223,7 +224,7 @@ fn the_viewer_reads_a_file_at_the_pinned_head() {
     pr.s.set_offline(true);
     let file = pr
         .core
-        .symbol_file(pr.id, pr.number, "app/services.py")
+        .symbol_file(pr.id, pr.at(), "app/services.py")
         .unwrap();
     assert_eq!(file.lines[3], "def plan_shifts(requirement):");
     assert!(
@@ -234,14 +235,14 @@ fn the_viewer_reads_a_file_at_the_pinned_head() {
     assert!(!file.binary);
     let missing = pr
         .core
-        .symbol_file(pr.id, pr.number, "app/gone.py")
+        .symbol_file(pr.id, pr.at(), "app/gone.py")
         .unwrap_err();
     assert_eq!(missing.code(), "file_not_in_revision");
 }
 
 fn paths(pr: &Pr, query: &str) -> Vec<String> {
     pr.core
-        .search_files(pr.id, pr.number, query, 50)
+        .search_files(pr.id, pr.at(), query, 50)
         .unwrap()
         .files
         .into_iter()
@@ -256,7 +257,7 @@ fn files_rank_by_how_their_path_matches() {
     // The file named so first, then one with the name as a word; every file at the head counts.
     let found = pr
         .core
-        .search_files(pr.id, pr.number, "services", 50)
+        .search_files(pr.id, pr.at(), "services", 50)
         .unwrap();
     let listed: Vec<&str> = found.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(listed, ["app/services.py", "app/tests/test_services.py"]);
@@ -268,7 +269,7 @@ fn files_rank_by_how_their_path_matches() {
     assert_eq!(paths(&pr, "uss")[0], "web/src/useShifts.ts");
     let at = pr
         .core
-        .search_files(pr.id, pr.number, "services.py:4", 50)
+        .search_files(pr.id, pr.at(), "services.py:4", 50)
         .unwrap();
     assert_eq!(
         (at.files[0].path.as_str(), at.line),
@@ -276,12 +277,77 @@ fn files_rank_by_how_their_path_matches() {
     );
 
     // Noise files are found, marked, after the others.
-    let noise = pr
-        .core
-        .search_files(pr.id, pr.number, "package", 50)
-        .unwrap();
+    let noise = pr.core.search_files(pr.id, pr.at(), "package", 50).unwrap();
     assert_eq!(noise.files[0].path, "package-lock.json");
     assert!(noise.files[0].noise);
     assert!(paths(&pr, "").is_empty());
     assert!(paths(&pr, "nothing_like_it").is_empty());
+}
+
+#[test]
+fn the_main_clone_is_searched_at_the_commit_it_has_checked_out() {
+    let pr = pr();
+    let (core, id) = (&pr.core, pr.id);
+    let main = CodeAt::MainClone;
+    // The clone has `main` as it was cloned: only the README.
+    assert!(
+        core.search_files(id, main, "services", 50)
+            .unwrap()
+            .files
+            .is_empty()
+    );
+
+    pr.s.fx.user_fetch();
+    pr.s.fx
+        .clone_git(&["merge", "--quiet", "--ff-only", "origin/main"]);
+    pr.s.set_offline(true);
+    let index = core.index_symbols(id, main).unwrap();
+    assert_eq!(index.head, pr.s.fx.clone_rev_parse("HEAD"));
+    // The PR's head was indexed already: its files that `main` shares aren't read again.
+    core.index_symbols(id, pr.at()).unwrap();
+    let names = |at: CodeAt, query: &str| -> Vec<String> {
+        core.search_symbols(id, at, query, 50)
+            .unwrap()
+            .symbols
+            .into_iter()
+            .map(|symbol| symbol.qualified)
+            .collect()
+    };
+    assert_eq!(
+        names(main, "plan_shifts"),
+        ["plan_shifts", "plan_shifts_helper"]
+    );
+    assert!(names(main, "evaluate_onboarding").is_empty());
+    assert_eq!(
+        names(pr.at(), "evaluate_onboarding"),
+        ["evaluate_onboarding"]
+    );
+    let found = core.search_files(id, main, "services", 50).unwrap();
+    assert_eq!(found.files[0].path, "app/services.py");
+    assert_eq!(found.head, index.head);
+    let lines = |at: CodeAt| {
+        core.search_text(id, at, "onboarding")
+            .unwrap()
+            .matches
+            .len()
+    };
+    assert_eq!((lines(main), lines(pr.at())), (0, 1));
+    let file = core.symbol_file(id, main, "app/services.py").unwrap();
+    assert_eq!(file.head, index.head);
+    assert!(
+        !file
+            .lines
+            .iter()
+            .any(|line| line.contains("evaluate_onboarding"))
+    );
+
+    // Checking out another branch there is seen at the next search.
+    pr.s.fx
+        .clone_git(&["checkout", "--quiet", "--detach", "origin/feature"]);
+    assert_eq!(names(main, "evaluate_onboarding"), ["evaluate_onboarding"]);
+    let moved = core.index_symbols(id, main).unwrap();
+    assert_eq!(
+        (moved.head, moved.parsed),
+        (pr.s.fx.clone_rev_parse("HEAD"), 0)
+    );
 }

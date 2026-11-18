@@ -1,6 +1,9 @@
 //! The symbol index and ⌘O's search (story 197).
 //!
-//! **Index.** Every source file at a followed PR's pinned head in a language
+//! **Where.** A followed PR's pinned head, or the commit checked out in the repository's main
+//! clone, to read the code without following a PR (story 201): see [`CodeAt`].
+//!
+//! **Index.** Every source file at that commit in a language
 //! `reviewer_structure::definitions` knows (Python, TypeScript and JavaScript through the flow's
 //! parsers; Java, Kotlin, Go, Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell
 //! and Terraform through their grammar's tags query), minus noise files and files over
@@ -9,7 +12,7 @@
 //! modules. What is found is stored by blob (`symbol_blobs`,
 //! `symbol_definitions`), so a file is parsed once whatever revision or PR shows it: the first
 //! index of a repository reads every file (in parallel), a new revision only the files it
-//! changed. A head's index is kept in memory for searching ([`SymbolIndexCache`]). It reads the
+//! changed. A commit's index is kept in memory for searching ([`SymbolIndexCache`]). It reads the
 //! clone only, so it works offline.
 //!
 //! **Search.** [`Core::search_symbols`] ranks definitions by how their name matches the query:
@@ -17,8 +20,8 @@
 //! then its letters in order starting at a word (`kdr` → `KYCDocumentRequirement`); a query with
 //! a dot matches the dotted name (`Shift.len`). Classes and other types come before functions,
 //! functions before methods and fields, and tests last. [`Core::search_text`] is `git grep` over
-//! the whole tree at the pinned head, for what isn't a definition; [`Core::symbol_file`] reads a
-//! file there, for the viewer. [`Core::search_files`] (⌘⇧O) ranks the head's files by path.
+//! the whole tree at the commit, for what isn't a definition; [`Core::symbol_file`] reads a
+//! file there, for the viewer. [`Core::search_files`] (⌘⇧O) ranks the commit's files by path.
 
 mod files;
 mod store;
@@ -49,11 +52,28 @@ const MAX_TEXT_RESULTS_PER_FILE: usize = 20;
 /// Heads whose index is kept in memory.
 const CACHED_INDEXES: usize = 4;
 
+/// Where ⌘O and ⌘⇧O read a repository's code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CodeAt {
+    /// A followed PR's pinned head.
+    PullRequest(u64),
+    /// The commit checked out in the main clone (story 201): the code, with no PR followed. Read
+    /// when asked, so checking out another branch there is seen at the next search.
+    MainClone,
+}
+
+impl CodeAt {
+    /// A PR's number, or `None` for the main clone (how the app's commands name it).
+    pub fn from_number(number: Option<u64>) -> Self {
+        number.map_or(Self::MainClone, Self::PullRequest)
+    }
+}
+
 /// What [`Core::index_symbols`] indexed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SymbolIndexStatus {
-    /// The head commit indexed (the PR's pinned head).
+    /// The commit indexed (the PR's pinned head, or the main clone's checked-out commit).
     pub head: String,
     /// Source files indexed.
     pub files: u32,
@@ -111,7 +131,7 @@ pub struct TextSearch {
     pub ignore_case: bool,
 }
 
-/// A file at a followed PR's pinned head, for the symbol viewer.
+/// A file at the commit searched, for the symbol viewer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SymbolFile {
@@ -123,29 +143,29 @@ pub struct SymbolFile {
 }
 
 impl Core {
-    /// Indexes the definitions of a followed PR's pinned head (see the module docs), reading
-    /// only the files not read before. Works offline.
+    /// Indexes the definitions of the code `at` (see the module docs), reading only the files
+    /// not read before. Works offline.
     pub fn index_symbols(
         &self,
         repository_id: RepositoryId,
-        number: u64,
+        at: CodeAt,
     ) -> Result<SymbolIndexStatus> {
-        let revision = self.pinned_revision(repository_id, number)?;
-        Ok(self.symbol_index(repository_id, &revision.head)?.1)
+        let head = self.code_head(repository_id, at)?;
+        Ok(self.symbol_index(repository_id, &head)?.1)
     }
 
-    /// The definitions at a followed PR's pinned head whose name matches `query`, best first,
-    /// at most `limit` (up to [`MAX_SYMBOL_RESULTS`]). Indexes the head first if needed. An
-    /// empty query finds nothing. Works offline.
+    /// The definitions of the code `at` whose name matches `query`, best first, at most `limit`
+    /// (up to [`MAX_SYMBOL_RESULTS`]). Indexes the commit first if needed. An empty query finds
+    /// nothing. Works offline.
     pub fn search_symbols(
         &self,
         repository_id: RepositoryId,
-        number: u64,
+        at: CodeAt,
         query: &str,
         limit: u32,
     ) -> Result<SymbolSearch> {
-        let revision = self.pinned_revision(repository_id, number)?;
-        let (index, status) = self.symbol_index(repository_id, &revision.head)?;
+        let head = self.code_head(repository_id, at)?;
+        let (index, status) = self.symbol_index(repository_id, &head)?;
         let query = Query::new(query);
         let mut found: Vec<(i64, &Indexed, Vec<u32>)> = match &query {
             Some(query) => index
@@ -188,14 +208,14 @@ impl Core {
         })
     }
 
-    /// The lines of every file at a followed PR's pinned head that hold `query` (a plain
-    /// substring, ignoring case unless it has a capital letter), noise files left out, at most
+    /// The lines of every file of the code `at` that hold `query` (a plain substring, ignoring
+    /// case unless it has a capital letter), noise files left out, at most
     /// [`MAX_TEXT_RESULTS`]. A query shorter than [`MIN_TEXT_QUERY`] finds nothing. Works
     /// offline.
     pub fn search_text(
         &self,
         repository_id: RepositoryId,
-        number: u64,
+        at: CodeAt,
         query: &str,
     ) -> Result<TextSearch> {
         let query = query.trim();
@@ -206,12 +226,12 @@ impl Core {
                 ..TextSearch::default()
             });
         }
-        let revision = self.pinned_revision(repository_id, number)?;
+        let head = self.code_head(repository_id, at)?;
         let noise = self.noise_rules(repository_id)?;
         let repo = self.open_git_repo(repository_id)?;
         let found = repo
             .grep_tree(
-                &revision.head,
+                &head,
                 query,
                 &git::TreeGrepOptions {
                     ignore_case,
@@ -240,19 +260,19 @@ impl Core {
         })
     }
 
-    /// A file at a followed PR's pinned head, for the symbol viewer. Works offline.
+    /// A file of the code `at`, for the symbol viewer. Works offline.
     pub fn symbol_file(
         &self,
         repository_id: RepositoryId,
-        number: u64,
+        at: CodeAt,
         path: &str,
     ) -> Result<SymbolFile> {
-        let revision = self.pinned_revision(repository_id, number)?;
+        let head = self.code_head(repository_id, at)?;
         let repo = self.open_git_repo(repository_id)?;
         let missing = || CoreError::FileNotInRevision {
             path: path.to_owned(),
         };
-        let bytes = match repo.read_file(&revision.head, path) {
+        let bytes = match repo.read_file(&head, path) {
             Ok(Some(bytes)) => bytes,
             Ok(None) | Err(git::Error::NotAFile { .. } | git::Error::Invalid { .. }) => {
                 return Err(missing());
@@ -262,7 +282,7 @@ impl Core {
         let binary = git::looks_binary(&bytes);
         Ok(SymbolFile {
             path: path.to_owned(),
-            head: revision.head.to_string(),
+            head: head.to_string(),
             lines: if binary {
                 Vec::new()
             } else {
@@ -270,6 +290,20 @@ impl Core {
             },
             binary,
         })
+    }
+
+    /// The commit `at` names: the PR's pinned head, or what the main clone has checked out now.
+    pub(crate) fn code_head(&self, repository_id: RepositoryId, at: CodeAt) -> Result<git::Oid> {
+        match at {
+            CodeAt::PullRequest(number) => Ok(self.pinned_revision(repository_id, number)?.head),
+            CodeAt::MainClone => self
+                .open_git_repo(repository_id)?
+                .resolve_commit("HEAD")
+                .map_err(git_error)?
+                .ok_or_else(|| CoreError::GitStore {
+                    message: "The main clone has no commit checked out yet.".to_owned(),
+                }),
+        }
     }
 
     /// The index of `head`, from memory or built (reading only the blobs not read before), and

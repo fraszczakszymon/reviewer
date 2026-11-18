@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { SearchIcon } from "@primer/octicons-react";
 import { useRef, useState, type ReactNode } from "react";
 import { core, type FollowedPr, type Repository } from "../lib/core";
 import { showRepositoryMenu } from "./repositoryMenu";
@@ -14,6 +15,7 @@ import {
 import type { FollowMany } from "./prs/followStack";
 import { RepositorySettings } from "./repo/RepositorySettings";
 import { PullRequestList } from "./prs/PullRequestList";
+import { useSymbolSearch } from "./symbols/SymbolSearch";
 import { useScrollAnchor } from "./scrollAnchor";
 import { Badge, Button, Kbd, focusRing } from "./ui";
 
@@ -27,7 +29,11 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]["id"];
 
-/** Main area for the selected repository: header, then its tabs (pull requests, info). */
+/**
+ * Main area for the selected repository: header, then its tabs (pull requests, info). ⌘O and ⌘⇧O
+ * find a symbol, text or file in the code the main clone has checked out, and show it in the
+ * viewer, with no PR followed (story 201; `symbols/SymbolSearch.tsx`).
+ */
 export function RepositoryView({
   repository,
   banner,
@@ -66,8 +72,11 @@ export function RepositoryView({
   const scroller = useRef<HTMLDivElement>(null);
   const listPanel = useRef<HTMLDivElement>(null);
   useScrollAnchor(scroller, listPanel);
+  // Mounted only while it shows (App), so always active.
+  const search = useSymbolSearch({ type: "mainClone", repository }, true);
   return (
     <div className="flex h-full flex-col">
+      {search.element}
       <header
         data-tauri-drag-region
         className="flex h-11 shrink-0 items-center gap-2 border-b border-separator px-4"
@@ -78,6 +87,14 @@ export function RepositoryView({
           {repository.defaultBranch}
         </Badge>
         <div className="ml-auto flex items-center gap-2">
+          <Button
+            onClick={() => search.show("symbols")}
+            title="Find a symbol, text or file in the main clone's checkout (⌘O, files ⌘⇧O)"
+          >
+            <SearchIcon size={14} />
+            Code
+            <Kbd>⌘O</Kbd>
+          </Button>
           <Button
             aria-haspopup="menu"
             title="Open in Finder, your terminal or your editor"
@@ -144,7 +161,7 @@ export function RepositoryView({
         >
           <PullRequestList
             repository={repository}
-            active={tab === "pullRequests"}
+            active={tab === "pullRequests" && !search.open}
             followedNumbers={followedNumbers}
             onFollow={onFollow}
             onFollowMany={onFollowMany}
