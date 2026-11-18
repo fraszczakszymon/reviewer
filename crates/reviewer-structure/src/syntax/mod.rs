@@ -53,6 +53,30 @@ pub(crate) struct SymbolDef {
     pub bases: Vec<Ref>,
 }
 
+/// What a [`NameDef`] defines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NameKind {
+    /// A module-level variable or constant.
+    Variable,
+    /// A class-level attribute (a model's column, a dataclass field).
+    Field,
+    Interface,
+    Type,
+    Enum,
+    Namespace,
+}
+
+/// A named definition that isn't a symbol (a constant, a type, a class field), with its lines:
+/// for the symbol index, not the flow.
+#[derive(Debug, Clone)]
+pub(crate) struct NameDef {
+    /// Dotted name within the file, e.g. `Shift.starts_at`.
+    pub qualified: String,
+    pub kind: NameKind,
+    pub start: u32,
+    pub end: u32,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ImportBinding {
     /// The local name the import binds.
@@ -100,6 +124,8 @@ pub(crate) struct FileSyntax {
     pub module_refs: Vec<Ref>,
     /// Module-level names that aren't symbols (constants, TS types and interfaces, …).
     pub top_level_names: BTreeSet<String>,
+    /// Those names, and class-level attributes, with their lines.
+    pub names: Vec<NameDef>,
 }
 
 impl FileSyntax {
@@ -113,6 +139,7 @@ impl FileSyntax {
             star_exports: Vec::new(),
             module_refs: Vec::new(),
             top_level_names: BTreeSet::new(),
+            names: Vec::new(),
         }
     }
 
@@ -182,11 +209,21 @@ impl FileSyntax {
 
 /// Parses `source`; `None` when the grammar can't be loaded or the file has syntax errors.
 pub(crate) fn parse(lang: Lang, source: &str) -> Option<FileSyntax> {
+    parse_with(lang, source, false)
+}
+
+/// Parses `source` even when parts of it don't parse (what does parse is extracted); `None`
+/// only when the grammar can't be loaded.
+pub(crate) fn parse_tolerant(lang: Lang, source: &str) -> Option<FileSyntax> {
+    parse_with(lang, source, true)
+}
+
+fn parse_with(lang: Lang, source: &str, tolerant: bool) -> Option<FileSyntax> {
     let mut parser = Parser::new();
     parser.set_language(&lang.grammar()).ok()?;
     let tree = parser.parse(source, None)?;
     let root = tree.root_node();
-    if root.has_error() {
+    if root.has_error() && !tolerant {
         return None;
     }
     Some(match lang {

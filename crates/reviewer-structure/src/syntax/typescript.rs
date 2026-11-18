@@ -9,8 +9,8 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::{
-    ExportDef, FileSyntax, ImportBinding, ImportStmt, RefRules, SymbolDef, SymbolKind,
-    collect_refs, contains_kind, end_line, leading_start, start_line, text,
+    ExportDef, FileSyntax, ImportBinding, ImportStmt, NameDef, NameKind, RefRules, SymbolDef,
+    SymbolKind, collect_refs, contains_kind, end_line, leading_start, start_line, text,
 };
 use crate::lang::Lang;
 
@@ -301,6 +301,13 @@ impl<'t> Extractor<'t, '_> {
                             );
                         }
                         None => {
+                            let at = if single { outer } else { d };
+                            self.syn.names.push(NameDef {
+                                qualified: name.clone(),
+                                kind: NameKind::Variable,
+                                start: start_line(at),
+                                end: end_line(at),
+                            });
                             self.syn.top_level_names.insert(name);
                         }
                     }
@@ -313,9 +320,23 @@ impl<'t> Extractor<'t, '_> {
             | "module"
             | "function_signature" => {
                 if let Some(name) = decl.child_by_field_name("name") {
-                    self.syn
-                        .top_level_names
-                        .insert(text(name, self.src).to_string());
+                    let name = text(name, self.src).to_string();
+                    let kind = match decl.kind() {
+                        "interface_declaration" => Some(NameKind::Interface),
+                        "type_alias_declaration" => Some(NameKind::Type),
+                        "enum_declaration" => Some(NameKind::Enum),
+                        "internal_module" | "module" => Some(NameKind::Namespace),
+                        _ => None,
+                    };
+                    if let Some(kind) = kind {
+                        self.syn.names.push(NameDef {
+                            qualified: name.clone(),
+                            kind,
+                            start: start_line(outer),
+                            end: end_line(outer),
+                        });
+                    }
+                    self.syn.top_level_names.insert(name);
                 }
             }
             _ => {}

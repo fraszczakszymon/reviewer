@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::{
-    FileSyntax, ImportBinding, ImportStmt, RefRules, SymbolDef, SymbolKind, collect_refs, end_line,
-    leading_start, start_line, text,
+    FileSyntax, ImportBinding, ImportStmt, NameDef, NameKind, RefRules, SymbolDef, SymbolKind,
+    collect_refs, end_line, leading_start, start_line, text,
 };
 use crate::lang::Lang;
 
@@ -105,6 +105,13 @@ impl<'t> Extractor<'t, '_> {
                     self.definition(child, child, parent, depth)
                 }
                 "expression_statement" if parent.is_none() => self.module_assignment(child),
+                "expression_statement" => {
+                    if let Some(class) =
+                        parent.filter(|&p| self.syn.symbols[p].kind == SymbolKind::Class)
+                    {
+                        self.class_attribute(child, class);
+                    }
+                }
                 kind if TRANSPARENT.contains(&kind) => self.scope(child, parent, depth),
                 _ => {}
             }
@@ -251,26 +258,54 @@ impl<'t> Extractor<'t, '_> {
 
     /// Records `NAME = …` / `NAME: T = …` at module level.
     fn module_assignment(&mut self, stmt: Node<'t>) {
-        let mut cursor = stmt.walk();
-        for child in stmt.named_children(&mut cursor) {
-            if child.kind() != "assignment" {
-                continue;
-            }
-            let Some(left) = child.child_by_field_name("left") else {
-                continue;
-            };
-            let mut names = vec![left];
-            if matches!(left.kind(), "pattern_list" | "tuple_pattern") {
-                let mut c = left.walk();
-                names = left.named_children(&mut c).collect();
-            }
-            for n in names.into_iter().filter(|n| n.kind() == "identifier") {
-                self.syn
-                    .top_level_names
-                    .insert(text(n, self.src).to_string());
-            }
+        for name in assigned_names(stmt, self.src) {
+            self.syn.top_level_names.insert(name.clone());
+            self.syn.names.push(NameDef {
+                qualified: name,
+                kind: NameKind::Variable,
+                start: start_line(stmt),
+                end: end_line(stmt),
+            });
         }
     }
+
+    /// Records `name = …` / `name: T` in a class body (a model's columns, a dataclass's fields).
+    fn class_attribute(&mut self, stmt: Node<'t>, class: usize) {
+        for name in assigned_names(stmt, self.src) {
+            self.syn.names.push(NameDef {
+                qualified: format!("{}.{name}", self.syn.symbols[class].qualified),
+                kind: NameKind::Field,
+                start: start_line(stmt),
+                end: end_line(stmt),
+            });
+        }
+    }
+}
+
+/// The plain names an assignment statement (`a = …`, `a, b = …`, `a: T = …`, `a: T`) binds.
+fn assigned_names(stmt: Node, src: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cursor = stmt.walk();
+    for child in stmt.named_children(&mut cursor) {
+        if child.kind() != "assignment" {
+            continue;
+        }
+        let Some(left) = child.child_by_field_name("left") else {
+            continue;
+        };
+        let mut names = vec![left];
+        if matches!(left.kind(), "pattern_list" | "tuple_pattern") {
+            let mut c = left.walk();
+            names = left.named_children(&mut c).collect();
+        }
+        out.extend(
+            names
+                .into_iter()
+                .filter(|n| n.kind() == "identifier")
+                .map(|n| text(n, src).to_string()),
+        );
+    }
+    out
 }
 
 /// All nodes of the given kinds, in document order.

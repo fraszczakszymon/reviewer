@@ -16,6 +16,7 @@
 //! calls through instances (`calc.compute()`), dynamic imports and runtime indirection are not
 //! seen; such code ends up in one-step threads.
 
+mod definitions;
 mod error;
 mod flow;
 mod graph;
@@ -32,6 +33,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use definitions::{
+    DEFINITIONS_VERSION, Definition, DefinitionKind, definitions, indexes as indexes_definitions,
+};
 pub use error::StructureError;
 pub use input::{
     BlockId, ChangeBlock, ChangedFile, LineRange, MemorySource, SourceError, SourceProvider,
