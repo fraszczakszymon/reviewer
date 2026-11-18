@@ -54,6 +54,20 @@ impl Repo {
         Ok(Some(std::mem::take(&mut blob.data)))
     }
 
+    /// The bytes of blob `oid`. Reads only the local object store; safe to call from several
+    /// threads at once.
+    pub fn read_blob(&self, oid: &Oid) -> Result<Vec<u8>> {
+        let repo = self.objects();
+        let store = |err: gix::Error| Error::ObjectStore(err.to_string());
+        let mut blob = repo
+            .try_find_object(oid.to_gix()?)
+            .map_err(store)?
+            .ok_or_else(|| Error::NotFound(oid.to_string()))?
+            .try_into_blob()
+            .map_err(store)?;
+        Ok(std::mem::take(&mut blob.data))
+    }
+
     /// Lines `range` (1-based, inclusive) of `path` at `commit`, clamped to
     /// the file, or `None` if the path does not exist there. Use
     /// `1..=u32::MAX` for the whole file.

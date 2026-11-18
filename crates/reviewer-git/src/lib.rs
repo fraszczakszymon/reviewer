@@ -51,10 +51,14 @@ pub use diff::{
     Diff, DiffDelta, DiffLine, DiffOptions, DisplayHunk, FileDiff, FileStatus, LineKind,
 };
 pub use error::{Error, Result};
-pub use grep::{Grep, GrepFile, GrepLine, GrepOptions, count_occurrences};
+pub use grep::{
+    Grep, GrepFile, GrepLine, GrepOptions, MAX_LINE_TEXT, TreeGrep, TreeGrepLine, TreeGrepOptions,
+    count_occurrences,
+};
 pub use noise::{
     DEFAULT_NOISE_PATTERNS, NoiseAttributes, NoiseReason, NoiseRules, glob_match, is_migration,
 };
 pub use oid::Oid;
 pub use repo::{Repo, ReviewerStorage, Revision, refs};
+pub use tree::TreeBlob;
 pub use worktree::Worktree;

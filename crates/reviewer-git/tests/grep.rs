@@ -200,3 +200,45 @@ fn searches_many_paths_in_batches() {
             .is_err()
     );
 }
+
+#[test]
+fn greps_the_whole_tree_with_each_lines_text() {
+    let (fx, tip) = fixture();
+    let repo = open(&fx);
+    let options = reviewer_git::TreeGrepOptions {
+        ignore_case: true,
+        max_lines_per_file: 10,
+        max_lines: 100,
+    };
+    let found = repo.grep_tree(&tip, "hello", &options).unwrap();
+    let lines: Vec<(&str, u32, &str)> = found
+        .lines
+        .iter()
+        .map(|line| (line.path.as_str(), line.number, line.text.as_str()))
+        .collect();
+    assert!(lines.contains(&("src/b.py", 2, "hello again")));
+    assert!(lines.contains(&("docs/with space.md", 1, "say hello")));
+    assert!(
+        !lines.iter().any(|(path, ..)| *path == "data.bin"),
+        "binary files are skipped"
+    );
+    assert!(!found.truncated);
+
+    // Case matters without ignore_case; bounds cut the result short.
+    let exact = reviewer_git::TreeGrepOptions {
+        ignore_case: false,
+        max_lines_per_file: 10,
+        max_lines: 1,
+    };
+    let found = repo.grep_tree(&tip, "HELLO", &exact).unwrap();
+    assert_eq!(found.lines.len(), 1);
+    assert_eq!(found.lines[0].path, "src/b.py");
+    assert!(repo.grep_tree(&tip, "Hello", &exact).unwrap().truncated);
+    assert!(repo.grep_tree(&tip, "", &options).unwrap().lines.is_empty());
+    assert!(
+        repo.grep_tree(&tip, "nowhere to be found", &options)
+            .unwrap()
+            .lines
+            .is_empty()
+    );
+}

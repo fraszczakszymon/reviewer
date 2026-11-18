@@ -172,6 +172,113 @@ impl Repo {
     }
 }
 
+/// How [`Repo::grep_tree`] matches and how much it reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreeGrepOptions {
+    /// Fold ASCII letters (`-i`).
+    pub ignore_case: bool,
+    /// Report at most this many matching lines per file (`-m`).
+    pub max_lines_per_file: usize,
+    /// Report at most this many matching lines in all.
+    pub max_lines: usize,
+}
+
+/// What [`Repo::grep_tree`] found.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TreeGrep {
+    /// In git's (tree) order, by line number within a file.
+    pub lines: Vec<TreeGrepLine>,
+    /// A bound cut the search short: more lines may match.
+    pub truncated: bool,
+}
+
+/// A matching line and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeGrepLine {
+    pub path: String,
+    /// 1-based.
+    pub number: u32,
+    /// The line, without its newline (invalid UTF-8 replaced, cut at [`MAX_LINE_TEXT`] chars).
+    pub text: String,
+}
+
+/// Characters of a matching line's text kept by [`Repo::grep_tree`].
+pub const MAX_LINE_TEXT: usize = 400;
+
+impl Repo {
+    /// The lines of every file in `commit`'s tree that contain `phrase` (a plain substring;
+    /// binary files skipped), with their text, read from the object store with `git grep`. An
+    /// empty phrase (or one with a line break or NUL) finds nothing.
+    pub fn grep_tree(
+        &self,
+        commit: &Oid,
+        phrase: &str,
+        options: &TreeGrepOptions,
+    ) -> Result<TreeGrep> {
+        let mut found = TreeGrep::default();
+        if phrase.is_empty() || phrase.contains(['\n', '\r', '\0']) || options.max_lines == 0 {
+            return Ok(found);
+        }
+        let mut args: Vec<String> = Vec::new();
+        for setting in GREP_CONFIG {
+            args.push("-c".into());
+            args.push((*setting).into());
+        }
+        args.extend(
+            [
+                "grep",
+                "--no-color",
+                "--no-column",
+                "--no-textconv",
+                "--no-recurse-submodules",
+                "--line-number",
+                "--null",
+                "-I",
+                "--fixed-strings",
+            ]
+            .map(String::from),
+        );
+        if options.ignore_case {
+            args.push("--ignore-case".into());
+        }
+        args.push(format!("--max-count={}", options.max_lines_per_file.max(1)));
+        args.push("-e".into());
+        args.push(phrase.to_owned());
+        args.push(commit.to_string());
+        let (output, command) = self.git().output(self.git_dir(), &args, None)?;
+        match output.status.code() {
+            Some(0) => {}
+            Some(1) => return Ok(found),
+            _ => return Err(crate::command::command_error(command, &output)),
+        }
+        let prefix = format!("{commit}:");
+        let mut rest: &[u8] = &output.stdout;
+        while !rest.is_empty() {
+            let bad = || Error::Parse(format!("git grep: {:?}", String::from_utf8_lossy(rest)));
+            let after_prefix = rest.strip_prefix(prefix.as_bytes()).ok_or_else(bad)?;
+            let (path, after_path) = split_once(after_prefix, 0).ok_or_else(bad)?;
+            let (number, after_number) = split_once(after_path, 0).ok_or_else(bad)?;
+            let (text, after_text) = split_once(after_number, b'\n').unwrap_or((after_number, &[]));
+            let number = std::str::from_utf8(number)
+                .ok()
+                .and_then(|n| n.parse::<u32>().ok())
+                .ok_or_else(bad)?;
+            if found.lines.len() == options.max_lines {
+                found.truncated = true;
+                break;
+            }
+            let text = String::from_utf8_lossy(text);
+            found.lines.push(TreeGrepLine {
+                path: String::from_utf8_lossy(path).into_owned(),
+                number,
+                text: text.chars().take(MAX_LINE_TEXT).collect(),
+            });
+            rest = after_text;
+        }
+        Ok(found)
+    }
+}
+
 /// `git grep --null --line-number <commit>` output: `<commit>:<path>\0<line>\0<text>\n` per
 /// matching line, grouped by file.
 fn parse_grep(out: &[u8], commit: &Oid, phrase: &str, ignore_case: bool) -> Result<Vec<GrepFile>> {
