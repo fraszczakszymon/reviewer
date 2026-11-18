@@ -83,7 +83,8 @@ impl Core {
                     .map_err(|error| git_store_failure(&repository, error))?,
             )
         };
-        let (applied, reopened) = self.review_records(repository_id, number)?;
+        let (applied, reopened) =
+            self.review_records(repository_id, number, &[&previous_diff, &next_diff])?;
         let recheck = if from.number == to.number {
             // Nothing moves: the reopened blocks stay as they are.
             review_state::recheck(&next_diff, &next_diff, None, &applied, &reopened)

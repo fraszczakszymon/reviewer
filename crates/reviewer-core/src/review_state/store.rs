@@ -3,7 +3,7 @@
 //! through another PR), `reopened_blocks` (changed since applied, after a revision move) and the
 //! repository's matching scope (`repositories.applied_scope`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use reviewer_git::{BlockId, BlockKind, ChangeBlock};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -141,14 +141,18 @@ fn forget(
     Ok(())
 }
 
-/// Every applied block identity that counts for PR `number` under `scope`, with where it was
-/// applied. Records of other PRs that this PR overrode don't count. When several PRs applied the
-/// same block, the PR itself wins, then the most recent.
+/// The applied block identities in the files `paths` that count for PR `number` under `scope`,
+/// with where they were applied. Records of other PRs that this PR overrode don't count. When
+/// several PRs applied the same block, the PR itself wins, then the most recent.
+///
+/// Only the files asked for are read (through `applied_blocks_by_identity`): the records of a
+/// repository grow with every review, and a PR only ever looks up blocks of its own diffs.
 pub(super) fn applied(
     conn: &Connection,
     repository_id: RepositoryId,
     number: u64,
     scope: MatchScope,
+    paths: &BTreeSet<&str>,
 ) -> Result<HashMap<BlockId, AppliedSource>> {
     let only_pr = match scope {
         MatchScope::SamePr => Some(number as i64),
@@ -159,7 +163,7 @@ pub(super) fn applied(
         "SELECT a.path, a.hash, a.occurrence, a.pr_number, a.revision, a.head_oid, a.applied_at,
                 {title}
            FROM applied_blocks a
-          WHERE a.repository_id = ?1 AND (?2 IS NULL OR a.pr_number = ?2)
+          WHERE a.repository_id = ?1 AND a.path = ?4 AND (?2 IS NULL OR a.pr_number = ?2)
             AND (a.pr_number = ?3 OR NOT EXISTS (
                     SELECT 1 FROM applied_overrides o
                      WHERE o.repository_id = a.repository_id AND o.pr_number = ?3
@@ -167,26 +171,31 @@ pub(super) fn applied(
           ORDER BY a.pr_number = ?3, a.applied_at, a.id",
         title = title_of("a.pr_number", "a.pr_title"),
     ))?;
-    let rows = stmt.query_map(params![repository_id.0, only_pr, number as i64], |row| {
-        Ok((
-            BlockId {
-                path: row.get(0)?,
-                hash: row.get(1)?,
-                occurrence: row.get(2)?,
-            },
-            AppliedSource {
-                number: row.get::<_, i64>(3)? as u64,
-                revision: row.get(4)?,
-                head_oid: row.get(5)?,
-                applied_at: row.get(6)?,
-                title: row.get(7)?,
-            },
-        ))
-    })?;
     let mut applied = HashMap::new();
-    for row in rows {
-        let (id, source) = row?;
-        applied.insert(id, source);
+    for path in paths {
+        let rows = stmt.query_map(
+            params![repository_id.0, only_pr, number as i64, path],
+            |row| {
+                Ok((
+                    BlockId {
+                        path: row.get(0)?,
+                        hash: row.get(1)?,
+                        occurrence: row.get(2)?,
+                    },
+                    AppliedSource {
+                        number: row.get::<_, i64>(3)? as u64,
+                        revision: row.get(4)?,
+                        head_oid: row.get(5)?,
+                        applied_at: row.get(6)?,
+                        title: row.get(7)?,
+                    },
+                ))
+            },
+        )?;
+        for row in rows {
+            let (id, source) = row?;
+            applied.insert(id, source);
+        }
     }
     Ok(applied)
 }
@@ -373,6 +382,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
         let repository = repository(&store);
+        let files: BTreeSet<&str> = ["a.py", "b.py", "c.py"].into();
         let (a, b, c) = (
             block("a.py", "aaaa", 0),
             block("b.py", "bbbb", 0),
@@ -388,7 +398,7 @@ mod tests {
             .unwrap();
 
         let same_pr = store
-            .with(|conn| applied(conn, repository, 1, MatchScope::SamePr))
+            .with(|conn| applied(conn, repository, 1, MatchScope::SamePr, &files))
             .unwrap();
         assert_eq!(
             sources(&same_pr),
@@ -400,7 +410,7 @@ mod tests {
         );
 
         let repository_wide = store
-            .with(|conn| applied(conn, repository, 1, MatchScope::Repository))
+            .with(|conn| applied(conn, repository, 1, MatchScope::Repository, &files))
             .unwrap();
         assert_eq!(
             sources(&repository_wide),
@@ -412,6 +422,19 @@ mod tests {
             ]
             .into()
         );
+        // Only the files asked for are read.
+        let in_a = store
+            .with(|conn| {
+                applied(
+                    conn,
+                    repository,
+                    1,
+                    MatchScope::Repository,
+                    &["a.py"].into(),
+                )
+            })
+            .unwrap();
+        assert_eq!(sources(&in_a), [("a.py@aaaa#0".to_string(), (1, 1))].into());
         assert_eq!(
             repository_wide[&c.id].title.as_deref(),
             Some("A PR"),
@@ -423,14 +446,14 @@ mod tests {
             .with(|conn| delete(conn, repository, 1, &[b.id.clone(), c.id.clone()]))
             .unwrap();
         let after = store
-            .with(|conn| applied(conn, repository, 1, MatchScope::Repository))
+            .with(|conn| applied(conn, repository, 1, MatchScope::Repository, &files))
             .unwrap();
         assert_eq!(
             sources(&after),
             [("a.py@aaaa#0".to_string(), (1, 1))].into()
         );
         let in_four = store
-            .with(|conn| applied(conn, repository, 4, MatchScope::SamePr))
+            .with(|conn| applied(conn, repository, 4, MatchScope::SamePr, &files))
             .unwrap();
         assert_eq!(in_four.len(), 2);
 
@@ -439,7 +462,7 @@ mod tests {
             .with(|conn| insert(conn, repository, &source(1, 2), &[&c]))
             .unwrap();
         let again = store
-            .with(|conn| applied(conn, repository, 1, MatchScope::Repository))
+            .with(|conn| applied(conn, repository, 1, MatchScope::Repository, &files))
             .unwrap();
         assert_eq!(again.get(&c.id).map(|s| s.number), Some(1));
         assert!(!again.contains_key(&b.id), "b stays overridden");

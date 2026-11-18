@@ -30,7 +30,7 @@ mod store;
 pub(crate) use recheck::recheck;
 pub(crate) use store::replace_reopened;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use reviewer_git as git;
 use serde::{Deserialize, Serialize};
@@ -199,7 +199,7 @@ impl Core {
         // Only followed PRs have a review.
         self.followed_pull_request(repository_id, number)?;
         let diff = self.revision_diff(repository_id, revision)?;
-        let (applied, reopened) = self.review_records(repository_id, number)?;
+        let (applied, reopened) = self.review_records(repository_id, number, &[&diff])?;
         Ok(review_state(
             repository_id,
             number,
@@ -235,7 +235,7 @@ impl Core {
         let pinned = &followed.pinned_revision;
         let revision = self.pinned_revision(repository_id, number)?;
         let diff = self.revision_diff(repository_id, &revision)?;
-        let (applied, _) = self.review_records(repository_id, number)?;
+        let (applied, _) = self.review_records(repository_id, number, &[&diff])?;
         let by_id: HashMap<&BlockId, &git::ChangeBlock> =
             diff.blocks().map(|block| (&block.id, block)).collect();
         let records: Vec<&git::ChangeBlock> = blocks
@@ -287,20 +287,26 @@ impl Core {
         Ok(scope)
     }
 
-    /// What counts for PR `number` now: its applied records under the repository's scope (minus
-    /// its overrides) and its reopened blocks.
+    /// What counts for PR `number` now, for the blocks of `diffs`: its applied records under the
+    /// repository's scope (minus its overrides) in their files, and its reopened blocks.
     pub(crate) fn review_records(
         &self,
         repository_id: RepositoryId,
         number: u64,
+        diffs: &[&git::Diff],
     ) -> Result<(
         HashMap<BlockId, AppliedSource>,
         HashMap<BlockId, store::Reopened>,
     )> {
+        let paths: BTreeSet<&str> = diffs
+            .iter()
+            .flat_map(|diff| diff.blocks())
+            .map(|block| block.id.path.as_str())
+            .collect();
         self.store.with(|conn| {
             let scope = store::scope(conn, repository_id)?;
             Ok((
-                store::applied(conn, repository_id, number, scope)?,
+                store::applied(conn, repository_id, number, scope, &paths)?,
                 store::reopened(conn, repository_id, number)?,
             ))
         })
