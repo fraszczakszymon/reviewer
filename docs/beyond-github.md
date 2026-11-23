@@ -55,6 +55,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - A sidebar of followed PRs with badges (new revision, new replies, drafts to triage, unpublished drafts) and review status marks; resizable and collapsible (12–13, 163–167).
 - Review status on every PR of a stack in the breadcrumb, and in the PR lists (170).
 - Assigning yourself from the PR list also follows the PR (161).
+- Resting the pointer on a PR in a list shows where it stands: each reviewer's verdict and pending requests, author and assignees by name, how far your own review is, CI, conflicts with its base, size, branches and activity (205).
 - ⌘-click a PR you don't follow to follow and open it; a title filter on every PR list; the trackpad's back swipe leaves a PR.
 
 ## 6. Safety

@@ -132,8 +132,25 @@ export interface CiSummary {
 /** Someone assigned to a PR. */
 export interface PrAssignee {
   login: string;
+  /** Their profile name, when they have one. */
+  name?: string | null;
   /** Their avatar on GitHub; see `core.downloadAvatars`. */
   avatarUrl: string | null;
+}
+
+/** A reviewer's latest approval or change request on a PR. */
+export interface PrVerdict {
+  login: string;
+  name: string | null;
+  avatarUrl: string | null;
+  /** Approved; else changes requested. */
+  approved: boolean;
+}
+
+export interface PrSize {
+  additions: number;
+  deletions: number;
+  changedFiles: number;
 }
 
 export interface PullRequestRow {
@@ -160,6 +177,12 @@ export interface PullRequestRow {
   ci: CiSummary | null;
   /** Where it stands with its reviewers; null in a list cached before it was loaded. */
   reviewStatus: ReviewStatus | null;
+  /** Each reviewer's latest approval or change request. */
+  latestReviews: PrVerdict[];
+  /** Null in a list cached before it was loaded. */
+  size: PrSize | null;
+  /** Null while GitHub hasn't worked it out (after a push), or in an older cached list. */
+  hasConflicts: boolean | null;
   /** False for a PR listed only because a matching PR is stacked on it. */
   matchesFilter: boolean;
   followed: boolean;

@@ -23,7 +23,8 @@ const RING_STROKE = 2;
 const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
 
-function ProgressRing({ fraction, done }: { fraction: number; done: boolean }) {
+/** A ring filling with `fraction` (0–1): blue, green once `done`. */
+export function ProgressRing({ fraction, done }: { fraction: number; done: boolean }) {
   const center = RING_SIZE / 2;
   return (
     <svg

@@ -27,7 +27,7 @@ fragment PrSummary on PullRequest {
   author { __typename login avatarUrl(size: 64) ... on User { name } }
   baseRefName baseRefOid headRefName headRefOid isCrossRepository
   headRepositoryOwner { login }
-  createdAt updatedAt
+  createdAt updatedAt additions deletions changedFiles mergeable
   reviewRequests(first: 25) {
     nodes {
       requestedReviewer {
@@ -39,9 +39,11 @@ fragment PrSummary on PullRequest {
       }
     }
   }
-  assignees(first: 10) { nodes { login avatarUrl(size: 64) } }
+  assignees(first: 10) { nodes { login name avatarUrl(size: 64) } }
   reviewDecision
-  latestOpinionatedReviews(first: 20) { nodes { state } }
+  latestOpinionatedReviews(first: 20) {
+    nodes { state author { __typename login avatarUrl(size: 64) ... on User { name } } }
+  }
 }
 "
     };
@@ -330,14 +332,14 @@ query AttachmentLinks($ids: [ID!]!) {
 pub const ADD_ASSIGNEES: &str = "
 mutation AddAssignees($input: AddAssigneesToAssignableInput!) {
   addAssigneesToAssignable(input: $input) {
-    assignable { ... on PullRequest { id assignees(first: 10) { nodes { login avatarUrl(size: 64) } } } }
+    assignable { ... on PullRequest { id assignees(first: 10) { nodes { login name avatarUrl(size: 64) } } } }
   }
 }";
 
 pub const REMOVE_ASSIGNEES: &str = "
 mutation RemoveAssignees($input: RemoveAssigneesFromAssignableInput!) {
   removeAssigneesFromAssignable(input: $input) {
-    assignable { ... on PullRequest { id assignees(first: 10) { nodes { login avatarUrl(size: 64) } } } }
+    assignable { ... on PullRequest { id assignees(first: 10) { nodes { login name avatarUrl(size: 64) } } } }
   }
 }";
 

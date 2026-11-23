@@ -32,6 +32,8 @@ fn author(actor: Option<Actor>) -> Option<Author> {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AssigneeWire {
     login: String,
+    #[serde(default)]
+    name: Option<String>,
     avatar_url: Option<String>,
 }
 
@@ -39,9 +41,17 @@ impl From<AssigneeWire> for Assignee {
     fn from(a: AssigneeWire) -> Self {
         Assignee {
             login: a.login,
+            name: profile_name(a.name.as_deref()),
             avatar_url: a.avatar_url,
         }
     }
+}
+
+/// A profile name worth showing: trimmed, and none when blank.
+fn profile_name(name: Option<&str>) -> Option<String> {
+    name.map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 /// R12.
@@ -199,6 +209,15 @@ pub(crate) struct PrSummary {
     assignees: Option<Nodes<AssigneeWire>>,
     review_decision: Option<String>,
     latest_opinionated_reviews: Option<Nodes<ReviewStateWire>>,
+    // Missing from responses recorded before the list asked for them.
+    #[serde(default)]
+    additions: Option<u64>,
+    #[serde(default)]
+    deletions: Option<u64>,
+    #[serde(default)]
+    changed_files: Option<u64>,
+    #[serde(default)]
+    mergeable: Option<Mergeable>,
 }
 
 #[derive(Deserialize)]
@@ -238,13 +257,28 @@ impl RequestedReviewerWire {
 impl From<PrSummary> for PullRequestSummary {
     fn from(p: PrSummary) -> Self {
         let author_avatar_url = p.author.as_ref().and_then(|a| a.avatar_url.clone());
-        let author_name = p
-            .author
-            .as_ref()
-            .and_then(|a| a.name.as_deref())
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned);
+        let author_name = profile_name(p.author.as_ref().and_then(|a| a.name.as_deref()));
+        let reviews = p
+            .latest_opinionated_reviews
+            .map(Nodes::into_vec)
+            .unwrap_or_default();
+        let review_status = ReviewStatus::from_github(
+            p.review_decision.as_deref(),
+            reviews.iter().map(|review| review.state),
+        );
+        // A review by a deleted account counts for the status but names nobody.
+        let latest_reviews = reviews
+            .into_iter()
+            .filter_map(|review| {
+                let author = review.author?;
+                Some(ReviewVerdict {
+                    name: profile_name(author.name.as_deref()),
+                    login: author.login,
+                    avatar_url: author.avatar_url,
+                    state: review.state,
+                })
+            })
+            .collect();
         PullRequestSummary {
             id: p.id,
             number: p.number,
@@ -278,19 +312,14 @@ impl From<PrSummary> for PullRequestSummary {
                 .map(Nodes::into_vec)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|a| Assignee {
-                    login: a.login,
-                    avatar_url: a.avatar_url,
-                })
+                .map(Assignee::from)
                 .collect(),
-            review_status: ReviewStatus::from_github(
-                p.review_decision.as_deref(),
-                p.latest_opinionated_reviews
-                    .map(Nodes::into_vec)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|review| review.state),
-            ),
+            review_status,
+            latest_reviews,
+            additions: p.additions.unwrap_or_default(),
+            deletions: p.deletions.unwrap_or_default(),
+            changed_files: p.changed_files.unwrap_or_default(),
+            mergeable: p.mergeable.unwrap_or_default(),
         }
     }
 }
@@ -310,6 +339,9 @@ pub(crate) struct PrDetails {
 #[derive(Deserialize)]
 pub(crate) struct ReviewStateWire {
     state: ReviewState,
+    /// Asked for by the PR summary (R3, R4, R6); `None` for a deleted account.
+    #[serde(default)]
+    author: Option<Actor>,
 }
 
 #[derive(Deserialize)]

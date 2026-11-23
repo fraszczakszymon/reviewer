@@ -97,6 +97,7 @@ pub fn avatar_url(login: &str) -> String {
 fn assignee(login: &str) -> Assignee {
     Assignee {
         login: login.to_owned(),
+        name: None,
         avatar_url: Some(avatar_url(login)),
     }
 }
@@ -293,18 +294,32 @@ enum Trigger {
     Operation(OperationId),
 }
 
-/// A PR's summary as GitHub sends it now: with its review status.
+/// A PR's summary as GitHub sends it now: with its review status and each reviewer's verdict.
 fn summary_of(p: &Pr) -> PullRequestSummary {
+    let latest = latest_opinionated(&p.reviews);
     PullRequestSummary {
-        review_status: review_status(&p.reviews),
+        // As GitHub without required reviews (`reviewDecision` null).
+        review_status: ReviewStatus::from_github(None, latest.iter().map(|(_, state)| *state)),
+        latest_reviews: latest
+            .into_iter()
+            .filter_map(|(author, state)| {
+                let login = author?.login.clone();
+                Some(ReviewVerdict {
+                    avatar_url: Some(avatar_url(&login)),
+                    login,
+                    name: None,
+                    state,
+                })
+            })
+            .collect(),
         ..p.summary.clone()
     }
 }
 
-/// As GitHub without required reviews (`reviewDecision` null): each reviewer's latest approval or
-/// change request decides.
-fn review_status(reviews: &[Review]) -> ReviewStatus {
-    let mut latest: Vec<(Option<&str>, ReviewState)> = Vec::new();
+/// Each reviewer's latest approval or change request (`latestOpinionatedReviews`), in the order
+/// those were given.
+fn latest_opinionated(reviews: &[Review]) -> Vec<(Option<&Author>, ReviewState)> {
+    let mut latest: Vec<(Option<&Author>, ReviewState)> = Vec::new();
     for review in reviews {
         if !matches!(
             review.state,
@@ -312,11 +327,12 @@ fn review_status(reviews: &[Review]) -> ReviewStatus {
         ) {
             continue;
         }
-        let author = review.author.as_ref().map(|a| a.login.as_str());
-        latest.retain(|(other, _)| *other != author);
+        let author = review.author.as_ref();
+        let login = |a: Option<&Author>| a.map(|a| a.login.clone());
+        latest.retain(|(other, _)| login(*other) != login(author));
         latest.push((author, review.state));
     }
-    ReviewStatus::from_github(None, latest.into_iter().map(|(_, state)| state))
+    latest
 }
 
 /// Adds one reaction of `content` (yours with `viewer`) to a subject's, or (`add` false) takes one
@@ -858,6 +874,11 @@ impl FakeGitHub {
             assignees: new.assignees.iter().map(|login| assignee(login)).collect(),
             // Worked out from its reviews when read (`summary_of`).
             review_status: ReviewStatus::Waiting,
+            latest_reviews: Vec::new(),
+            additions: 0,
+            deletions: 0,
+            changed_files: 0,
+            mergeable: Mergeable::Unknown,
         };
         st.repos[r].prs.push(Pr {
             summary,
@@ -978,6 +999,21 @@ impl FakeGitHub {
             st.pr_mut(at).summary.review_requests.push(reviewer);
             st.touch(at);
         })
+    }
+
+    /// GitHub's size of the PR's diff (the fake reports zeros until this is called).
+    pub fn set_size(&self, pr: &PrRef, additions: u64, deletions: u64, changed_files: u64) {
+        self.with_pr(pr, |st, at| {
+            let summary = &mut st.pr_mut(at).summary;
+            summary.additions = additions;
+            summary.deletions = deletions;
+            summary.changed_files = changed_files;
+        })
+    }
+
+    /// Whether the PR merges without conflicts, as GitHub works it out (`Unknown` until set).
+    pub fn set_mergeable(&self, pr: &PrRef, mergeable: Mergeable) {
+        self.with_pr(pr, |st, at| st.pr_mut(at).summary.mergeable = mergeable)
     }
 
     /// Replaces the PR's assignees (an empty list unassigns everyone).
@@ -1458,8 +1494,10 @@ impl GitHub for FakeGitHub {
             let at = st.find_pr(pr)?;
             let p = st.pr(at);
             let head_repository = Some(p.fork.clone().unwrap_or_else(|| pr.repo.clone()));
+            let summary = summary_of(p);
             Ok(PullRequestDetails {
-                summary: summary_of(p),
+                review_status: summary.review_status,
+                summary,
                 body: p.body.clone(),
                 labels: p.labels.clone(),
                 head_repository_url: head_repository
@@ -1468,7 +1506,6 @@ impl GitHub for FakeGitHub {
                 head_repository,
                 merged_at: p.merged_at.clone(),
                 closed_at: p.closed_at.clone(),
-                review_status: review_status(&p.reviews),
             })
         })
     }
@@ -1779,12 +1816,13 @@ impl GitHub for FakeGitHub {
             WriteRequest::SetAssigned(input.clone()),
             |st| {
                 let at = st.find_pr_by_id(&input.pull_request_id)?;
-                let login = st.repos[at.repo]
+                let user = st.repos[at.repo]
                     .assignable
                     .iter()
                     .find(|u| u.id == input.user_id)
-                    .map(|u| u.login.clone())
+                    .cloned()
                     .ok_or_else(|| not_found(&input.user_id))?;
+                let login = user.login.clone();
                 let assignees = &mut st.pr_mut(at).summary.assignees;
                 let present = assignees.iter().any(|a| a.login == login);
                 if input.assigned && !present {
@@ -1794,7 +1832,11 @@ impl GitHub for FakeGitHub {
                             message: "A pull request can have at most 10 assignees.".into(),
                         });
                     }
-                    assignees.push(assignee(&login));
+                    assignees.push(Assignee {
+                        login: user.login,
+                        name: user.name,
+                        avatar_url: user.avatar_url,
+                    });
                 } else if !input.assigned && present {
                     assignees.retain(|a| a.login != login);
                 }

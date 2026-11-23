@@ -152,6 +152,7 @@ impl Core {
             .into_iter()
             .map(|a| PrAssignee {
                 login: a.login,
+                name: a.name,
                 avatar_url: a.avatar_url,
             })
             .collect();

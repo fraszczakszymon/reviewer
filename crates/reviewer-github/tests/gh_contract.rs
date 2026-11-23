@@ -287,9 +287,19 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
     );
     assert_eq!(prs.len(), 5);
     // Every summary asks where the PR stands with its reviewers. (Recorded before it did:
-    // waiting.)
+    // waiting; #101's base branch requires another approval.)
     let query = gh.body(1)["query"].as_str().unwrap_or_default().to_owned();
     assert!(query.contains("reviewDecision") && query.contains("latestOpinionatedReviews"));
+    assert!(
+        query.contains(
+            "nodes { state author { __typename login avatarUrl(size: 64) ... on User { name } } }"
+        ),
+        "{query}"
+    );
+    assert!(
+        query.contains("additions deletions changedFiles mergeable"),
+        "{query}"
+    );
     assert!(
         prs.iter()
             .all(|pr| pr.review_status == ReviewStatus::Waiting)
@@ -308,7 +318,7 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
         "{query}"
     );
     assert!(
-        query.contains("assignees(first: 10) { nodes { login avatarUrl(size: 64) } }"),
+        query.contains("assignees(first: 10) { nodes { login name avatarUrl(size: 64) } }"),
         "{query}"
     );
     assert_eq!(
@@ -320,13 +330,44 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
         vec![
             Assignee {
                 login: "dev-1".into(),
+                name: Some("Dev One".into()),
                 avatar_url: Some("https://avatars.githubusercontent.com/u/9000413?s=64&v=4".into()),
             },
+            // A blank profile name is no name.
             Assignee {
                 login: "dev-2".into(),
+                name: None,
                 avatar_url: Some("https://avatars.githubusercontent.com/u/9000414?s=64&v=4".into()),
             },
         ]
+    );
+
+    // Each reviewer's latest verdict, with who gave it (a deleted account's counts for the status
+    // but names nobody); the size and whether it merges cleanly. Responses recorded before the
+    // list asked for those read as none, zeros and unknown.
+    assert_eq!(
+        first.latest_reviews,
+        [ReviewVerdict {
+            login: "dev-2".into(),
+            name: Some("Dev Two".into()),
+            avatar_url: Some("https://avatars.githubusercontent.com/u/9000414?s=64&v=4".into()),
+            state: ReviewState::Approved,
+        }]
+    );
+    assert_eq!(
+        (
+            first.additions,
+            first.deletions,
+            first.changed_files,
+            first.mergeable
+        ),
+        (120, 14, 5, Mergeable::Conflicting)
+    );
+    let second = &prs[1];
+    assert!(second.latest_reviews.is_empty());
+    assert_eq!(
+        (second.additions, second.changed_files, second.mergeable),
+        (0, 0, Mergeable::Unknown)
     );
     let assigned: Vec<(u64, Vec<&str>)> = prs
         .iter()

@@ -37,6 +37,10 @@ X-Ratelimit-Used: 60
             },
             "createdAt": "2030-01-01T15:59:00Z",
             "updatedAt": "2030-01-01T16:06:00Z",
+            "additions": 120,
+            "deletions": 14,
+            "changedFiles": 5,
+            "mergeable": "CONFLICTING",
             "reviewRequests": {
               "nodes": [
                 {
@@ -54,11 +58,31 @@ X-Ratelimit-Used: 60
               "nodes": [
                 {
                   "login": "dev-1",
+                  "name": "Dev One",
                   "avatarUrl": "https://avatars.githubusercontent.com/u/9000413?s=64&v=4"
                 },
                 {
                   "login": "dev-2",
+                  "name": " ",
                   "avatarUrl": "https://avatars.githubusercontent.com/u/9000414?s=64&v=4"
+                }
+              ]
+            },
+            "reviewDecision": "REVIEW_REQUIRED",
+            "latestOpinionatedReviews": {
+              "nodes": [
+                {
+                  "state": "APPROVED",
+                  "author": {
+                    "__typename": "User",
+                    "login": "dev-2",
+                    "avatarUrl": "https://avatars.githubusercontent.com/u/9000414?s=64&v=4",
+                    "name": "Dev Two"
+                  }
+                },
+                {
+                  "state": "CHANGES_REQUESTED",
+                  "author": null
                 }
               ]
             }

@@ -119,8 +119,8 @@ pub use publisher::{
     PublishPreview, PublishProgress, PublishRequest, PublishedReview, ReviewEvent,
 };
 pub use pull_requests::{
-    CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrStack, PrStackNode, PullRequestList,
-    PullRequestRow,
+    CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrSize, PrStack, PrStackNode, PrVerdict,
+    PullRequestList, PullRequestRow,
 };
 pub use reactions::Reaction;
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};

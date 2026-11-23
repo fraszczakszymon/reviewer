@@ -185,8 +185,34 @@ pub const AVATAR_SIZE: u32 = 64;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Assignee {
     pub login: String,
+    /// Their profile name, when they have one.
+    #[serde(default)]
+    pub name: Option<String>,
     /// Their [`AVATAR_SIZE`]-pixel avatar on GitHub's avatar CDN.
     pub avatar_url: Option<String>,
+}
+
+/// A reviewer's latest approval or change request on a PR (`latestOpinionatedReviews`).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ReviewVerdict {
+    pub login: String,
+    /// Their profile name (users only, when they have one).
+    pub name: Option<String>,
+    /// Their [`AVATAR_SIZE`]-pixel avatar.
+    pub avatar_url: Option<String>,
+    /// [`ReviewState::Approved`] or [`ReviewState::ChangesRequested`].
+    pub state: ReviewState,
+}
+
+/// Whether a PR's branch merges into its base without conflicts, as GitHub last worked it out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Mergeable {
+    Mergeable,
+    Conflicting,
+    /// Not worked out yet (GitHub computes it in the background after a push).
+    #[default]
+    Unknown,
 }
 
 /// One row of the PR list (R3, R4).
@@ -220,6 +246,18 @@ pub struct PullRequestSummary {
     /// Where it stands with its reviewers.
     #[serde(default)]
     pub review_status: ReviewStatus,
+    /// Each reviewer's latest approval or change request, in GitHub's order (up to 20).
+    #[serde(default)]
+    pub latest_reviews: Vec<ReviewVerdict>,
+    /// Lines added and deleted, and files changed, in the PR's diff.
+    #[serde(default)]
+    pub additions: u64,
+    #[serde(default)]
+    pub deletions: u64,
+    #[serde(default)]
+    pub changed_files: u64,
+    #[serde(default)]
+    pub mergeable: Mergeable,
 }
 
 /// R4 filters. The search always adds `repo:<owner>/<name> is:pr is:open`.

@@ -69,6 +69,8 @@ fn assigning_a_teammate_writes_once_updates_the_list_and_is_audited() {
             .collect::<Vec<_>>(),
         ["bob"]
     );
+    // With their profile name, for the list's hover card.
+    assert_eq!(change.assignees[0].name.as_deref(), Some("Bob Builder"));
     assert!(change.followed.is_none());
     assert_eq!(s.github.write_operations(), [OperationId::W9]);
     let WriteRequest::SetAssigned(sent) = &s.github.successful_writes()[0] else {

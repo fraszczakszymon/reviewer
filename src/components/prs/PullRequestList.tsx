@@ -56,6 +56,7 @@ import {
   type FollowMany,
 } from "./followStack";
 import { announceListRefreshed } from "./listEvents";
+import { PrHoverCard, useHoverCard } from "./PrHoverCard";
 import { REVIEW_LABEL, ReviewMark } from "./ReviewMark";
 import { useFollowedPrsOf } from "./sync";
 
@@ -377,6 +378,7 @@ export function PullRequestList({
         fresh.pullRequests.flatMap((pr) => [
           ...(pr.author ? [{ login: pr.author.login, url: pr.authorAvatarUrl }] : []),
           ...pr.assignees.map((a) => ({ login: a.login, url: a.avatarUrl })),
+          ...pr.latestReviews.map((r) => ({ login: r.login, url: r.avatarUrl })),
         ]),
       );
       onLoadedRef.current?.();
@@ -836,11 +838,14 @@ function PrRow({
   onClearReview?: () => void;
 }) {
   const { base, head } = branches(pr);
+  // Resting on the title or the line under it shows everything about the PR (story 205).
+  const card = useHoverCard();
   // Right-click: the stack, GitHub, following, and clearing your review when there's one (a quick
   // local lookup; the menu shows without it if that fails).
   const onContextMenu = async (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
+    card.close();
     const at = { x: event.clientX, y: event.clientY };
     const reviewed =
       onClearReview &&
@@ -899,7 +904,7 @@ function PrRow({
     <div
       role={followed ? "button" : undefined}
       tabIndex={followed ? 0 : undefined}
-      title={followed ? `Open #${pr.number}` : busy ? undefined : `Follow and open #${pr.number} (⌘-click)`}
+      aria-label={followed ? `Open #${pr.number}` : undefined}
       onClick={
         followed
           ? onOpen
@@ -939,7 +944,12 @@ function PrRow({
       <PullRequestIcon
         className={clsx("shrink-0", pr.isDraft ? "text-subtle" : "text-success")}
       />
-      <div className="min-w-0 flex-1">
+      <div
+        className="min-w-0 flex-1"
+        onPointerEnter={(event) => card.open(event.currentTarget)}
+        onPointerLeave={card.close}
+        onPointerDown={card.close}
+      >
         <div className="flex items-center gap-1.5">
           <span
             className={clsx(
@@ -997,13 +1007,11 @@ function PrRow({
           )}
           <span className="shrink-0">{pr.author?.login ?? "ghost"}</span>
           <span aria-hidden="true">·</span>
-          <span className="truncate font-mono" title={`${head} into ${base}`}>
+          <span className="truncate font-mono">
             {base} ← {head}
           </span>
           <span aria-hidden="true">·</span>
-          <span className="shrink-0" title={absoluteTime(pr.updatedAt)}>
-            updated {relativeTime(pr.updatedAt, now)}
-          </span>
+          <span className="shrink-0">updated {relativeTime(pr.updatedAt, now)}</span>
         </div>
       </div>
       {isRoot && stackSize > 1 && !progress && (
@@ -1039,6 +1047,22 @@ function PrRow({
           onFollow={onFollow}
         />
       </span>
+      {card.anchor && (
+        <PrHoverCard
+          anchor={card.anchor}
+          pr={pr}
+          followedPr={followedPr}
+          repositoryId={repositoryId}
+          now={now}
+          hint={
+            followed
+              ? "Click to open; right-click for more"
+              : busy
+                ? null
+                : "⌘-click to follow and open; right-click for more"
+          }
+        />
+      )}
     </div>
   );
 }

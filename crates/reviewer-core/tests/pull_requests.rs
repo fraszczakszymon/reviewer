@@ -4,11 +4,11 @@
 mod support;
 
 use reviewer_core::{
-    CiState, CoreError, PrFilter, PrStack, PrStackNode, PullRequestList, PullRequestRow,
+    CiState, CoreError, PrFilter, PrSize, PrStack, PrStackNode, PullRequestList, PullRequestRow,
     RepositoryId,
 };
 use reviewer_github::{
-    CiCounts, CiRollup, CiState as GitHubCiState, Error, OperationId, RequestedReviewer,
+    CiCounts, CiRollup, CiState as GitHubCiState, Error, Mergeable, OperationId, RequestedReviewer,
     ReviewState, ReviewStatus, fake,
 };
 use reviewer_testkit::write;
@@ -631,4 +631,64 @@ fn rows_say_where_each_pr_stands_with_its_reviewers() {
     s.set_offline(true);
     let cached = core.pull_request_list(id, PrFilter::AllOpen).unwrap();
     assert_eq!(row(&cached, 1).review_status, Some(ReviewStatus::Approved));
+}
+
+#[test]
+fn rows_carry_each_reviewers_verdict_the_size_and_conflicts() {
+    let s = Scenario::new();
+    repository_with_prs(&s);
+    // Carol approves after asking for changes: only her latest verdict counts. Dave comments,
+    // which isn't a verdict.
+    s.github.add_review(
+        &s.repo.pr(1),
+        "carol",
+        ReviewState::ChangesRequested,
+        "Not yet",
+    );
+    s.github
+        .add_review(&s.repo.pr(1), "carol", ReviewState::Approved, "Now yes");
+    s.github
+        .add_review(&s.repo.pr(1), "dave", ReviewState::Commented, "Hm");
+    s.github.add_review(
+        &s.repo.pr(1),
+        "erin",
+        ReviewState::ChangesRequested,
+        "Please split",
+    );
+    s.github.set_size(&s.repo.pr(1), 120, 14, 5);
+    s.github
+        .set_mergeable(&s.repo.pr(1), Mergeable::Conflicting);
+    s.github.set_mergeable(&s.repo.pr(5), Mergeable::Mergeable);
+    let (core, id) = s.core_with_repository();
+
+    let list = core
+        .refresh_pull_request_list(id, PrFilter::AllOpen)
+        .unwrap();
+
+    let first = row(&list, 1);
+    let verdicts: Vec<(&str, bool)> = first
+        .latest_reviews
+        .iter()
+        .map(|review| (review.login.as_str(), review.approved))
+        .collect();
+    assert_eq!(verdicts, [("carol", true), ("erin", false)]);
+    assert!(first.latest_reviews[0].avatar_url.is_some());
+    assert_eq!(
+        first.size,
+        Some(PrSize {
+            additions: 120,
+            deletions: 14,
+            changed_files: 5
+        })
+    );
+    assert_eq!(first.has_conflicts, Some(true));
+    assert_eq!(row(&list, 5).has_conflicts, Some(false));
+    // GitHub hasn't worked it out yet.
+    assert_eq!(row(&list, 4).has_conflicts, None);
+    assert!(row(&list, 4).latest_reviews.is_empty());
+
+    // The cached list says the same, offline.
+    s.set_offline(true);
+    let cached = core.pull_request_list(id, PrFilter::AllOpen).unwrap();
+    assert_eq!(row(&cached, 1), first);
 }

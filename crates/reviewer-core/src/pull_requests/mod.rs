@@ -16,8 +16,8 @@ pub(crate) mod store;
 use std::collections::{HashMap, HashSet};
 
 use reviewer_github::{
-    CiRollup, PullRequestSummary, RepoRef, RequestedReviewer, ReviewStatus, SearchFilter,
-    StackMember, StackNode, StackTree, build_stack_trees, stack_path,
+    CiRollup, Mergeable, PullRequestSummary, RepoRef, RequestedReviewer, ReviewState, ReviewStatus,
+    SearchFilter, StackMember, StackNode, StackTree, build_stack_trees, stack_path,
 };
 use serde::{Deserialize, Serialize};
 
@@ -135,6 +135,17 @@ pub struct PullRequestRow {
     /// next refresh fills it in.
     #[serde(default)]
     pub review_status: Option<ReviewStatus>,
+    /// Each reviewer's latest approval or change request (story 205's hover card). Empty in
+    /// lists cached before they were loaded.
+    #[serde(default)]
+    pub latest_reviews: Vec<PrVerdict>,
+    /// Lines added and deleted, and files changed. `None` in lists cached before it was loaded.
+    #[serde(default)]
+    pub size: Option<PrSize>,
+    /// Whether its branch conflicts with its base; `None` while GitHub hasn't worked it out (it
+    /// does after a push), and in lists cached before it was loaded.
+    #[serde(default)]
+    pub has_conflicts: Option<bool>,
     /// `false` for a PR that doesn't match the filter itself but is listed because a matching PR
     /// is stacked on it, so stacks still read down to their base branch.
     pub matches_filter: bool,
@@ -166,8 +177,33 @@ pub struct PrAuthor {
 #[serde(rename_all = "camelCase")]
 pub struct PrAssignee {
     pub login: String,
+    /// Their profile name, when they have one. Missing from lists cached before names were
+    /// loaded.
+    #[serde(default)]
+    pub name: Option<String>,
     /// Their avatar on GitHub (see [`Core::download_avatars`]).
     pub avatar_url: Option<String>,
+}
+
+/// A reviewer's latest approval or change request on a PR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrVerdict {
+    pub login: String,
+    /// Their profile name, when they have one.
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    /// Approved; else changes requested.
+    pub approved: bool,
+}
+
+/// The size of a PR's diff, as GitHub counts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrSize {
+    pub additions: u64,
+    pub deletions: u64,
+    pub changed_files: u64,
 }
 
 /// CI status of a PR's head commit (R11): check runs and commit statuses, bucketed.
@@ -451,11 +487,38 @@ impl PullRequestRow {
                 .into_iter()
                 .map(|assignee| PrAssignee {
                     login: assignee.login,
+                    name: assignee.name,
                     avatar_url: assignee.avatar_url,
                 })
                 .collect(),
             ci,
             review_status: Some(pr.review_status),
+            latest_reviews: pr
+                .latest_reviews
+                .into_iter()
+                .filter(|review| {
+                    matches!(
+                        review.state,
+                        ReviewState::Approved | ReviewState::ChangesRequested
+                    )
+                })
+                .map(|review| PrVerdict {
+                    approved: review.state == ReviewState::Approved,
+                    login: review.login,
+                    name: review.name,
+                    avatar_url: review.avatar_url,
+                })
+                .collect(),
+            size: Some(PrSize {
+                additions: pr.additions,
+                deletions: pr.deletions,
+                changed_files: pr.changed_files,
+            }),
+            has_conflicts: match pr.mergeable {
+                Mergeable::Mergeable => Some(false),
+                Mergeable::Conflicting => Some(true),
+                Mergeable::Unknown => None,
+            },
             matches_filter,
             followed: false,
             by_viewer: false,
