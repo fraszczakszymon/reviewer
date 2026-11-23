@@ -782,3 +782,48 @@ fn one_pr_syncs_on_its_own_even_when_the_poll_shows_nothing_new() {
     assert_eq!(report.updated, [updated(id, pr, PrState::Open, None)]);
     assert!(s.github.read_operations().contains(&OperationId::R6));
 }
+
+#[test]
+fn the_pr_list_names_followed_prs_github_shows_at_a_revision_not_recorded_yet() {
+    let s = Scenario::new();
+    let pr = feature_pr(&s);
+    s.fx.create_branch("other", "main");
+    s.fx.commit("other", "other work", vec![write("other.txt", "other\n")]);
+    let other = s.fx.open_pr("other", "main");
+    s.publish_with(other, |new| new.title("Other").author("bob"));
+    let (core, id) = s.core_with_repository();
+    core.follow_pull_request(id, pr).unwrap();
+    let all_open = reviewer_core::PrFilter::AllOpen;
+
+    // Nothing moved: nothing to sync.
+    let list = core.refresh_pull_request_list(id, all_open).unwrap();
+    assert!(list.followed_moved.is_empty(), "{:?}", list.followed_moved);
+
+    // The author pushes; a PR you don't follow moves too, and doesn't count.
+    push(&s, pr, vec![write("src/lib.py", "print('more')\n")]);
+    push(&s, other, vec![write("other.txt", "more\n")]);
+    let list = core.refresh_pull_request_list(id, all_open).unwrap();
+    assert_eq!(list.followed_moved, [pr]);
+    // Only a refresh compares: the cached list doesn't.
+    assert!(
+        core.pull_request_list(id, all_open)
+            .unwrap()
+            .followed_moved
+            .is_empty()
+    );
+
+    // The sync records the new revision; the list then matches it.
+    let report = sync(&core);
+    assert_eq!(report.updated, [updated(id, pr, PrState::Open, Some(2))]);
+    assert!(core.followed_pull_request(id, pr).unwrap().has_new_revision);
+    let list = core.refresh_pull_request_list(id, all_open).unwrap();
+    assert!(list.followed_moved.is_empty(), "{:?}", list.followed_moved);
+
+    // A retarget counts too: the base branch differs from the newest revision's.
+    s.fx.create_branch("release", "main");
+    s.fx.retarget_pr(pr, "release");
+    s.github
+        .retarget(&s.repo.pr(pr), "release", &s.fx.branch_tip("release"));
+    let list = core.refresh_pull_request_list(id, all_open).unwrap();
+    assert_eq!(list.followed_moved, [pr]);
+}

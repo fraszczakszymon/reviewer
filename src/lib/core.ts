@@ -195,6 +195,11 @@ export interface PullRequestList {
   mine: PrStack[];
   /** Set by a refresh when part of the list (CI) couldn't be loaded. */
   warning: string | null;
+  /**
+   * Followed PRs a refresh saw at a newer head (or another base branch) than Reviewer recorded.
+   * The app syncs them right away; the sync's events then reload the followed PRs.
+   */
+  followedMoved: number[];
 }
 
 // Avatars (cached on this machine, served as data URLs).

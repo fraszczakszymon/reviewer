@@ -1,6 +1,8 @@
 //! Sync's SQL over the followed-PR tables (`followed_pull_requests`, `pull_request_details`,
 //! `pull_request_revisions`; see migrations 0004 and 0005).
 
+use std::collections::HashMap;
+
 use reviewer_git::Revision;
 use reviewer_github::{PrRef, PrSnapshot, PullRequestDetails, RepoRef};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -148,6 +150,31 @@ pub(super) fn latest_revision(conn: &Connection, followed_pr_id: i64) -> Result<
             })
         },
     )?)
+}
+
+/// The head commit and base branch of each followed PR's newest revision in a repository, by
+/// number: what the PR list compares GitHub's PRs against. PRs whose refs were deleted aren't
+/// synced any more, so they're left out.
+pub(crate) fn latest_heads(
+    conn: &Connection,
+    repository_id: RepositoryId,
+) -> Result<HashMap<u64, (String, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT f.number, r.head_oid, r.base_ref_name
+           FROM followed_pull_requests f
+           JOIN pull_request_revisions r ON r.followed_pr_id = f.id
+          WHERE f.repository_id = ?1
+            AND f.refs_deleted_at IS NULL
+            AND r.number = (SELECT MAX(number) FROM pull_request_revisions
+                             WHERE followed_pr_id = f.id)",
+    )?;
+    let rows = stmt.query_map([repository_id.0], |row| {
+        Ok((
+            row.get::<_, i64>(0)? as u64,
+            (row.get::<_, String>(1)?, row.get::<_, String>(2)?),
+        ))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// A revision a sync recorded under `refs/reviewer/pr/<N>/rev/<number>`.

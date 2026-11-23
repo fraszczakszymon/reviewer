@@ -37,7 +37,7 @@ mod newer;
 mod store;
 mod time;
 
-pub(crate) use store::followed_pr_id;
+pub(crate) use store::{followed_pr_id, latest_heads};
 pub(crate) use time::rfc3339;
 
 pub use newer::NewerRevision;

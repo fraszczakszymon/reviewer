@@ -198,10 +198,16 @@ pub async fn refresh_pull_request_list(
     repository_id: RepositoryId,
     filter: PrFilter,
 ) -> Result<PullRequestList, ErrorMessage> {
-    with_core(app, move |core| {
+    let list = with_core(app.clone(), move |core| {
         core.refresh_pull_request_list(repository_id, filter)
     })
-    .await
+    .await?;
+    // A followed PR moved on GitHub: sync now, so its "New revision" shows without waiting for
+    // the background sync (story 204). The sync's events reload the followed PRs.
+    if !list.followed_moved.is_empty() {
+        app.state::<SyncWorker>().request_fresh();
+    }
+    Ok(list)
 }
 
 // ─── Avatars ────────────────────────────────────────────────────────────────

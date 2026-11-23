@@ -4,6 +4,9 @@
 //! so the last loaded list (with the time it was loaded) stays visible offline. Stacked PRs come
 //! back as trees: a PR whose base branch is another open PR's head branch nests under it.
 //!
+//! A refresh also tells which followed PRs GitHub shows at a newer head than Reviewer has
+//! recorded ([`PullRequestList::followed_moved`], story 204), so the app syncs them at once.
+//!
 //! The repository screen shows the [`PrFilter::AllOpen`] list in two sections: every open PR,
 //! and yours ([`PullRequestList::mine`]), split off here by author against your GitHub login, so
 //! one R3 load serves both. The login is the one R1 last reported, stored so it works offline.
@@ -87,6 +90,12 @@ pub struct PullRequestList {
     pub mine: Vec<PrStack>,
     /// Set by a refresh when the list loaded but part of it didn't (CI status).
     pub warning: Option<String>,
+    /// Followed PRs this refresh saw at another head commit or base branch than their newest
+    /// recorded revision: GitHub has a revision Reviewer hasn't fetched yet, which the next sync
+    /// ([`Core::sync_followed_pull_requests`]) records, so the app syncs now rather than wait for
+    /// the background sync. Always empty from [`Core::pull_request_list`] (a cached list may be
+    /// older than the revisions).
+    pub followed_moved: Vec<u64>,
 }
 
 /// One PR in the list.
@@ -236,6 +245,7 @@ impl Core {
             viewer_login,
             mine,
             warning: None,
+            followed_moved: Vec::new(),
         })
     }
 
@@ -316,10 +326,21 @@ impl Core {
                 .then(b.number.cmp(&a.number))
         });
 
-        self.store
-            .with(|conn| store::save(conn, repository_id, filter, &rows, open_count))?;
+        let latest = self.store.with(|conn| {
+            store::save(conn, repository_id, filter, &rows, open_count)?;
+            crate::sync::latest_heads(conn, repository_id)
+        })?;
         let mut list = self.pull_request_list(repository_id, filter)?;
         list.warning = warning;
+        list.followed_moved = rows
+            .iter()
+            .filter(|row| {
+                latest.get(&row.number).is_some_and(|(head, base)| {
+                    *head != row.head_ref_oid || *base != row.base_ref_name
+                })
+            })
+            .map(|row| row.number)
+            .collect();
         Ok(list)
     }
 }

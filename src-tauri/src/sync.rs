@@ -83,6 +83,15 @@ impl SyncWorker {
         self.progress()
     }
 
+    /// A sync that sees what GitHub shows now: the PR list just saw a followed PR move
+    /// (`PullRequestList::followed_moved`). Unlike [`Self::request`], a running sync doesn't
+    /// stand in for it (it may have polled before the push), so another one follows it.
+    pub fn request_fresh(&self) {
+        let mut state = self.lock();
+        state.requested = true;
+        self.wake.notify_one();
+    }
+
     /// Blocks until a sync is requested or the interval has passed, then marks one as running.
     fn wait_for_turn(&self) {
         let deadline = Instant::now() + SYNC_INTERVAL;
