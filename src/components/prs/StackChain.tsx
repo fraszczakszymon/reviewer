@@ -490,19 +490,19 @@ function ChainRow({
             {entry.head}
           </CopyChip>
         </span>
-        <span className="flex w-5 shrink-0 justify-end">
-          {!entry.followed && links && (
-            <FollowEye
-              number={entry.number}
-              followed={false}
-              size={14}
-              stackSize={links.onFollowMany ? chain.pending.length : 1}
-              progress={following}
-              disabled={following !== null}
-              onFollow={(wholeStack) => void follow(wholeStack)}
-            />
-          )}
-        </span>
+        {/* Only a PR not followed has something here: no space kept for it on the others. */}
+        {!entry.followed && links && (
+          <FollowEye
+            number={entry.number}
+            followed={false}
+            size={14}
+            className="shrink-0"
+            stackSize={links.onFollowMany ? chain.pending.length : 1}
+            progress={following}
+            disabled={following !== null}
+            onFollow={(wholeStack) => void follow(wholeStack)}
+          />
+        )}
       </div>
     </li>
   );
