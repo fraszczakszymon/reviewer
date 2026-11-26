@@ -485,7 +485,7 @@ function ChainRow({
           <CopyChip
             text={entry.headRefName}
             title={`${entry.head}\nClick to copy`}
-            className="max-w-full bg-accent/10 text-[11px] text-accent hover:bg-accent/20"
+            className="max-w-full bg-accent/10 text-accent hover:bg-accent/20"
           >
             {entry.head}
           </CopyChip>

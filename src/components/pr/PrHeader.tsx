@@ -9,7 +9,7 @@ import { PinIcon, RefreshIcon } from "../prs/icons";
 import { KebabHorizontalIcon } from "@primer/octicons-react";
 import { popUpMenu, type MenuEntries } from "../menu";
 import { Badge, Button, IconButton } from "../ui";
-import { CopyChip, copyText } from "./CopyChip";
+import { CHIP, CopyChip, copyText } from "./CopyChip";
 
 /** Header width from which the branches and the pinned revision show. */
 const ROOMY_FROM = 820;
@@ -103,7 +103,7 @@ export function PrHeader({
           {pr.title}
         </h1>
       )}
-      <PrStateBadge pr={pr} />
+      <PrStateBadge pr={pr} className={clsx(CHIP, "shrink-0")} />
       {roomy && <HeadBranchChip pr={pr} />}
       {roomy && <PinnedRevisionChip pr={pr} />}
       <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
@@ -221,12 +221,15 @@ function PrMenuButton({
   );
 }
 
-export function PrStateBadge({ pr }: { pr: FollowedPr }) {
-  if (pr.state === "merged") return <Badge tone="done">Merged</Badge>;
-  if (pr.state === "closed") return <Badge tone="warning">Closed</Badge>;
-  if (pr.isDraft) return <Badge>Draft</Badge>;
-  return <Badge tone="success">Open</Badge>;
+export function PrStateBadge({ pr, className }: { pr: FollowedPr; className?: string }) {
+  if (pr.state === "merged") return <Badge tone="done" className={className}>Merged</Badge>;
+  if (pr.state === "closed") return <Badge tone="warning" className={className}>Closed</Badge>;
+  if (pr.isDraft) return <Badge className={className}>Draft</Badge>;
+  return <Badge tone="success" className={className}>Open</Badge>;
 }
+
+/** The header's branch and revision chips: the same look, the state badge's box. */
+const HEADER_CHIP = "shrink-0 bg-accent/10 text-accent hover:bg-accent/20";
 
 /** The PR's branch, copying its name (a fork's shows `owner:branch` but copies the branch). */
 export function HeadBranchChip({ pr }: { pr: FollowedPr }) {
@@ -235,7 +238,7 @@ export function HeadBranchChip({ pr }: { pr: FollowedPr }) {
     <CopyChip
       text={pr.headRefName}
       title={head === pr.headRefName ? `${head}\nClick to copy` : `${head}\nClick to copy ${pr.headRefName}`}
-      className="max-w-[16rem] shrink-[2] bg-accent/10 text-accent hover:bg-accent/20"
+      className={clsx(HEADER_CHIP, "max-w-[16rem] shrink-[2]")}
     >
       {head}
     </CopyChip>
@@ -283,10 +286,10 @@ export function PinnedRevisionChip({ pr }: { pr: FollowedPr }) {
     <CopyChip
       text={pinned.headOid}
       title={`You're reviewing revision ${name}\nhead ${pinned.headOid}\nbase ${pinned.baseOid}\nmerge base ${pinned.mergeBaseOid}\nClick to copy the head commit`}
-      className="shrink-0 bg-accent/15 font-medium text-accent hover:bg-accent/25"
+      className={HEADER_CHIP}
     >
       <span className="inline-flex items-center gap-1">
-        <PinIcon width={11} height={11} />
+        <PinIcon width={11} height={11} className="shrink-0" />
         {name}
       </span>
     </CopyChip>

@@ -41,9 +41,13 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** A chip's box: one height, padding and corner for every chip and badge in a row. */
+export const CHIP = "inline-flex h-5 items-center rounded px-1.5 text-xs leading-none";
+
 /**
  * A chip that copies `text` when clicked, confirmed by a brief "Copied" in the tooltip card.
- * Long content truncates; the tooltip carries the full text.
+ * Long content truncates; the tooltip carries the full text. A fixed height (`CHIP`, as the
+ * header's state badge has), so chips and badges in a row line up whatever they hold (an icon).
  */
 export function CopyChip({
   text,
@@ -71,12 +75,13 @@ export function CopyChip({
         onClick={(event) => void copy(event.currentTarget)}
         title={title ?? `${text}\nClick to copy`}
         className={clsx(
-          "min-w-0 truncate rounded px-1.5 py-px font-mono text-xs transition-colors",
+          CHIP,
+          "min-w-0 gap-1 font-mono transition-colors",
           focusRing,
           className,
         )}
       >
-        {children ?? text}
+        <span className="min-w-0 truncate">{children ?? text}</span>
       </button>
     </span>
   );
