@@ -1,7 +1,8 @@
-import type { OutboxItem, OutboxThread, ThreadAction } from "../../lib/core";
+import type { OutboxItem, OutboxThread, ReactionSubject, ThreadAction } from "../../lib/core";
+import { EMOJI } from "../conversation/Reactions";
 import { describeLines } from "../drafts/format";
 
-/** "Queued reply", "Queued resolve", "Queued comment". */
+/** "Queued reply", "Queued resolve", "Queued comment", "Queued reaction". */
 export function itemLabel(item: OutboxItem): string {
   switch (item.kind) {
     case "reply":
@@ -10,6 +11,31 @@ export function itemLabel(item: OutboxItem): string {
       return item.action === "unresolve" ? "Queued unresolve" : "Queued resolve";
     case "comment":
       return "Queued comment";
+    case "reaction":
+      return "Queued reaction";
+  }
+}
+
+/** "👍" and "adds" / "takes back": what a queued reaction does. */
+export function reactionText(item: OutboxItem): { emoji: string; name: string; verb: string } {
+  const known = item.reaction ? EMOJI[item.reaction] : null;
+  return {
+    emoji: known?.emoji ?? "?",
+    name: known?.name ?? "reaction",
+    verb: item.reacted === false ? "Takes back your" : "Adds your",
+  };
+}
+
+/** "alice's comment", "bob's review", "carol's comment on src/app.py · line 21". */
+export function subjectPlace(subject: ReactionSubject): string {
+  const who = `${subject.author ?? "ghost"}'s`;
+  switch (subject.kind) {
+    case "review":
+      return `${who} review`;
+    case "comment":
+      return `${who} comment on the PR`;
+    case "threadComment":
+      return subject.thread ? `${who} comment on ${threadPlace(subject.thread)}` : `${who} comment`;
   }
 }
 

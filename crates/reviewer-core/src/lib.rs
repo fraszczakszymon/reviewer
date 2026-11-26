@@ -112,7 +112,7 @@ pub use ordering::{
 };
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
-    PullRequestOutbox, SentNow, ThreadAction,
+    PullRequestOutbox, ReactionSubject, ReactionSubjectKind, SentNow, ThreadAction,
 };
 pub use publisher::{
     MovedTo, PreviewComment, PreviewPlacement, PreviewResolution, PublishError, PublishFailure,

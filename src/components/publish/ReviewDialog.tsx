@@ -30,9 +30,11 @@ import {
 import { refreshAccessStatus } from "../../lib/githubAccess";
 import { Markdown } from "../conversation/Markdown";
 import { AttachButton, useAttach } from "../conversation/attach";
+import { notifyReactionsChanged } from "../conversation/Reactions";
 import { notifyDraftsChanged, usePrDrafts } from "../drafts/store";
 import { OutboxPreview, outboxSummary } from "../outbox/OutboxPreview";
 import { notifyOutboxChanged, usePrOutbox } from "../outbox/store";
+import { notifyThreadsChanged } from "../threads/store";
 import { shortOid } from "../prs/format";
 import { Button, IconButton, Kbd, RichText } from "../ui";
 import { AdoptedReviewMark, adoptedDetails } from "./AdoptedReviewMark";
@@ -221,6 +223,11 @@ export function ReviewDialog({
       events.delete(key);
       notifyDraftsChanged();
       notifyOutboxChanged();
+      // Queued reactions went out: their pills stop being pending (the core cached GitHub's).
+      if (review.reactions > 0) {
+        notifyReactionsChanged();
+        notifyThreadsChanged();
+      }
       onPublished(review);
     } catch (error) {
       const failed: PublishFailure =

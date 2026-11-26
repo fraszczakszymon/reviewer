@@ -518,9 +518,11 @@ pub async fn sync_followed_pull_request(
     .await
 }
 
-/// Reacts to a comment or review of a PR (W10), or takes your reaction back.
+/// Queues a reaction to a comment or review of a PR in the outbox (W10 when it's sent), or
+/// taking yours back; toggling back a queued one drops it. Returns the comment's reactions as
+/// they show now.
 #[tauri::command]
-pub async fn set_reaction(
+pub async fn queue_reaction(
     app: AppHandle,
     repository_id: RepositoryId,
     number: u64,
@@ -529,7 +531,7 @@ pub async fn set_reaction(
     reacted: bool,
 ) -> Result<Vec<reviewer_core::Reaction>, ErrorMessage> {
     with_core(app, move |core| {
-        core.set_reaction(repository_id, number, &subject_id, content, reacted)
+        core.queue_reaction(repository_id, number, &subject_id, content, reacted)
     })
     .await
 }

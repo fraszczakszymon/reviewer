@@ -54,11 +54,12 @@
 //!
 //! **The outbox** (ticket 18, [`crate::outbox`], `outbox.rs` here) goes out with the review:
 //! queued replies inside it with W3 after the threads (so the order is W1, W2…, W3…, W4), then
-//! queued resolve actions with W7 and top-level comments with W8 once it's submitted. Queued
-//! replies make a review even without drafts or a summary; resolve actions and comments alone
-//! go out without one (no W1/W4, no revision check). A W7 or W8 failing after W4 can't take the
-//! review back: [`PublishedReview::partial`] says so, and those items stay queued. Drafts that
-//! need triage still refuse the whole publish, outbox included.
+//! queued resolve actions with W7, top-level comments with W8 and reactions with W10 (story 209)
+//! once it's submitted. Queued replies make a review even without drafts or a summary; resolve
+//! actions, comments and reactions alone go out without one (no W1/W4, no revision check). A W7,
+//! W8 or W10 failing after W4 can't take the review back: [`PublishedReview::partial`] says so,
+//! and those items stay queued. Drafts that need triage still refuse the whole publish, outbox
+//! included.
 
 mod outbox;
 mod plan;
@@ -174,6 +175,8 @@ pub struct PublishPreview {
     pub resolutions: Vec<PreviewResolution>,
     /// Queued top-level comments, posted once the review is submitted (W8).
     pub top_level_comments: Vec<OutboxItem>,
+    /// Queued reactions, sent once the review is submitted (W10).
+    pub reactions: Vec<OutboxItem>,
     /// Your pending review on github.com, adopted (ticket 19): publishing replaces it with this
     /// one (W5 before W1), which carries what was imported from it.
     pub adopted_review: Option<AdoptedReview>,
@@ -199,9 +202,11 @@ pub struct PublishedReview {
     pub drafts_kept: usize,
     /// Queued replies sent inside the review (W3).
     pub replies: usize,
-    /// Queued resolve actions applied (W7) and top-level comments posted (W8) after it.
+    /// Queued resolve actions applied (W7), top-level comments posted (W8) and reactions sent
+    /// (W10) after it.
     pub resolutions: usize,
     pub top_level_comments: usize,
+    pub reactions: usize,
     /// Outbox items that left the outbox because they were sent.
     pub outbox_sent: usize,
     /// What couldn't be sent after the review was submitted (W7, W8), for the user; those items
@@ -231,6 +236,8 @@ pub enum PublishProgress {
     Resolving { index: usize, total: usize },
     /// Posting queued top-level comment `index` of `total` (W8), 1-based.
     Commenting { index: usize, total: usize },
+    /// Sending queued reaction `index` of `total` (W10), 1-based.
+    Reacting { index: usize, total: usize },
     /// Deleting the pending review after a failure (W5).
     RollingBack,
 }
@@ -367,7 +374,7 @@ struct Target {
     drafts: Vec<Draft>,
     /// Every recorded revision: general comments link the one they were written on.
     revisions: Vec<RevisionInfo>,
-    /// Queued replies, resolve actions and comments (ticket 18).
+    /// Queued replies, resolve actions, comments and reactions (ticket 18, story 209).
     outbox: Vec<OutboxItem>,
 }
 
@@ -433,6 +440,7 @@ impl Core {
             replies: plan.outbox.replies,
             resolutions: plan.outbox.resolutions,
             top_level_comments: plan.outbox.comments,
+            reactions: plan.outbox.reactions,
             adopted_review: self.adopted_review(repository_id, number)?,
         })
     }
@@ -534,6 +542,11 @@ impl Core {
 
         // What can only follow the review: queued resolve actions (W7) and comments (W8).
         let after = outbox::send_after_review(&mut sender, &snapshot.id, &plan.outbox, progress);
+        // What GitHub says the reacted comments carry now shows at once (best effort: the next
+        // sync catches up anyway).
+        for reactions in &after.reacted {
+            let _ = self.save_reactions(repository_id, number, reactions);
+        }
         if submitted.is_none()
             && let Some(message) = outbox::nothing_sent(number, &after)
         {
@@ -559,6 +572,7 @@ impl Core {
             replies: if review { plan.outbox.replies.len() } else { 0 },
             resolutions: after.resolved,
             top_level_comments: after.commented,
+            reactions: after.reacted.len(),
             outbox_sent,
             partial: outbox::partial(review, &after),
         })

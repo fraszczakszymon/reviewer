@@ -1,5 +1,6 @@
 /**
- * The outbox in the UI (ticket 18): queued replies, resolve actions and top-level comments.
+ * The outbox in the UI (ticket 18, story 209): queued replies, resolve actions, top-level comments
+ * and reactions.
  * Items live in the core (SQLite); the UI only caches what it last loaded. Every change goes
  * through `core`, then announces itself with a window event so every list on screen reloads (a
  * thread's pending replies, the Discussions tab's queued comments, the outbox list, the PR
@@ -19,6 +20,7 @@ import {
 } from "../../lib/core";
 import { refreshAccessStatus } from "../../lib/githubAccess";
 import { notifyConversationChanged } from "../conversation/ConversationPanel";
+import { notifyReactionsChanged } from "../conversation/Reactions";
 import { notifyThreadsChanged } from "../threads/store";
 
 const CHANGED = "reviewer:outbox-changed";
@@ -39,8 +41,16 @@ function useOutboxChanged(reload: () => void) {
 function sent(kind: NewOutboxItem["kind"] | OutboxItem["kind"], result: SentNow): SentNow {
   notifyOutboxChanged();
   if (kind === "comment") notifyConversationChanged();
+  else if (kind === "reaction") reactionsChanged();
   else notifyThreadsChanged();
   return result;
+}
+
+/** A queued reaction went out or was dropped: the comments it's on show it differently now (in
+ * the threads and in the conversation). */
+function reactionsChanged() {
+  notifyThreadsChanged();
+  notifyReactionsChanged();
 }
 
 /** Changing the outbox: each call reaches the core, then every list reloads. */
@@ -55,9 +65,10 @@ export const outboxActions = {
     notifyOutboxChanged();
     return updated;
   },
-  async remove(id: number): Promise<void> {
-    await core.deleteOutboxItem(id);
+  async remove(item: Pick<OutboxItem, "id" | "kind">): Promise<void> {
+    await core.deleteOutboxItem(item.id);
     notifyOutboxChanged();
+    if (item.kind === "reaction") reactionsChanged();
   },
   /** Posts what's in a box right away (not queued). Rejects offline; nothing is sent then. */
   async sendNow(repositoryId: RepositoryId, number: number, item: NewOutboxItem): Promise<SentNow> {

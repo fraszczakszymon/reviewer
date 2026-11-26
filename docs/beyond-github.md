@@ -26,6 +26,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - Comments are local drafts, written offline (lines, ranges, suggestions, file comments; lines outside the diff become file comments with a quote and permalink), listed in one drafts panel across PRs (51–58).
 - Moving to a new revision re-anchors drafts: unchanged ones carry over, the rest go through a triage flow (59–63).
 - Replies, resolves and top-level comments queue offline in an outbox; "Send now" when online (70–73).
+- Reactions queue too: an emoji added (or taken back) offline shows at once, dashed until it goes out with your review or "Send now"; clicking it again before then just drops it (209).
 - Everything goes out as one review; a pending review you started on github.com is adopted (74–).
 
 ## 4. Reading (and speed)

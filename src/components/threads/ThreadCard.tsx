@@ -333,7 +333,7 @@ function ResolveControl({
             disabled={busy}
             className="h-6 rounded px-1.5 text-xs font-medium text-muted hover:bg-fg/10 hover:text-fg disabled:opacity-50"
             title="Take it out of the outbox"
-            onClick={() => void run(() => outboxActions.remove(queued.item.id))}
+            onClick={() => void run(() => outboxActions.remove(queued.item))}
           >
             Undo
           </button>

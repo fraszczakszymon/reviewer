@@ -1,25 +1,32 @@
-//! The outbox (spec: user stories 70–73, 127; Implementation Decisions › Drafts and outbox,
-//! Publisher; catalog operations W3, W6, W7, W8; ticket 18): replies to review threads, resolve
-//! and unresolve actions and top-level PR comments, queued on this machine (offline too) until
-//! they are sent.
+//! The outbox (spec: user stories 70–73, 127, 209; Implementation Decisions › Drafts and outbox,
+//! Publisher; catalog operations W3, W6, W7, W8, W10; ticket 18): replies to review threads,
+//! resolve and unresolve actions, top-level PR comments and reactions, queued on this machine
+//! (offline too) until they are sent.
 //!
 //! - **Items** ([`OutboxKind`]): a reply to a thread, which may carry a resolve or unresolve of
 //!   that thread (the reply box's "Resolve thread") to follow it once it's posted; a resolve
-//!   action on its own (one per thread: queueing another replaces it); a top-level PR comment.
-//!   Replies and resolve actions are checked against the thread as last synced (it must be on
-//!   the PR, and GitHub must let you reply or resolve). Items are edited and deleted while
-//!   queued, and are sent oldest first.
+//!   action on its own (one per thread: queueing another replaces it); a top-level PR comment; a
+//!   reaction added to (or taken back from) a comment or review (one per comment and emoji:
+//!   queueing another replaces it, and [`Core::queue_reaction`] toggling back drops it). Replies
+//!   and resolve actions are checked against the thread as last synced (it must be on the PR,
+//!   and GitHub must let you reply or resolve), reactions against the cached comments. Items are
+//!   edited (reactions aren't) and deleted while queued, and are sent oldest first.
 //! - **Publishing** ([`crate::publisher`]) sends them with the review: replies inside it with
-//!   W3 after its new threads, then, once W4 submitted it, resolve actions with W7 and comments
-//!   with W8. Queued replies make a review even without drafts or a summary (W1, W3…, W4);
-//!   resolve actions and comments alone go out without one. A W7 or W8 that fails after W4 can't
-//!   take the review back, so the publish reports it as partial and those items stay queued.
+//!   W3 after its new threads, then, once W4 submitted it, resolve actions with W7, comments
+//!   with W8 and reactions with W10. Queued replies make a review even without drafts or a
+//!   summary (W1, W3…, W4); resolve actions, comments and reactions alone go out without one. A
+//!   W7, W8 or W10 that fails after W4 can't take the review back, so the publish reports it as
+//!   partial and those items stay queued.
 //! - **Send now** ([`Core::send_now`] for what's in a reply or comment box,
 //!   [`Core::send_outbox_item_now`] for a queued item) posts one item right away: a reply with W6
-//!   then its action with W7, a resolve action with W7, a comment with W8. It needs GitHub: an R5
-//!   poll first refuses it while offline, before anything is written. When a reply goes out but
-//!   its action fails, the action stays queued on its own. Afterwards the PR's threads (R7) or
-//!   conversation (R8, R9) are fetched again, so what was posted shows at once.
+//!   then its action with W7, a resolve action with W7, a comment with W8, a reaction with W10.
+//!   It needs GitHub: an R5 poll first refuses it while offline, before anything is written.
+//!   When a reply goes out but its action fails, the action stays queued on its own. Afterwards
+//!   the PR's threads (R7) or conversation (R8, R9) are fetched again, so what was posted shows
+//!   at once (a reaction's W10 answers with the comment's reactions, which are cached).
+//! - **Queued reactions show at once** wherever the comment does: the conversation and threads
+//!   apply them to GitHub's counts as last synced, marked pending
+//!   ([`crate::reactions::Reaction::pending`]).
 //! - **Sent items leave the outbox**, unless they were edited while being sent (what they say
 //!   now wasn't sent). Unfollowing a PR deletes its items.
 //! - Every write is recorded in the audit log, scoped to the PR (see [`crate::audit`]).
@@ -28,13 +35,13 @@ mod send;
 mod store;
 
 pub(crate) use send::Sender;
-pub(crate) use store::Settled;
+pub(crate) use store::{Settled, queued_reactions};
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::time::SystemTime;
 
-use reviewer_github::{PrRef, RepoRef, ReviewThread};
+use reviewer_github::{PrRef, ReactionContent, RepoRef, ReviewThread};
 use serde::{Deserialize, Serialize};
 
 use crate::Core;
@@ -66,6 +73,33 @@ pub enum OutboxKind {
     ResolveAction,
     /// A top-level PR comment (W8).
     Comment,
+    /// A reaction added to a comment or review, or yours taken back (W10).
+    Reaction,
+}
+
+/// What kind of comment a reaction is queued on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ReactionSubjectKind {
+    /// A submitted review (its summary).
+    Review,
+    /// A top-level PR comment.
+    Comment,
+    /// A comment in a review thread.
+    ThreadComment,
+}
+
+/// The comment or review a reaction is queued on, as last synced.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReactionSubject {
+    pub kind: ReactionSubjectKind,
+    /// Who wrote it (`None` for a deleted account).
+    pub author: Option<String>,
+    /// What it says (markdown).
+    pub body: String,
+    /// A thread comment's thread.
+    pub thread: Option<OutboxThread>,
 }
 
 /// Resolve or unresolve a thread (W7).
@@ -125,9 +159,18 @@ pub struct OutboxItem {
     /// A resolve action's action, or the one following a reply (`None` for a plain reply or a
     /// comment).
     pub action: Option<ThreadAction>,
-    /// The thread, for showing the item away from it; `None` for comments, and for a thread the
-    /// last sync didn't find any more.
+    /// The thread, for showing the item away from it; `None` for comments and reactions, and for
+    /// a thread the last sync didn't find any more.
     pub thread: Option<OutboxThread>,
+    /// A reaction's comment or review node id.
+    pub subject_id: Option<String>,
+    /// A reaction's emoji.
+    pub reaction: Option<ReactionContent>,
+    /// A reaction adds yours (`false`: takes it back).
+    pub reacted: Option<bool>,
+    /// What a reaction is on, for showing it away from it; `None` for the other kinds, and for a
+    /// comment the last sync didn't find any more.
+    pub subject: Option<ReactionSubject>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -166,6 +209,13 @@ pub enum NewOutboxItem {
     },
     /// A top-level PR comment.
     Comment { body: String },
+    /// A reaction added to a comment or review (`reacted` false: yours taken back).
+    #[serde(rename_all = "camelCase")]
+    Reaction {
+        subject_id: String,
+        content: ReactionContent,
+        reacted: bool,
+    },
 }
 
 impl NewOutboxItem {
@@ -174,15 +224,17 @@ impl NewOutboxItem {
             NewOutboxItem::Reply { .. } => OutboxKind::Reply,
             NewOutboxItem::ResolveAction { .. } => OutboxKind::ResolveAction,
             NewOutboxItem::Comment { .. } => OutboxKind::Comment,
+            NewOutboxItem::Reaction { .. } => OutboxKind::Reaction,
         }
     }
 
-    /// What it is, for messages: "reply", "resolve", "comment".
+    /// What it is, for messages: "reply", "resolve", "comment", "reaction".
     fn noun(&self) -> &'static str {
         match self {
             NewOutboxItem::Reply { .. } => "reply",
             NewOutboxItem::ResolveAction { action, .. } => action.noun(),
             NewOutboxItem::Comment { .. } => "comment",
+            NewOutboxItem::Reaction { .. } => "reaction",
         }
     }
 
@@ -197,18 +249,32 @@ impl NewOutboxItem {
                 thread_id: Some(thread_id),
                 body: Some(body),
                 action: *action,
+                reaction: None,
             },
             NewOutboxItem::ResolveAction { thread_id, action } => store::NewRow {
                 kind: OutboxKind::ResolveAction,
                 thread_id: Some(thread_id),
                 body: None,
                 action: Some(*action),
+                reaction: None,
             },
             NewOutboxItem::Comment { body } => store::NewRow {
                 kind: OutboxKind::Comment,
                 thread_id: None,
                 body: Some(body),
                 action: None,
+                reaction: None,
+            },
+            NewOutboxItem::Reaction {
+                subject_id,
+                content,
+                reacted,
+            } => store::NewRow {
+                kind: OutboxKind::Reaction,
+                thread_id: None,
+                body: None,
+                action: None,
+                reaction: Some((subject_id, *content, *reacted)),
             },
         }
     }
@@ -229,6 +295,11 @@ impl From<&OutboxItem> for NewOutboxItem {
                 action: item.action.unwrap_or(ThreadAction::Resolve),
             },
             OutboxKind::Comment => NewOutboxItem::Comment { body },
+            OutboxKind::Reaction => NewOutboxItem::Reaction {
+                subject_id: item.subject_id.clone().unwrap_or_default(),
+                content: item.reaction.unwrap_or(ReactionContent::ThumbsUp),
+                reacted: item.reacted.unwrap_or(true),
+            },
         }
     }
 }
@@ -254,6 +325,8 @@ pub struct SentNow {
     pub url: Option<String>,
     /// Whether the thread is resolved now, when a resolve action was applied (W7).
     pub resolved: Option<bool>,
+    /// The comment's reactions now, when a reaction was sent (W10).
+    pub reactions: Option<Vec<crate::reactions::Reaction>>,
     /// Only the reply went out: its resolve action failed and stays in the outbox. Says so, for
     /// the user.
     pub partial: Option<String>,
@@ -262,9 +335,10 @@ pub struct SentNow {
 }
 
 impl Core {
-    /// Queues a reply, resolve action or top-level comment on a followed PR. Works offline: a
-    /// reply or action is checked against the thread as last synced. Queueing a resolve action
-    /// on a thread that already has one on its own replaces it.
+    /// Queues a reply, resolve action, top-level comment or reaction on a followed PR. Works
+    /// offline: a reply or action is checked against the thread as last synced, a reaction
+    /// against the cached comments. Queueing a resolve action on a thread that already has one on
+    /// its own replaces it; likewise a reaction on a comment that has one with the same emoji.
     pub fn queue_outbox_item(
         &self,
         repository_id: RepositoryId,
@@ -285,6 +359,17 @@ impl Core {
                 NewOutboxItem::ResolveAction { thread_id, action } => {
                     store::replace_action(&tx, followed_pr_id, thread_id, *action)?
                 }
+                NewOutboxItem::Reaction {
+                    subject_id,
+                    content,
+                    reacted,
+                } => match store::queued_reaction(&tx, followed_pr_id, subject_id, *content)? {
+                    Some((id, _)) => {
+                        store::set_reacted(&tx, id, *reacted)?;
+                        Some(id)
+                    }
+                    None => None,
+                },
                 _ => None,
             };
             let id = match replaced {
@@ -297,9 +382,15 @@ impl Core {
         self.outbox_item(id)
     }
 
-    /// Changes a queued item (see [`OutboxEdit`]); checked as when it was queued.
+    /// Changes a queued item (see [`OutboxEdit`]); checked as when it was queued. A reaction has
+    /// nothing to edit: react again instead.
     pub fn update_outbox_item(&self, id: OutboxItemId, edit: &OutboxEdit) -> Result<OutboxItem> {
         let current = self.outbox_item(id)?;
+        if current.kind == OutboxKind::Reaction {
+            return Err(invalid(
+                "A queued reaction has nothing to edit: delete it, or react again.",
+            ));
+        }
         let thread_id = current.thread_id.clone().unwrap_or_default();
         let body = || {
             edit.body
@@ -321,6 +412,7 @@ impl Core {
                     .unwrap_or(ThreadAction::Resolve),
             },
             OutboxKind::Comment => NewOutboxItem::Comment { body: body() },
+            OutboxKind::Reaction => NewOutboxItem::from(&current),
         };
         let changed = self.checked_item(current.repository_id, current.number, &changed)?;
         let row = changed.row();
@@ -374,9 +466,9 @@ impl Core {
         Ok(groups)
     }
 
-    /// Sends a reply, resolve action or comment right away, without queueing it (see the module
-    /// docs). Refused while offline, with nothing written; a reply whose action failed leaves the
-    /// action queued ([`SentNow::partial`]).
+    /// Sends a reply, resolve action, comment or reaction right away, without queueing it (see
+    /// the module docs). Refused while offline, with nothing written; a reply whose action failed
+    /// leaves the action queued ([`SentNow::partial`]).
     pub fn send_now(
         &self,
         repository_id: RepositoryId,
@@ -478,6 +570,7 @@ impl Core {
             number,
             url: None,
             resolved: None,
+            reactions: None,
             partial: None,
             queued: None,
         };
@@ -517,6 +610,17 @@ impl Core {
                     .comment(&pull_request_id, body)
                     .map_err(|error| send_failure(item, &error, kept))?;
                 sent.url = posted.url;
+            }
+            NewOutboxItem::Reaction {
+                subject_id,
+                content,
+                reacted,
+            } => {
+                let after = sender
+                    .set_reaction(subject_id, *content, *reacted)
+                    .map_err(|error| send_failure(item, &error, kept))?;
+                self.save_reactions(repository_id, number, &after)?;
+                sent.reactions = Some(crate::reactions::reactions_of(&after.reactions));
             }
         }
 
@@ -561,8 +665,9 @@ impl Core {
     }
 
     /// Fetches what was just posted, so it shows without waiting for a sync: the threads after
-    /// a reply or resolve action, the conversation after a comment. Best effort: the write
-    /// already happened, and the next sync catches up anyway.
+    /// a reply or resolve action, the conversation after a comment (a reaction's W10 already
+    /// answered with what to cache). Best effort: the write already happened, and the next sync
+    /// catches up anyway.
     fn refresh_after_send(
         &self,
         repository_id: RepositoryId,
@@ -582,6 +687,7 @@ impl Core {
                     let _ = self.save_threads(repository_id, number, &threads, &now);
                 }
             }
+            OutboxKind::Reaction => {}
         }
     }
 
@@ -628,7 +734,36 @@ impl Core {
             NewOutboxItem::Comment { body } => NewOutboxItem::Comment {
                 body: checked_body(body, "comment")?.to_owned(),
             },
+            NewOutboxItem::Reaction { subject_id, .. } => {
+                self.reaction_subject(repository_id, number, subject_id)?;
+                item.clone()
+            }
         })
+    }
+
+    /// The comment or review `subject_id` of a followed PR, as last synced; refused when the
+    /// cache doesn't hold it (deleted on GitHub, or not one of this PR's).
+    pub(crate) fn reaction_subject(
+        &self,
+        repository_id: RepositoryId,
+        number: u64,
+        subject_id: &str,
+    ) -> Result<ReactionSubject> {
+        self.store
+            .with(
+                |conn| match store::followed_pr_id(conn, repository_id, number)? {
+                    Some(id) => {
+                        let threads = store::cached_threads(conn, id)?;
+                        store::reaction_subject(conn, id, &threads, subject_id)
+                    }
+                    None => Ok(None),
+                },
+            )?
+            .ok_or_else(|| {
+                invalid(
+                    "That comment isn't on this PR any more (as of the last sync): it may have been deleted on GitHub.",
+                )
+            })
     }
 
     /// Stored items with the threads they're about filled in.
@@ -649,6 +784,12 @@ impl Core {
                     .as_ref()
                     .and_then(|id| cached.get(id))
                     .map(outbox_thread);
+                let subject = match &row.subject_id {
+                    Some(subject_id) => {
+                        store::reaction_subject(conn, row.followed_pr_id, cached, subject_id)?
+                    }
+                    None => None,
+                };
                 items.push(OutboxItem {
                     id: row.id,
                     repository_id: row.repository_id,
@@ -658,6 +799,10 @@ impl Core {
                     body: row.body,
                     action: row.action,
                     thread,
+                    subject_id: row.subject_id,
+                    reaction: row.reaction,
+                    reacted: row.reacted,
+                    subject,
                     created_at: row.created_at,
                     updated_at: row.updated_at,
                 });
@@ -684,8 +829,35 @@ pub(crate) fn insert_imported_reply(
             thread_id: Some(thread_id),
             body: Some(body),
             action: None,
+            reaction: None,
         },
     )
+}
+
+/// Queues a reaction from the reactions under a comment ([`Core::queue_reaction`]), in the
+/// caller's transaction: toggling back what's queued drops it, and asking for what GitHub already
+/// shows (as last synced: `cached` is whether you reacted with `content` then) queues nothing.
+pub(crate) fn toggle_queued_reaction(
+    conn: &rusqlite::Connection,
+    followed_pr_id: i64,
+    subject_id: &str,
+    content: ReactionContent,
+    reacted: bool,
+    cached: bool,
+) -> Result<()> {
+    match store::queued_reaction(conn, followed_pr_id, subject_id, content)? {
+        Some((id, queued)) if queued != reacted => store::delete(conn, id),
+        Some(_) => Ok(()),
+        None if cached == reacted => Ok(()),
+        None => {
+            let item = NewOutboxItem::Reaction {
+                subject_id: subject_id.to_owned(),
+                content,
+                reacted,
+            };
+            store::insert(conn, followed_pr_id, &item.row()).map(|_| ())
+        }
+    }
 }
 
 fn outbox_thread(thread: &ReviewThread) -> OutboxThread {

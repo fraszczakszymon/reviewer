@@ -1,8 +1,10 @@
 /**
  * Reactions under a comment (a conversation comment, a review, a thread comment): GitHub's emoji
  * with their counts, yours highlighted (`ReactionPills`, nothing when there are none). Clicking one
- * adds or takes back yours (W10, online only); the smiley (`AddReaction`, in the comment's header
- * on hover, and after the pills) opens the eight to pick from. The PR comes from `CurrentPr`, which the PR view
+ * adds or takes back yours; the smiley (`AddReaction`, in the comment's header on hover, and after
+ * the pills) opens the eight to pick from. Like a reply, a reaction is queued in the outbox
+ * (story 209; offline too) and goes out with your next review or Send now: until then its pill is
+ * dashed, and clicking it again drops it. The PR comes from `CurrentPr`, which the PR view
  * provides, so the Discussions tab and the threads in the diff both have it.
  */
 import { SmileyIcon } from "@primer/octicons-react";
@@ -10,14 +12,14 @@ import clsx from "clsx";
 import { useContext, useEffect, useState } from "react";
 import { core, errorMessage, type Reaction, type ReactionContent } from "../../lib/core";
 import { AnchoredPopover } from "../popover";
-import { useOffline } from "../publish/online";
+import { notifyOutboxChanged } from "../outbox/store";
 import { notifyThreadsChanged } from "../threads/store";
 import { focusRing } from "../ui";
 import { CurrentPr } from "../pr/currentPr";
 
 
 /** GitHub's eight, in its order. */
-const EMOJI: Record<ReactionContent, { emoji: string; name: string }> = {
+export const EMOJI: Record<ReactionContent, { emoji: string; name: string }> = {
   THUMBS_UP: { emoji: "👍", name: "+1" },
   THUMBS_DOWN: { emoji: "👎", name: "-1" },
   LAUGH: { emoji: "😄", name: "laugh" },
@@ -32,12 +34,18 @@ const ORDER = Object.keys(EMOJI) as ReactionContent[];
 /** Fired when you reacted, so the other places showing the same comment reload it. */
 const CHANGED = "reviewer:reactions-changed";
 
+/** Tells every place showing reactions to reload them (a queued one was sent or dropped). */
+export function notifyReactionsChanged() {
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+const QUEUED_TITLE = "queued: it goes out with your next review, or Send now from the outbox";
+
 /** A comment's reactions and reacting: shared by its pills and its header's smiley. */
 export interface ReactionsState {
   subjectId: string;
   shown: Reaction[];
   canReact: boolean;
-  offline: boolean;
   busy: ReactionContent | null;
   error: string | null;
   toggle: (content: ReactionContent) => void;
@@ -46,7 +54,6 @@ export interface ReactionsState {
 export function useReactions(subjectId: string, reactions: Reaction[]): ReactionsState {
   // The PR whose comments they are; null outside a PR view (read-only).
   const pr = useContext(CurrentPr);
-  const offline = useOffline();
   const [shown, setShown] = useState(reactions);
   useEffect(() => setShown(reactions), [reactions]);
   const [busy, setBusy] = useState<ReactionContent | null>(null);
@@ -57,22 +64,24 @@ export function useReactions(subjectId: string, reactions: Reaction[]): Reaction
     setBusy(content);
     setError(null);
     core
-      .setReaction(pr.repositoryId, pr.number, subjectId, content, !mine)
+      .queueReaction(pr.repositoryId, pr.number, subjectId, content, !mine)
       .then((next) => {
         setShown(next);
-        // The same comment shows in the Discussions tab and in the diff: reload both.
+        // The same comment shows in the Discussions tab and in the diff: reload both. The outbox
+        // (and "Review (N)") counts it.
         notifyThreadsChanged();
-        window.dispatchEvent(new Event(CHANGED));
+        notifyReactionsChanged();
+        notifyOutboxChanged();
       })
       .catch((failure) => setError(errorMessage(failure)))
       .finally(() => setBusy(null));
   };
-  return { subjectId, shown, canReact: !!pr && !offline, offline, busy, error, toggle };
+  return { subjectId, shown, canReact: !!pr, busy, error, toggle };
 }
 
 /** The reactions left on a comment, as pills (nothing when there are none). */
 export function ReactionPills({ state, className }: { state: ReactionsState; className?: string }) {
-  const { shown, canReact, offline, busy, error, toggle } = state;
+  const { shown, canReact, busy, error, toggle } = state;
   if (shown.length === 0 && !error) return null;
   return (
     <div className={clsx("flex flex-wrap items-center gap-1", className)}>
@@ -84,19 +93,18 @@ export function ReactionPills({ state, className }: { state: ReactionsState; cla
             type="button"
             disabled={!canReact || busy !== null}
             aria-pressed={reaction.viewerReacted}
-            title={
-              canReact
-                ? `${reaction.count} ${name}${reaction.viewerReacted ? " (you: click to take it back)" : " (click to add yours)"}`
-                : offline
-                  ? `${reaction.count} ${name} (reacting needs GitHub: you're offline)`
-                  : `${reaction.count} ${name}`
-            }
+            title={pillTitle(reaction, name, canReact)}
             onClick={() => toggle(reaction.content)}
             className={clsx(
               "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors",
+              reaction.pending && "border-dashed",
               reaction.viewerReacted
-                ? "border-accent/50 bg-accent/10 text-accent"
-                : "border-separator text-muted hover:border-fg/30",
+                ? reaction.pending
+                  ? "border-accent/70 bg-accent/[0.06] text-accent"
+                  : "border-accent/50 bg-accent/10 text-accent"
+                : reaction.pending
+                  ? "border-accent/70 text-muted"
+                  : "border-separator text-muted hover:border-fg/30",
               busy === reaction.content && "animate-pulse",
               focusRing,
             )}
@@ -114,6 +122,21 @@ export function ReactionPills({ state, className }: { state: ReactionsState; cla
       )}
     </div>
   );
+}
+
+/** "2 heart (you, queued: …; click to drop it)": who reacted, and what a click does. */
+function pillTitle(reaction: Reaction, name: string, canReact: boolean): string {
+  const base = `${reaction.count} ${name}`;
+  if (reaction.pending) {
+    const what = reaction.viewerReacted ? "yours" : "yours taken back";
+    return canReact
+      ? `${base} (${what}, ${QUEUED_TITLE}; click to drop it)`
+      : `${base} (${what}, ${QUEUED_TITLE})`;
+  }
+  if (!canReact) return base;
+  return reaction.viewerReacted
+    ? `${base} (you: click to take it back; it's queued until you publish or Send now)`
+    : `${base} (click to add yours; it's queued until you publish or Send now)`;
 }
 
 /** The smiley that opens GitHub's eight reactions (nothing when you can't react). */

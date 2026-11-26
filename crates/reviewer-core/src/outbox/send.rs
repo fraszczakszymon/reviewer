@@ -1,18 +1,19 @@
 //! The writes that send outbox items outside a review: W6 (a reply posted right away), W7
-//! (resolve or unresolve) and W8 (a top-level PR comment). "Send now" uses all three; a publish
-//! uses W7 and W8 once its review is submitted.
+//! (resolve or unresolve), W8 (a top-level PR comment) and W10 (a reaction). "Send now" uses all
+//! four; a publish uses W7, W8 and W10 once its review is submitted.
 //!
 //! Like the publisher's steps, each write is retried once when GitHub's failure is retryable
 //! (offline, timeout, rate limit, 5xx), but never so that it could post twice: before retrying
 //! W6 or W8, a read (R7, R9) checks whether the first attempt landed with only its answer lost.
-//! W7 is safe to repeat. Every write is recorded in the audit log by the client's observer; the
-//! caller holds the [`crate::audit::scope`] naming the PR.
+//! W7 and W10 are safe to repeat (adding a reaction you already left, or taking back one you
+//! didn't, changes nothing). Every write is recorded in the audit log by the client's observer;
+//! the caller holds the [`crate::audit::scope`] naming the PR.
 
 use std::collections::HashSet;
 
 use reviewer_github::{
-    AddPrComment, Author, CommentState, CreatedComment, GitHub, PrRef, ReplyNow, Result,
-    SetThreadResolved, ThreadResolution,
+    AddPrComment, Author, CommentState, CreatedComment, GitHub, PrRef, ReactionContent, Reactions,
+    ReplyNow, Result, SetReaction, SetThreadResolved, ThreadResolution,
 };
 
 /// Sends outbox items of one PR.
@@ -70,6 +71,25 @@ impl<'a> Sender<'a> {
         };
         match self.github.set_thread_resolved(&input) {
             Err(error) if error.is_retryable() => self.github.set_thread_resolved(&input),
+            other => other,
+        }
+    }
+
+    /// W10: adds a reaction to a comment or review, or (`reacted` false) takes yours back.
+    /// Repeating it changes nothing, so a retryable failure is simply retried once.
+    pub(crate) fn set_reaction(
+        &self,
+        subject_id: &str,
+        content: ReactionContent,
+        reacted: bool,
+    ) -> Result<Reactions> {
+        let input = SetReaction {
+            subject_id: subject_id.to_owned(),
+            content,
+            reacted,
+        };
+        match self.github.set_reaction(&input) {
+            Err(error) if error.is_retryable() => self.github.set_reaction(&input),
             other => other,
         }
     }

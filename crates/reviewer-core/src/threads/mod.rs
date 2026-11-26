@@ -237,16 +237,23 @@ impl Core {
                 number,
             })?;
         let placements = self.thread_placements(repository_id, number, &stored, &pinned)?;
+        // Your reactions waiting in the outbox show as if sent, marked pending (story 209).
+        let queued = self.queued_reactions(repository_id, number)?;
 
         let mut placed = Vec::new();
         let mut outdated = Vec::new();
         for thread in &stored.threads {
-            let view = thread_view(
+            let mut view = thread_view(
                 thread,
                 placements.get(&thread.id),
                 &stored.seen,
                 stored.viewer.as_deref(),
             );
+            for comment in &mut view.comments {
+                if let Some(queued) = queued.get(&comment.id) {
+                    crate::reactions::with_queued(&mut comment.reactions, queued);
+                }
+            }
             match view.position {
                 ThreadPosition::Placed { .. } => placed.push(view),
                 ThreadPosition::Outdated { .. } => outdated.push(view),

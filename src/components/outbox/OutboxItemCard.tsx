@@ -1,7 +1,8 @@
 /**
- * One queued outbox item (ticket 18): a reply, a resolve action or a top-level comment, drawn
- * like a draft (dashed border) so it reads as not yet on GitHub. Edit, Delete and Send now work
- * in place; editing a reply also changes the resolve or unresolve that follows it.
+ * One queued outbox item (ticket 18, story 209): a reply, a resolve action, a top-level comment or
+ * a reaction, drawn like a draft (dashed border) so it reads as not yet on GitHub. Edit, Delete and
+ * Send now work in place; editing a reply also changes the resolve or unresolve that follows it. A
+ * reaction has nothing to edit.
  */
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -16,6 +17,8 @@ import {
   actionLabel,
   followsText,
   itemLabel,
+  reactionText,
+  subjectPlace,
   submitKey,
   threadPlace,
 } from "./format";
@@ -54,7 +57,7 @@ export function OutboxItemCard({
       return;
     }
     setConfirming(false);
-    outboxActions.remove(item.id).catch((failure) => setError(errorMessage(failure)));
+    outboxActions.remove(item).catch((failure) => setError(errorMessage(failure)));
   };
 
   const readOnly = useReadOnly();
@@ -89,9 +92,10 @@ export function OutboxItemCard({
         {item.kind === "reply" && item.action && (
           <span className="text-muted">{followsText(item.action)}</span>
         )}
+        {item.kind === "reaction" && <ReactionWhat item={item} />}
         {extra}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
-          {item.kind !== "resolveAction" && (
+          {(item.kind === "reply" || item.kind === "comment") && (
             <CardButton onClick={() => setEditing(true)}>Edit</CardButton>
           )}
           <CardButton destructive danger={confirming} onClick={remove}>
@@ -124,10 +128,37 @@ export function OutboxItemCard({
   );
 }
 
-/** Which thread an item is about, when it's shown away from it. */
+/** "Adds your 👍" / "Takes back your 👍". */
+function ReactionWhat({ item }: { item: OutboxItem }) {
+  const { emoji, name, verb } = reactionText(item);
+  return (
+    <span className="text-muted" title={name}>
+      {verb} <span className="text-[13px] leading-none">{emoji}</span>
+    </span>
+  );
+}
+
+/** Which thread (or for a reaction, which comment) an item is about, when it's shown away from
+ * it. */
 function ItemContext({ item }: { item: OutboxItem }) {
   if (item.kind === "comment") {
     return <p className="px-3 pb-1 text-xs text-muted">Top-level comment on the PR</p>;
+  }
+  if (item.kind === "reaction") {
+    if (!item.subject) {
+      return (
+        <p className="px-3 pb-1 text-xs text-warning">
+          The last sync didn't find this comment on GitHub any more.
+        </p>
+      );
+    }
+    const said = excerpt(item.subject.body);
+    return (
+      <p className="truncate px-3 pb-1 text-xs text-muted" title={item.subject.body}>
+        On {subjectPlace(item.subject)}
+        {said && <span>: {said}</span>}
+      </p>
+    );
   }
   if (!item.thread) {
     return (

@@ -4,16 +4,16 @@
 //!   threads (W2) and before it's submitted (W4). A reply that fails is a step like any other:
 //!   retried once (unless R10 shows it landed), then the review is rolled back (W5) and every
 //!   draft and outbox item stays.
-//! - Queued **resolve actions** (W7) and **top-level comments** (W8) can't be part of a review:
-//!   they go out once the review is submitted, or on their own when there's no review to submit
-//!   (nothing but resolve actions and comments queued, and no summary). A failure there can't
-//!   take the review back, so the publish reports it as partial and those items stay queued.
+//! - Queued **resolve actions** (W7), **top-level comments** (W8) and **reactions** (W10) can't
+//!   be part of a review: they go out once the review is submitted, or on their own when there's
+//!   no review to submit (nothing but those queued, and no summary). A failure there can't take
+//!   the review back, so the publish reports it as partial and those items stay queued.
 //!
 //! What was sent leaves the outbox; a reply whose action failed keeps only the action.
 
 use std::collections::HashSet;
 
-use reviewer_github::{AddReviewReply, PendingReview};
+use reviewer_github::{AddReviewReply, PendingReview, ReactionContent, Reactions};
 use serde::Serialize;
 
 use super::{PublishProgress, Run, Staged};
@@ -29,6 +29,8 @@ pub(super) struct OutboxPlan {
     pub resolutions: Vec<PreviewResolution>,
     /// W8 after the review.
     pub comments: Vec<OutboxItem>,
+    /// W10 after the review.
+    pub reactions: Vec<OutboxItem>,
     /// Every item this publish sends.
     pub items: Vec<OutboxItem>,
 }
@@ -52,11 +54,13 @@ pub(super) fn plan(items: Vec<OutboxItem>) -> OutboxPlan {
     let mut replies = Vec::new();
     let mut resolutions = Vec::new();
     let mut comments = Vec::new();
+    let mut reactions = Vec::new();
     // Items come oldest first: a later action on the same thread wins, as it should.
     for item in &items {
         match item.kind {
             OutboxKind::Reply => replies.push(item.clone()),
             OutboxKind::Comment => comments.push(item.clone()),
+            OutboxKind::Reaction => reactions.push(item.clone()),
             OutboxKind::ResolveAction => {}
         }
         if let (Some(thread_id), Some(action)) = (&item.thread_id, item.action) {
@@ -73,6 +77,7 @@ pub(super) fn plan(items: Vec<OutboxItem>) -> OutboxPlan {
         replies,
         resolutions,
         comments,
+        reactions,
         items,
     }
 }
@@ -80,7 +85,7 @@ pub(super) fn plan(items: Vec<OutboxItem>) -> OutboxPlan {
 impl OutboxPlan {
     /// Anything to send after the review (or instead of one).
     pub fn after_review(&self) -> bool {
-        !self.resolutions.is_empty() || !self.comments.is_empty()
+        !self.resolutions.is_empty() || !self.comments.is_empty() || !self.reactions.is_empty()
     }
 }
 
@@ -154,21 +159,25 @@ pub(super) struct AfterReview {
     pub url: Option<String>,
     pub resolved: usize,
     pub commented: usize,
+    /// The comments' reactions as each W10 left them, to cache.
+    pub reacted: Vec<Reactions>,
     /// Why actions failed (one per failed W7).
     pub failed_resolutions: Vec<String>,
     /// Why comments failed (one per failed W8).
     pub failed_comments: Vec<String>,
+    /// Why reactions failed (one per failed W10).
+    pub failed_reactions: Vec<String>,
 }
 
 impl AfterReview {
     fn failed(&self) -> usize {
-        self.failed_resolutions.len() + self.failed_comments.len()
+        self.failed_resolutions.len() + self.failed_comments.len() + self.failed_reactions.len()
     }
 }
 
 /// W7 for each queued action, then W8 for each queued comment (on the PR whose node id is
-/// `pull_request_id`). Each is tried (and retried once) on its own: one failing doesn't stop the
-/// rest.
+/// `pull_request_id`), then W10 for each queued reaction. Each is tried (and retried once) on its
+/// own: one failing doesn't stop the rest.
 pub(super) fn send_after_review(
     sender: &mut Sender<'_>,
     pull_request_id: &str,
@@ -206,6 +215,22 @@ pub(super) fn send_after_review(
                 }
             }
             Err(error) => after.failed_comments.push(error.to_string()),
+        }
+    }
+    let total = plan.reactions.len();
+    for (index, reaction) in plan.reactions.iter().enumerate() {
+        progress(PublishProgress::Reacting {
+            index: index + 1,
+            total,
+        });
+        let subject_id = reaction.subject_id.as_deref().unwrap_or_default();
+        let content = reaction.reaction.unwrap_or(ReactionContent::ThumbsUp);
+        match sender.set_reaction(subject_id, content, reaction.reacted.unwrap_or(true)) {
+            Ok(reactions) => {
+                after.done.insert(reaction.id);
+                after.reacted.push(reactions);
+            }
+            Err(error) => after.failed_reactions.push(error.to_string()),
         }
     }
     after
@@ -260,7 +285,8 @@ pub(super) fn partial(review: bool, after: &AfterReview) -> Option<String> {
     ))
 }
 
-/// "resolving 1 thread failed (…) and posting 2 comments failed (…)".
+/// "resolving 1 thread failed (…), and posting 2 comments failed (…), and sending 1 reaction
+/// failed (…)".
 fn failures(after: &AfterReview) -> String {
     let mut parts = Vec::new();
     if let Some(first) = after.failed_resolutions.first() {
@@ -282,6 +308,15 @@ fn failures(after: &AfterReview) -> String {
             format!("{count} comments")
         };
         parts.push(format!("posting {comments} failed ({first})"));
+    }
+    if let Some(first) = after.failed_reactions.first() {
+        let count = after.failed_reactions.len();
+        let reactions = if count == 1 {
+            "1 reaction".to_owned()
+        } else {
+            format!("{count} reactions")
+        };
+        parts.push(format!("sending {reactions} failed ({first})"));
     }
     parts.join(", and ")
 }

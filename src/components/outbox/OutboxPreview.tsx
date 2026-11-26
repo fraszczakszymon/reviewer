@@ -1,8 +1,8 @@
 /**
- * The outbox in the review dialog's preview (ticket 18), in the order it's sent: queued replies
- * inside the review (after its threads), then, once it's submitted, resolve actions and
- * top-level comments. Without drafts, replies or a summary there's no review at all, and only
- * the actions and comments go out.
+ * The outbox in the review dialog's preview (ticket 18, story 209), in the order it's sent: queued
+ * replies inside the review (after its threads), then, once it's submitted, resolve actions,
+ * top-level comments and reactions. Without drafts, replies or a summary there's no review at all,
+ * and only the actions, comments and reactions go out.
  */
 import { CheckCircleIcon, CommentIcon, ReplyIcon } from "@primer/octicons-react";
 import type { ReactNode } from "react";
@@ -10,7 +10,7 @@ import type { OutboxItem, PreviewResolution, PublishPreview } from "../../lib/co
 import { Markdown } from "../conversation/Markdown";
 import { plural } from "../publish/format";
 import { excerpt } from "../threads/format";
-import { threadPlace } from "./format";
+import { reactionText, subjectPlace, threadPlace } from "./format";
 
 function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
@@ -22,13 +22,16 @@ export function outboxSummary(preview: PublishPreview): string {
     preview.replies.length > 0 && count(preview.replies.length, "reply", "replies"),
     preview.resolutions.length > 0 && plural(preview.resolutions.length, "resolve"),
     preview.topLevelComments.length > 0 && plural(preview.topLevelComments.length, "PR comment"),
+    preview.reactions.length > 0 && plural(preview.reactions.length, "reaction"),
   ].filter(Boolean);
   return parts.length > 0 ? ` · ${parts.join(", ")}` : "";
 }
 
 export function OutboxPreview({ preview }: { preview: PublishPreview }) {
-  const { replies, resolutions, topLevelComments } = preview;
-  if (replies.length + resolutions.length + topLevelComments.length === 0) return null;
+  const { replies, resolutions, topLevelComments, reactions } = preview;
+  if (replies.length + resolutions.length + topLevelComments.length + reactions.length === 0) {
+    return null;
+  }
   return (
     <section aria-label="Outbox to send" className="space-y-3">
       {replies.length > 0 && (
@@ -70,7 +73,39 @@ export function OutboxPreview({ preview }: { preview: PublishPreview }) {
           ))}
         </Group>
       )}
+      {reactions.length > 0 && (
+        <Group
+          title={`${plural(reactions.length, "reaction")}, ${preview.startsReview ? "after the review" : "without a review"}`}
+        >
+          {reactions.map((item) => (
+            <li key={item.id}>
+              <ReactionPreview item={item} />
+            </li>
+          ))}
+        </Group>
+      )}
     </section>
+  );
+}
+
+function ReactionPreview({ item }: { item: OutboxItem }) {
+  const { emoji, name, verb } = reactionText(item);
+  const said = item.subject ? excerpt(item.subject.body) : null;
+  return (
+    <div className="flex items-center gap-2 rounded-md border border-dashed border-accent/60 bg-surface px-2.5 py-1 text-xs">
+      <span className="shrink-0 text-[13px] leading-none" title={name}>
+        {emoji}
+      </span>
+      <span className="shrink-0 font-medium">{verb.replace(/ your$/, "")}</span>
+      {item.subject ? (
+        <span className="min-w-0 truncate" title={item.subject.body}>
+          {subjectPlace(item.subject)}
+          {said && <span className="text-muted">: {said}</span>}
+        </span>
+      ) : (
+        <span className="text-warning">a comment the last sync didn't find</span>
+      )}
+    </div>
   );
 }
 

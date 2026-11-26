@@ -319,6 +319,8 @@ export interface Reaction {
   content: ReactionContent;
   count: number;
   viewerReacted: boolean;
+  /** Your part of it waits in the outbox (added, or taken back): not on GitHub yet. */
+  pending: boolean;
 }
 
 export interface ConversationItem {
@@ -1102,7 +1104,8 @@ export interface PublishPreview {
   ownPullRequest: boolean;
   /** Why publishing would be refused, as far as this machine can tell. */
   blocked: PublishFailure | null;
-  /** A review is started and submitted; false when only queued resolves and comments go out. */
+  /** A review is started and submitted; false when only queued resolves, comments and reactions
+   * go out. */
   startsReview: boolean;
   /** Queued replies, sent inside the review after its threads (W3). */
   replies: OutboxItem[];
@@ -1110,6 +1113,8 @@ export interface PublishPreview {
   resolutions: PreviewResolution[];
   /** Queued top-level comments, posted once the review is submitted (W8). */
   topLevelComments: OutboxItem[];
+  /** Queued reactions, sent once the review is submitted (W10). */
+  reactions: OutboxItem[];
   /** Your pending review on github.com, adopted: publishing replaces it (W5 before W1). */
   adoptedReview: AdoptedReview | null;
 }
@@ -1176,6 +1181,7 @@ export interface PublishedReview {
   /** Queued resolve actions applied and top-level comments posted after it. */
   resolutions: number;
   topLevelComments: number;
+  reactions: number;
   /** Outbox items sent (and gone from the outbox). */
   outboxSent: number;
   /** What failed after the review was submitted; those items stay in the outbox. */
@@ -1192,6 +1198,7 @@ export type PublishProgress =
   | { step: "submitting" }
   | { step: "resolving"; index: number; total: number }
   | { step: "commenting"; index: number; total: number }
+  | { step: "reacting"; index: number; total: number }
   | { step: "rollingBack" };
 
 export interface PublishProgressEvent {
@@ -1202,8 +1209,9 @@ export interface PublishProgressEvent {
 
 // ─── Outbox (mirror reviewer-core `outbox`) ─────────────────────────────────
 
-/** What an outbox item sends: a reply (W3/W6), a resolve action (W7), a PR comment (W8). */
-export type OutboxKind = "reply" | "resolveAction" | "comment";
+/** What an outbox item sends: a reply (W3/W6), a resolve action (W7), a PR comment (W8), a
+ * reaction (W10). */
+export type OutboxKind = "reply" | "resolveAction" | "comment" | "reaction";
 
 export type ThreadAction = "resolve" | "unresolve";
 
@@ -1216,7 +1224,17 @@ export interface OutboxThread {
   body: string;
 }
 
-/** A queued reply, resolve action or top-level comment. */
+/** The comment or review a reaction is queued on, as last synced. */
+export interface ReactionSubject {
+  kind: "review" | "comment" | "threadComment";
+  /** Null for a deleted account. */
+  author: string | null;
+  body: string;
+  /** A thread comment's thread. */
+  thread: OutboxThread | null;
+}
+
+/** A queued reply, resolve action, top-level comment or reaction. */
 export interface OutboxItem {
   id: number;
   repositoryId: RepositoryId;
@@ -1228,8 +1246,15 @@ export interface OutboxItem {
   body: string | null;
   /** A resolve action's action, or the one following a reply. */
   action: ThreadAction | null;
-  /** Null for comments, and for a thread the last sync didn't find. */
+  /** Null for comments and reactions, and for a thread the last sync didn't find. */
   thread: OutboxThread | null;
+  /** A reaction's comment or review, its emoji, and whether it adds yours (false: takes it
+   * back). */
+  subjectId: string | null;
+  reaction: ReactionContent | null;
+  reacted: boolean | null;
+  /** What a reaction is on; null otherwise, and for a comment the last sync didn't find. */
+  subject: ReactionSubject | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -1249,7 +1274,8 @@ export interface PullRequestOutbox {
 export type NewOutboxItem =
   | { kind: "reply"; threadId: string; body: string; action: ThreadAction | null }
   | { kind: "resolveAction"; threadId: string; action: ThreadAction }
-  | { kind: "comment"; body: string };
+  | { kind: "comment"; body: string }
+  | { kind: "reaction"; subjectId: string; content: ReactionContent; reacted: boolean };
 
 /** A change to a queued item: a reply takes both (null action drops it). */
 export interface OutboxEdit {
@@ -1265,6 +1291,8 @@ export interface SentNow {
   url: string | null;
   /** The thread's state after a resolve action. */
   resolved: boolean | null;
+  /** The comment's reactions after a reaction went out. */
+  reactions: Reaction[] | null;
   /** The reply went out but its resolve failed (it stays queued). */
   partial: string | null;
   queued: OutboxItem | null;
@@ -1716,15 +1744,19 @@ export const core = {
     call<DiffLine[][]>("diff_full_file", { repository, request }),
   /** Wakes the background sync and returns at once; results arrive via `onSyncProgress`. */
   syncNow: () => call<SyncProgress>("sync_now"),
-  /** Reacts to a comment or review of a PR (W10), or takes your reaction back. */
-  setReaction: (
+  /**
+   * Queues a reaction to a comment or review of a PR in the outbox (sent with the next review or
+   * Send now: W10), or taking yours back; toggling back a queued one drops it. Works offline.
+   * Returns the comment's reactions as they show now (queued ones marked pending).
+   */
+  queueReaction: (
     repositoryId: RepositoryId,
     number: number,
     subjectId: string,
     content: ReactionContent,
     reacted: boolean,
   ) =>
-    call<Reaction[]>("set_reaction", { repositoryId, number, subjectId, content, reacted }),
+    call<Reaction[]>("queue_reaction", { repositoryId, number, subjectId, content, reacted }),
   /** Brings one followed PR up to date now (after publishing a review). */
   syncFollowedPullRequest: (repositoryId: RepositoryId, number: number) =>
     call<SyncReport>("sync_followed_pull_request", { repositoryId, number }),

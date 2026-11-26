@@ -77,6 +77,13 @@ impl Core {
                     _ => true,
                 }
         });
+        // Your reactions waiting in the outbox show as if sent, marked pending (story 209).
+        let queued = self.queued_reactions(repository_id, number)?;
+        for item in &mut items {
+            if let Some(queued) = queued.get(&item.id) {
+                crate::reactions::with_queued(&mut item.reactions, queued);
+            }
+        }
         // The description is the oldest thing by construction, but keep it first regardless.
         items.sort_by(|a, b| {
             (a.kind != ItemKind::Description, &a.at, &a.id).cmp(&(

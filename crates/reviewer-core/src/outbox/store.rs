@@ -1,14 +1,16 @@
-//! The `outbox_items` table (migration 0015): one row per queued item, owned by its followed PR.
-//! Also reads the caches the outbox leans on: review threads (migration 0012) for what an item
-//! replies to, and the comment ids already on GitHub, so a write whose answer was lost is
-//! recognised rather than repeated.
+//! The `outbox_items` table (migrations 0015, 0028): one row per queued item, owned by its
+//! followed PR. Also reads the caches the outbox leans on: review threads (migration 0012) for
+//! what an item replies to, the comments and reviews reactions are queued on, and the comment ids
+//! already on GitHub, so a write whose answer was lost is recognised rather than repeated.
 
 use std::collections::{HashMap, HashSet};
 
-use reviewer_github::ReviewThread;
+use reviewer_github::{ReactionContent, ReviewThread};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::{OutboxItemId, OutboxKind, PullRequestOutbox, ThreadAction};
+use super::{
+    OutboxItemId, OutboxKind, PullRequestOutbox, ReactionSubject, ReactionSubjectKind, ThreadAction,
+};
 use crate::error::Result;
 use crate::follow::PrState;
 use crate::registry::RepositoryId;
@@ -30,6 +32,9 @@ pub(super) struct Stored {
     pub thread_id: Option<String>,
     pub body: Option<String>,
     pub action: Option<ThreadAction>,
+    pub subject_id: Option<String>,
+    pub reaction: Option<ReactionContent>,
+    pub reacted: Option<bool>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -40,6 +45,8 @@ pub(super) struct NewRow<'a> {
     pub thread_id: Option<&'a str>,
     pub body: Option<&'a str>,
     pub action: Option<ThreadAction>,
+    /// A reaction: what it's on, the emoji, and whether it adds yours or takes it back.
+    pub reaction: Option<(&'a str, ReactionContent, bool)>,
 }
 
 fn kind_text(kind: OutboxKind) -> &'static str {
@@ -47,7 +54,36 @@ fn kind_text(kind: OutboxKind) -> &'static str {
         OutboxKind::Reply => "reply",
         OutboxKind::ResolveAction => "resolve_action",
         OutboxKind::Comment => "comment",
+        OutboxKind::Reaction => "reaction",
     }
+}
+
+/// GitHub's name for a reaction, as stored (`HEART`).
+fn reaction_text(content: ReactionContent) -> &'static str {
+    match content {
+        ReactionContent::ThumbsUp => "THUMBS_UP",
+        ReactionContent::ThumbsDown => "THUMBS_DOWN",
+        ReactionContent::Laugh => "LAUGH",
+        ReactionContent::Hooray => "HOORAY",
+        ReactionContent::Confused => "CONFUSED",
+        ReactionContent::Heart => "HEART",
+        ReactionContent::Rocket => "ROCKET",
+        ReactionContent::Eyes => "EYES",
+    }
+}
+
+fn reaction_of(text: &str) -> Option<ReactionContent> {
+    Some(match text {
+        "THUMBS_UP" => ReactionContent::ThumbsUp,
+        "THUMBS_DOWN" => ReactionContent::ThumbsDown,
+        "LAUGH" => ReactionContent::Laugh,
+        "HOORAY" => ReactionContent::Hooray,
+        "CONFUSED" => ReactionContent::Confused,
+        "HEART" => ReactionContent::Heart,
+        "ROCKET" => ReactionContent::Rocket,
+        "EYES" => ReactionContent::Eyes,
+        _ => return None,
+    })
 }
 
 fn action_text(action: ThreadAction) -> &'static str {
@@ -78,18 +114,135 @@ pub(super) fn insert(
     followed_pr_id: i64,
     row: &NewRow<'_>,
 ) -> Result<OutboxItemId> {
+    let (subject_id, reaction, reacted) = match row.reaction {
+        Some((subject_id, content, reacted)) => (
+            Some(subject_id),
+            Some(reaction_text(content)),
+            Some(reacted),
+        ),
+        None => (None, None, None),
+    };
     conn.execute(
-        "INSERT INTO outbox_items (followed_pr_id, kind, thread_id, body, action)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO outbox_items
+             (followed_pr_id, kind, thread_id, body, action, subject_id, reaction, reacted)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             followed_pr_id,
             kind_text(row.kind),
             row.thread_id,
             row.body,
             row.action.map(action_text),
+            subject_id,
+            reaction,
+            reacted,
         ],
     )?;
     Ok(OutboxItemId(conn.last_insert_rowid()))
+}
+
+/// The reaction queued on `subject_id` with `content` (one per comment and emoji): its id and
+/// whether it adds yours.
+pub(super) fn queued_reaction(
+    conn: &Connection,
+    followed_pr_id: i64,
+    subject_id: &str,
+    content: ReactionContent,
+) -> Result<Option<(OutboxItemId, bool)>> {
+    Ok(conn
+        .query_row(
+            "SELECT id, reacted FROM outbox_items
+              WHERE followed_pr_id = ?1 AND kind = 'reaction' AND subject_id = ?2
+                AND reaction = ?3
+              ORDER BY id LIMIT 1",
+            params![followed_pr_id, subject_id, reaction_text(content)],
+            |row| Ok((OutboxItemId(row.get(0)?), row.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// Points a queued reaction at adding (or taking back) yours.
+pub(super) fn set_reacted(conn: &Connection, id: OutboxItemId, reacted: bool) -> Result<()> {
+    conn.execute(
+        "UPDATE outbox_items
+            SET reacted = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          WHERE id = ?1 AND kind = 'reaction'",
+        params![id.0, reacted],
+    )?;
+    Ok(())
+}
+
+/// Every reaction queued on a followed PR, by what it's on: the emoji and whether it adds yours,
+/// oldest first.
+pub(crate) fn queued_reactions(
+    conn: &Connection,
+    followed_pr_id: i64,
+) -> Result<HashMap<String, Vec<(ReactionContent, bool)>>> {
+    let mut stmt = conn.prepare(
+        "SELECT subject_id, reaction, reacted FROM outbox_items
+          WHERE followed_pr_id = ?1 AND kind = 'reaction'
+          ORDER BY id",
+    )?;
+    let rows = stmt.query_map([followed_pr_id], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, bool>(2)?,
+        ))
+    })?;
+    let mut out: HashMap<String, Vec<(ReactionContent, bool)>> = HashMap::new();
+    for row in rows {
+        let (subject, reaction, reacted) = row?;
+        if let Some(content) = reaction_of(&reaction) {
+            out.entry(subject).or_default().push((content, reacted));
+        }
+    }
+    Ok(out)
+}
+
+/// A comment or review of the PR as last synced, for a reaction queued on it: who wrote it, what
+/// it says, and its thread (thread comments). `None` when the cache doesn't hold it.
+pub(super) fn reaction_subject(
+    conn: &Connection,
+    followed_pr_id: i64,
+    threads: &HashMap<String, ReviewThread>,
+    subject_id: &str,
+) -> Result<Option<ReactionSubject>> {
+    for (table, kind) in [
+        ("conversation_reviews", ReactionSubjectKind::Review),
+        ("conversation_comments", ReactionSubjectKind::Comment),
+    ] {
+        let found = conn
+            .query_row(
+                &format!(
+                    "SELECT author_login, body FROM {table} WHERE followed_pr_id = ?1 AND id = ?2"
+                ),
+                params![followed_pr_id, subject_id],
+                |row| {
+                    Ok(ReactionSubject {
+                        kind,
+                        author: row.get(0)?,
+                        body: row.get(1)?,
+                        thread: None,
+                    })
+                },
+            )
+            .optional()?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(threads.values().find_map(|thread| {
+        thread
+            .comments
+            .iter()
+            .find(|comment| comment.id == subject_id)
+            .map(|comment| ReactionSubject {
+                kind: ReactionSubjectKind::ThreadComment,
+                author: comment.author.as_ref().map(|a| a.login.clone()),
+                body: comment.body.clone(),
+                thread: Some(super::outbox_thread(thread)),
+            })
+    }))
 }
 
 /// Points the resolve action already queued on a thread (on its own, not after a reply) at
@@ -196,7 +349,7 @@ pub(super) fn load(conn: &Connection, filter: Filter) -> Result<Vec<Stored>> {
     };
     let mut stmt = conn.prepare(
         "SELECT o.id, o.followed_pr_id, f.repository_id, f.number, o.kind, o.thread_id, o.body,
-                o.action, o.created_at, o.updated_at
+                o.action, o.created_at, o.updated_at, o.subject_id, o.reaction, o.reacted
            FROM outbox_items o
            JOIN followed_pull_requests f ON f.id = o.followed_pr_id
           WHERE (?1 IS NULL OR o.id = ?1)
@@ -210,6 +363,7 @@ pub(super) fn load(conn: &Connection, filter: Filter) -> Result<Vec<Stored>> {
 fn stored(row: &Row<'_>) -> rusqlite::Result<Stored> {
     let kind: String = row.get(4)?;
     let action: Option<String> = row.get(7)?;
+    let reaction: Option<String> = row.get(11)?;
     Ok(Stored {
         id: OutboxItemId(row.get(0)?),
         followed_pr_id: row.get(1)?,
@@ -218,6 +372,7 @@ fn stored(row: &Row<'_>) -> rusqlite::Result<Stored> {
         kind: match kind.as_str() {
             "reply" => OutboxKind::Reply,
             "resolve_action" => OutboxKind::ResolveAction,
+            "reaction" => OutboxKind::Reaction,
             _ => OutboxKind::Comment,
         },
         thread_id: row.get(5)?,
@@ -226,6 +381,9 @@ fn stored(row: &Row<'_>) -> rusqlite::Result<Stored> {
             "unresolve" => ThreadAction::Unresolve,
             _ => ThreadAction::Resolve,
         }),
+        subject_id: row.get(10)?,
+        reaction: reaction.as_deref().and_then(reaction_of),
+        reacted: row.get(12)?,
         created_at: row.get(8)?,
         updated_at: row.get(9)?,
     })
