@@ -84,7 +84,8 @@ import {
 } from "./model";
 import { useOpenInEditor, type RowEditor } from "./openInEditor";
 import { usePreference, FULL_FILES_BY_DEFAULT, ONE_HUNK_AT_A_TIME } from "./preferences";
-import { withSince } from "./since";
+import type { RowReopened } from "./reopened";
+import { withReopenedLabels, withSince } from "./since";
 import { NO_VISITS, replaceVisit, sameFocus, visit, walk, type Visits } from "./visits";
 import {
   fileProgress,
@@ -435,15 +436,19 @@ export function useReviewStream<M extends ArrangedModel>({
 
   const baseModel = useMemo(
     () =>
-      buildModel(
-        shownLayout,
-        modelStates,
-        fullByDefault,
-        // ⌥ only changes something when blocks are applied or another card's show.
-        { flags: itemFlags ?? [], peek: peek && (anyApplied || ownBlocks !== null) },
+      withReopenedLabels(
+        buildModel(
+          shownLayout,
+          modelStates,
+          fullByDefault,
+          // ⌥ only changes something when blocks are applied or another card's show.
+          { flags: itemFlags ?? [], peek: peek && (anyApplied || ownBlocks !== null) },
+          ownBlocks,
+        ),
+        itemReopened,
         ownBlocks,
       ),
-    [shownLayout, modelStates, fullByDefault, itemFlags, peek, anyApplied, ownBlocks],
+    [shownLayout, modelStates, fullByDefault, itemFlags, peek, anyApplied, ownBlocks, itemReopened],
   );
   // Review threads (ticket 14) go in as rows of their own, after reopened blocks; drafts and the
   // comment box (ticket 12) after them, below the threads of their line.
@@ -861,6 +866,21 @@ export function useReviewStream<M extends ArrangedModel>({
     [itemFlags, fileStates, progress, onToggleApplied, itemInherited, reviewNumber],
   );
 
+  // Reopened blocks' labels (story 211): which mode shows, and their own eyes.
+  const rowReopened: RowReopened | undefined = useMemo(
+    () =>
+      itemReopened && reviewNumber !== undefined
+        ? {
+            blocks: itemReopened,
+            number: reviewNumber,
+            peek,
+            onApply: (item, block) =>
+              latest.current.review?.setApplied(fileOf(item), [block], true),
+          }
+        : undefined,
+    [itemReopened, reviewNumber, peek, fileOf],
+  );
+
   // The PR's progress and the lines left, for the toolbar: the whole PR, in either view.
   const lineCounts = useMemo(() => blockLineCounts(view.files), [view]);
   const reopenedCount = useMemo(
@@ -898,6 +918,7 @@ export function useReviewStream<M extends ArrangedModel>({
       hunkActions,
       fileActions,
       comments,
+      reopened: rowReopened,
       editor,
       threads,
       find: rowFind,
@@ -920,6 +941,7 @@ export function useReviewStream<M extends ArrangedModel>({
       hunkActions,
       fileActions,
       comments,
+      rowReopened,
       editor,
       threads,
       rowFind,

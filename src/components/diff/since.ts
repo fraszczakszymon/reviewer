@@ -1,9 +1,11 @@
 /**
- * Reopened blocks (ticket 11, story 210): a change you had viewed that the author reworked since.
- * It reads as a plain diff of code: the block's lines as you viewed them (red) against its lines
- * now (green), with what stayed the same as plain code (the core's `ReopenedBlock.since`). Nothing
- * else marks it: no label, no second column of signs. The base the PR changes doesn't show here;
- * holding ⌥ (peek) shows the PR's own diff, head against base, as for every hunk.
+ * Reopened blocks (ticket 11, stories 210–211): a change you had viewed that the author reworked
+ * since. It reads as a plain diff of code: the block's lines as you viewed them (red) against its
+ * lines now (green), with what stayed the same as plain code (the core's `ReopenedBlock.since`).
+ * The base the PR changes doesn't show here; holding ⌥ (peek) shows the PR's own diff, head
+ * against base, as for every hunk. A label row right above the block says it reopened, and what ⌥
+ * shows (`withReopenedLabels`, `ReopenedLabelRow`), and its lines' gutter is tinted, in both
+ * modes, so you always know which change will swap.
  *
  * `withSince` swaps the lines in: each display hunk holding a reopened block gets a copy whose
  * block lines are what changed since it was viewed. The copy is what the stream model and the
@@ -13,6 +15,7 @@
  * state, and the hunk reads as the PR's again.
  */
 import type { DiffFile, DiffHunk, DiffLine, ReopenedBlock, SinceLine } from "../../lib/core";
+import type { Row, StreamModel } from "./model";
 import type { PerBlock } from "./review";
 
 /** The hunks `withSince` made: their rows get keys of their own (`isSinceHunk`). */
@@ -21,6 +24,14 @@ const sinceHunks = new WeakSet<DiffHunk>();
 /** Whether a hunk shows what changed since you viewed one of its blocks. */
 export function isSinceHunk(hunk: DiffHunk | undefined): boolean {
   return !!hunk && sinceHunks.has(hunk);
+}
+
+/** The reopened block each since line stands in for (its unchanged lines name no block). */
+const sinceBlocks = new WeakMap<DiffLine, number>();
+
+/** The block a line shows: its own, or for a since line, the reopened block it's part of. */
+export function blockOfLine(line: DiffLine): number | null {
+  return line.block ?? sinceBlocks.get(line) ?? null;
 }
 
 /** A since line as a diff line of block `block`; `like` is the PR's line with that number. */
@@ -74,7 +85,9 @@ function sinceHunk(hunk: DiffHunk, swap: (block: number) => SinceLine[] | null):
     done.add(line.block);
     const block = line.block;
     for (const item of since) {
-      lines.push(asDiffLine(item, block, item.newLine === null ? undefined : byNumber.get(item.newLine)));
+      const shown = asDiffLine(item, block, item.newLine === null ? undefined : byNumber.get(item.newLine));
+      sinceBlocks.set(shown, block);
+      lines.push(shown);
     }
   }
   const copy: DiffHunk = { ...hunk, lines };
@@ -111,4 +124,50 @@ export function withSince(
     });
     return changed ? { ...file, hunks } : file;
   });
+}
+
+/**
+ * `model` with a label row (`reopened`) right above each reopened block an item shows as a
+ * change (`own`, as for `withSince`), in either mode: before its first line, or after the notice
+ * of a file shown as a single item. Row indexes (`fileRows`, `stops`) follow. Returns `model`
+ * itself when nothing reopened.
+ */
+export function withReopenedLabels(
+  model: StreamModel,
+  reopened: PerBlock<ReopenedBlock> | null,
+  own: readonly (ReadonlySet<number> | null)[] | null,
+): StreamModel {
+  if (!reopened?.some((file) => file?.some(Boolean))) return model;
+  const shows = (file: number, block: number) =>
+    !!reopened[file]?.[block] && (own?.[file]?.has(block) ?? true);
+  const rows: Row[] = [];
+  const moved = new Array<number>(model.rows.length);
+  const labelled = new Set<string>();
+  const label = (file: number, hunk: number | null, block: number) => {
+    labelled.add(`${file}:${block}`);
+    rows.push({ type: "reopened", key: `${file}r${block}`, file, hunk, block });
+  };
+  model.rows.forEach((row, index) => {
+    if (row.type === "line") {
+      const block = blockOfLine(row.line);
+      if (block !== null && shows(row.file, block) && !labelled.has(`${row.file}:${block}`)) {
+        label(row.file, row.hunk, block);
+      }
+    }
+    moved[index] = rows.length;
+    rows.push(row);
+    if (row.type === "notice") {
+      // A file shown as a single item: its blocks have no lines to stand above.
+      reopened[row.file]?.forEach((item, block) => {
+        if (item && shows(row.file, block) && !labelled.has(`${row.file}:${block}`)) {
+          label(row.file, null, block);
+        }
+      });
+    }
+  });
+  return {
+    rows,
+    fileRows: model.fileRows.map((row) => moved[row]),
+    stops: model.stops.map((stop) => ({ ...stop, row: moved[stop.row] })),
+  };
 }

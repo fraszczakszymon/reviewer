@@ -44,7 +44,8 @@ import { emphasisOf, markChanged } from "./intraline";
 import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
 import { OpenInEditorButton, type RowEditor } from "./openInEditor";
 import { isSingleItem, stateOf, type AppliedFlags, type PerBlock, type Progress } from "./review";
-import { isSinceHunk } from "./since";
+import { ReopenedLabelRow, type RowReopened } from "./reopened";
+import { blockOfLine } from "./since";
 
 /** Fixed heights (px) per row type; code lines are the minimum and grow when they wrap. */
 export const ROW_HEIGHT = {
@@ -60,6 +61,7 @@ export const ROW_HEIGHT = {
   draft: 80,
   /** An estimate: threads are measured. */
   thread: 72,
+  reopened: 28,
 } as const satisfies Record<Row["type"], number>;
 
 export type ExpandDirection = "up" | "down" | "all";
@@ -107,6 +109,8 @@ export interface RowContext {
   fileActions?: (file: DiffFile, fileIndex: number) => ReactNode;
   /** Drafts and the comment box (ticket 12); null when the diff isn't a followed PR's review. */
   comments?: RowComments | null;
+  /** Reopened blocks after a revision move (ticket 11, stories 210–211). */
+  reopened?: RowReopened;
   /** "Open in <editor>" in file headers (ticket 13); null when the diff isn't a followed PR's. */
   editor?: RowEditor | null;
   /** Existing review threads (ticket 14); null when the diff isn't a followed PR's review. */
@@ -167,6 +171,8 @@ export const RowView = memo(function RowView({
       );
     case "loading":
       return <LoadingRow file={row.file} lines={row.lines} context={context} />;
+    case "reopened":
+      return <ReopenedLabelRow row={row} context={context.reopened} />;
     case "end":
       // A collapsed file is just its (fully rounded) header: no card bottom under it.
       if (context.states[row.file]?.collapsed) return <div className="h-1" />;
@@ -577,14 +583,7 @@ function HunkHeaderRow({
         </span>
         <span className="shrink-0">{hunk.header}</span>
         {hunk.section && <span className="truncate text-subtle">{hunk.section}</span>}
-        {isSinceHunk(hunk) && (
-          <span
-            className="shrink-0 font-sans text-2xs text-subtle"
-            title={"A change you viewed was reworked since: red is how you viewed it, green how it is now.\nHold ⌥ for the diff against the base."}
-          >
-            since you viewed it
-          </span>
-        )}
+
         {/* Right edge: the source badge, then the eye, in the same column as the file's eye so a
             hunk or the whole file is one click from the same spot. */}
         <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
@@ -622,14 +621,19 @@ const LINE_TONE = {
 const HIDDEN_ABOVE = "inset 0 1px 0 rgb(var(--fg) / 0.16)";
 const HIDDEN_BELOW = "inset 0 -1px 0 rgb(var(--fg) / 0.16)";
 const FOCUS_EDGE = "inset 2px 0 0 rgb(var(--accent))";
+/** A line of a reopened block (story 211), under its label: the label's stripe runs down it. */
+const REOPENED_EDGE = "inset 3px 0 0 rgb(var(--warning) / 0.75)";
 
 function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; context: RowContext }) {
   const { line } = row;
   const tone = LINE_TONE[row.applied ? "applied" : row.foreign ? "foreign" : line.kind];
   const focused =
     row.hunk !== null && context.focus?.file === row.file && context.focus.hunk === row.hunk;
+  const block = blockOfLine(line);
+  const reopened = block !== null && !!context.reopened?.blocks[row.file]?.[block];
   const shadows = [
     focused && FOCUS_EDGE,
+    reopened && !focused && REOPENED_EDGE,
     row.removedAbove && HIDDEN_ABOVE,
     row.removedBelow && HIDDEN_BELOW,
   ].filter(Boolean);

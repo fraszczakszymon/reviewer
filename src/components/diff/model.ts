@@ -59,6 +59,9 @@ export type Row =
   /** `compact`: in a file shown in full, where the `@@` line would cut the code: no height, only
    * the hunk's eye over the right end of its first line. */
   | { type: "hunk"; key: string; file: number; hunk: number; compact?: boolean }
+  /** A reopened block's label, right above its lines (story 211; added by `withReopenedLabels` in
+   * `since.ts`). */
+  | { type: "reopened"; key: string; file: number; hunk: number | null; block: number }
   | {
       type: "line";
       key: string;
