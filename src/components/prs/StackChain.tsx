@@ -1,20 +1,24 @@
 /**
- * A followed PR's stack (story 214), in its header: a button after the title ("6/8 ▾", or just
- * "▾" for a PR on its own) opens the whole chain, base branch first and then each PR in the order
- * they build on each other. Each PR shows its #number, title, state (Draft, Open, Merged, Closed)
- * and where it stands with its reviewers, its branch (click to copy) and the branch it goes into.
- * Where the stack branches, the PRs on each branch are indented under the one they build on.
- * The PR you're in is highlighted ("you're here"). A followed PR opens on click; one not followed
- * has the follow eye (⌘-click follows the whole stack).
+ * A followed PR's stack (stories 214, 216), in its header: the title, with the stack icon and the
+ * PR's place in it ("6/8"), is a button opening the whole chain, a panel 80% of the window wide:
+ * the bottom PR's base branch, then each PR indented one step further than the PR it builds on
+ * (`↳`), so the chain reads as a tree. Where it splits, the PRs building on the same one sit at
+ * the same indent, each followed by its own branch. Each PR shows its #number, title, state
+ * (Draft, Open, Merged, Closed) and where it stands with its reviewers, its branch (click to copy)
+ * and the branch it goes into. The PR you're in is highlighted ("you're here"). A followed PR
+ * opens on click; one not followed has the follow eye (⌘-click follows the whole stack).
  *
- * ⌘↑ / ⌘↓ move to the previous / next followed PR of the chain, in the panel's order (towards
- * the base / away from it).
+ * **⌘↑ / ⌘↓** (`stackStep`) move along the tree, to followed PRs only: ⌘↑ to the PR this one
+ * builds on (the nearest followed one towards the base); ⌘↓ to one building on it: back down the
+ * branch you came up from with ⌘↑, else the first branch (the topmost in the panel). Other
+ * branches are a click away in the panel. With the panel open, it stays open on the PR you move
+ * to, so the highlight follows.
  *
  * The stack comes from the *cached* list of every open PR (the one the repository's PR tab and
  * Home show), read again whenever a list of the repository refreshes; a list cached before PRs
  * carried their review status is refreshed once. A PR not in it (merged, closed) is a chain of one.
  */
-import { ChevronDownIcon } from "@primer/octicons-react";
+import { ChevronDownIcon, GitBranchIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -22,6 +26,7 @@ import {
   type FollowedPr,
   type PrStackNode,
   type PullRequestRow,
+  type RepositoryId,
   type ReviewStatus,
 } from "../../lib/core";
 import { CopyChip } from "../pr/CopyChip";
@@ -49,8 +54,10 @@ export interface StackLinks {
 /** One PR of the chain, as the panel shows it. */
 export interface ChainEntry {
   number: number;
-  /** How far it's indented: one step per branching above it. */
+  /** Its level in the stack: 1 for the bottom PR, one more for each PR it builds on. */
   depth: number;
+  /** The PR it builds on; null for the bottom one. */
+  parent: number | null;
   title: string;
   state: FollowedPr["state"];
   isDraft: boolean;
@@ -66,7 +73,8 @@ export interface ChainEntry {
 export interface StackChain {
   /** The bottom PR's base branch. */
   baseRefName: string;
-  /** Base first, in the order the PRs build on each other (depth-first where it branches). */
+  /** In the order the PRs build on each other: depth-first, a branch's PRs before the next
+   * branch's. */
   entries: ChainEntry[];
   /** Open PRs of the stack not followed yet (following the whole stack follows these). */
   pending: number[];
@@ -138,6 +146,7 @@ function entryOf(
   row: PullRequestRow | undefined,
   number: number,
   depth: number,
+  parent: number | null,
 ): ChainEntry | null {
   const source = followed ?? row;
   if (!source) return null;
@@ -145,6 +154,7 @@ function entryOf(
   return {
     number,
     depth,
+    parent,
     title: source.title,
     state,
     isDraft: source.isDraft,
@@ -162,18 +172,17 @@ export function useStackChain(pr: FollowedPr, links: StackLinks | undefined): St
   const followedOf = (number: number) =>
     number === pr.number ? pr : (links?.followedOf?.(number) ?? null);
   if (!stack) {
-    const self = entryOf(pr, undefined, pr.number, 0);
+    const self = entryOf(pr, undefined, pr.number, 1, null);
     return { baseRefName: pr.baseRefName, entries: self ? [self] : [], pending: [] };
   }
   const entries: ChainEntry[] = [];
-  const walk = (node: PrStackNode, depth: number) => {
-    const entry = entryOf(followedOf(node.number), stack.rows.get(node.number), node.number, depth);
+  const walk = (node: PrStackNode, depth: number, parent: number | null) => {
+    const row = stack.rows.get(node.number);
+    const entry = entryOf(followedOf(node.number), row, node.number, depth, parent);
     if (entry) entries.push(entry);
-    // A linear chain stays flat; where it branches, each branch is indented.
-    const branching = node.children.length > 1;
-    for (const child of node.children) walk(child, branching ? depth + 1 : depth);
+    for (const child of node.children) walk(child, depth + 1, node.number);
   };
-  walk(stack.root, 0);
+  walk(stack.root, 1, null);
   const followedNumbers = links?.followedNumbers;
   return {
     baseRefName: stack.baseRefName,
@@ -182,70 +191,148 @@ export function useStackChain(pr: FollowedPr, links: StackLinks | undefined): St
   };
 }
 
-/** The followed PR `step` places from `number` in the chain (-1 towards the base); null if none. */
-export function followedNeighbour(chain: StackChain, number: number, step: 1 | -1): number | null {
-  const followed = chain.entries.filter((entry) => entry.followed);
-  const at = followed.findIndex((entry) => entry.number === number);
-  if (at < 0) return null;
-  return followed[at + step]?.number ?? null;
+/** Per repository and PR: the PR ⌘↑ last came up from, so ⌘↓ goes back down that branch. */
+const cameUpFrom = new Map<string, number>();
+const climbKey = (repositoryId: RepositoryId, number: number) => `${repositoryId}#${number}`;
+
+/**
+ * The followed PR ⌘↑ (`-1`) or ⌘↓ (`1`) moves to from `number` (see the module docs); null when
+ * there's none that way.
+ */
+export function stackStep(
+  chain: StackChain,
+  repositoryId: RepositoryId,
+  number: number,
+  direction: 1 | -1,
+): number | null {
+  const byNumber = new Map(chain.entries.map((entry) => [entry.number, entry]));
+  if (!byNumber.has(number)) return null;
+  if (direction === -1) {
+    for (let at = byNumber.get(number)?.parent ?? null; at !== null; at = byNumber.get(at)?.parent ?? null) {
+      const entry = byNumber.get(at);
+      if (entry?.followed) {
+        cameUpFrom.set(climbKey(repositoryId, at), number);
+        return at;
+      }
+    }
+    return null;
+  }
+  // Back down the branch ⌘↑ came up: the first followed PR on the way to where it came from.
+  const from = cameUpFrom.get(climbKey(repositoryId, number));
+  if (from !== undefined && isBelow(byNumber, from, number)) {
+    const path: number[] = [];
+    for (
+      let at: number | null = from;
+      at !== null && at !== number;
+      at = byNumber.get(at)?.parent ?? null
+    ) {
+      path.unshift(at);
+    }
+    const next = path.find((at) => byNumber.get(at)?.followed);
+    if (next !== undefined) return next;
+  }
+  // Else the first followed PR building on it, depth-first: the first branch's.
+  const at = chain.entries.findIndex((entry) => entry.number === number);
+  for (const entry of chain.entries.slice(at + 1)) {
+    if (!isBelow(byNumber, entry.number, number)) break;
+    if (entry.followed) return entry.number;
+  }
+  return null;
 }
 
-/** "6/8 ▾": the button after the title that opens the chain. */
-export function StackButton({
+/** Whether `number` builds (directly or not) on `ancestor`. */
+function isBelow(byNumber: Map<number, ChainEntry>, number: number, ancestor: number): boolean {
+  for (let at = byNumber.get(number)?.parent ?? null; at !== null; at = byNumber.get(at)?.parent ?? null) {
+    if (at === ancestor) return true;
+  }
+  return false;
+}
+
+/** The PR whose chain panel is open (`repository#number`), if any. */
+let openPanel: string | null = null;
+/** The PR a ⌘↑ / ⌘↓ move carries the open panel to: it opens its own on arrival. */
+let carriedPanel: string | null = null;
+
+/**
+ * Before ⌘↑ / ⌘↓ moves from `from` to `to`: if `from`'s panel is open, `to` opens its own when it
+ * shows, so the highlight follows where you are.
+ */
+export function carryStackPanel(repositoryId: RepositoryId, from: number, to: number) {
+  carriedPanel = openPanel === climbKey(repositoryId, from) ? climbKey(repositoryId, to) : null;
+}
+
+/**
+ * The title with the stack icon and the PR's place in it, one button opening the chain's panel.
+ * `active`: the PR's view is the one shown; a hidden view's panel closes.
+ */
+export function StackTitle({
   pr,
   chain,
   links,
+  active,
 }: {
   pr: FollowedPr;
   chain: StackChain;
   links?: StackLinks;
+  active: boolean;
 }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const position = chain.entries.findIndex((entry) => entry.number === pr.number);
   const stacked = chain.entries.length > 1;
+  const key = climbKey(pr.repositoryId, pr.number);
+  // A hidden view's panel closes; a view ⌘↑ / ⌘↓ landed on with the panel open opens its own.
+  useEffect(() => {
+    if (!active) setOpen(false);
+    else if (carriedPanel === key) {
+      carriedPanel = null;
+      setOpen(true);
+    }
+  }, [active, key]);
+  const shown = open && active;
+  useEffect(() => {
+    if (shown) openPanel = key;
+    else if (openPanel === key) openPanel = null;
+  }, [shown, key]);
+  const dismiss = () => setOpen(false);
   return (
     <>
       <button
         ref={button}
         type="button"
         aria-haspopup="dialog"
-        aria-expanded={!!anchor}
+        aria-expanded={shown}
         title={
           stacked
-            ? `The stack: ${chain.entries.length} PRs (⌘↑ / ⌘↓ move between the followed ones)`
-            : `#${pr.number}, its branch and the branch it goes into`
+            ? `${pr.title} #${pr.number}\nThe stack: ${chain.entries.length} PRs (⌘↑ / ⌘↓ move between the followed ones)`
+            : `${pr.title} #${pr.number}\nIts branch and the branch it goes into`
         }
-        onClick={() => setAnchor((open) => (open ? null : button.current))}
+        onClick={() => setOpen(!shown)}
         className={clsx(
-          "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted hover:bg-fg/10 hover:text-fg",
-          anchor && "bg-fg/10 text-fg",
+          "-ml-1 flex min-w-[6rem] shrink items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-fg/[0.07]",
+          shown && "bg-fg/[0.07]",
           focusRing,
         )}
       >
+        <h1 className="min-w-0 truncate text-base font-semibold">{pr.title}</h1>
         {stacked && (
-          <>
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted">
             <LayersIcon width={13} height={13} />
             <span className="tabular-nums">
               {position + 1}/{chain.entries.length}
             </span>
-          </>
+          </span>
         )}
-        <ChevronDownIcon size={14} />
+        <ChevronDownIcon size={14} className="shrink-0 text-muted" />
       </button>
-      {anchor && (
+      {shown && button.current && (
         <AnchoredPopover
-          anchor={anchor}
+          anchor={button.current}
           label="Stack"
-          onDismiss={() => setAnchor(null)}
-          className="max-h-[70vh] w-[34rem] max-w-[calc(100vw-2rem)] overflow-y-auto p-1.5"
+          onDismiss={dismiss}
+          className="max-h-[70vh] w-[80vw] overflow-y-auto p-1.5"
         >
-          <ChainPanel
-            pr={pr}
-            chain={chain}
-            links={links}
-            onOpened={() => setAnchor(null)}
-          />
+          <ChainPanel pr={pr} chain={chain} links={links} onOpened={dismiss} />
         </AnchoredPopover>
       )}
     </>
@@ -265,14 +352,14 @@ function ChainPanel({
 }) {
   return (
     <div className="text-xs">
-      <div className="flex items-center gap-2 px-2 pb-1.5 pt-1 text-subtle">
+      <div className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-muted">
+        <GitBranchIcon size={12} />
         <span className="font-mono">{chain.baseRefName}</span>
-        <span>base</span>
         {chain.entries.length > 1 && (
-          <span className="ml-auto flex items-center gap-1">
+          <span className="ml-auto flex items-center gap-1 text-subtle">
             <Kbd>⌘↑</Kbd>
             <Kbd>⌘↓</Kbd>
-            followed PRs
+            move between followed PRs
           </span>
         )}
       </div>
@@ -337,7 +424,7 @@ function ChainRow({
     }
   };
   return (
-    <li style={{ paddingLeft: entry.depth * 16 }}>
+    <li>
       <div
         role={opens ? "button" : undefined}
         tabIndex={opens ? 0 : undefined}
@@ -350,8 +437,9 @@ function ChainRow({
             open();
           }
         }}
+        style={{ paddingLeft: 8 + (entry.depth - 1) * 20 }}
         className={clsx(
-          "space-y-1 rounded-md px-2 py-1.5",
+          "flex min-w-0 items-center gap-2 rounded-md py-1.5 pr-2",
           current
             ? "bg-accent/10 shadow-[inset_2px_0_0_rgb(var(--accent))]"
             : opens
@@ -360,60 +448,72 @@ function ChainRow({
           opens && focusRing,
         )}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={clsx(
-              "shrink-0 font-mono tabular-nums",
-              current ? "font-semibold text-accent" : entry.followed ? "text-fg" : "text-muted",
-            )}
-          >
-            #{entry.number}
-          </span>
-          <span
-            className={clsx(
-              "min-w-0 flex-1 truncate text-[13px]",
-              current ? "font-medium text-fg" : entry.followed ? "text-fg" : "text-muted",
-            )}
-            title={entry.title}
-          >
-            {entry.title}
-          </span>
-          <StateBadge entry={entry} />
+        <span aria-hidden="true" className="shrink-0 text-subtle">
+          ↳
+        </span>
+        <span
+          className={clsx(
+            "shrink-0 font-mono tabular-nums",
+            current ? "font-semibold text-accent" : entry.followed ? "text-fg" : "text-muted",
+          )}
+        >
+          #{entry.number}
+        </span>
+        <span
+          className={clsx(
+            "min-w-0 flex-1 truncate text-[13px]",
+            current ? "font-medium text-fg" : entry.followed ? "text-fg" : "text-muted",
+          )}
+          title={entry.title}
+        >
+          {entry.title}
+        </span>
+        <StateBadge entry={entry} />
+        <span className="flex w-3.5 shrink-0 justify-center">
           {entry.reviewStatus && (
-            <span title={REVIEW_LABEL[entry.reviewStatus]} className="shrink-0">
+            <span title={REVIEW_LABEL[entry.reviewStatus]}>
               <ReviewMark status={entry.reviewStatus} size={12} />
             </span>
           )}
-          {!entry.followed && links && (
-            <FollowEye
-              number={entry.number}
-              followed={false}
-              size={14}
-              stackSize={links.onFollowMany ? chain.pending.length : 1}
-              progress={following}
-              disabled={following !== null}
-              onFollow={(wholeStack) => void follow(wholeStack)}
-            />
+        </span>
+        {/* Its branch, then the branch it goes into: each truncates on its own. */}
+        <span
+          className="flex min-w-0 max-w-[30%] shrink-[2] overflow-hidden"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <CopyChip
+            text={entry.headRefName}
+            title={`${entry.head}\nClick to copy`}
+            className="max-w-full bg-accent/10 text-[11px] text-accent hover:bg-accent/20"
+          >
+            {entry.head}
+          </CopyChip>
+        </span>
+        <span className="shrink-0 text-subtle">into</span>
+        <span
+          className="min-w-0 max-w-[20%] shrink-[3] truncate font-mono text-[11px] text-muted"
+          title={entry.baseRefName}
+        >
+          {entry.baseRefName}
+        </span>
+        <span className="flex w-[4.5rem] shrink-0 justify-end">
+          {current ? (
+            <span className="font-medium text-accent">you're here</span>
+          ) : (
+            !entry.followed &&
+            links && (
+              <FollowEye
+                number={entry.number}
+                followed={false}
+                size={14}
+                stackSize={links.onFollowMany ? chain.pending.length : 1}
+                progress={following}
+                disabled={following !== null}
+                onFollow={(wholeStack) => void follow(wholeStack)}
+              />
+            )
           )}
-        </div>
-        <div className="flex min-w-0 items-center gap-1.5 pl-[calc(1ch*5)] font-mono text-[11px]">
-          <span onClick={(event) => event.stopPropagation()} className="min-w-0">
-            <CopyChip
-              text={entry.headRefName}
-              title={`${entry.head}\nClick to copy`}
-              className="max-w-[18rem] bg-accent/10 text-accent hover:bg-accent/20"
-            >
-              {entry.head}
-            </CopyChip>
-          </span>
-          <span className="shrink-0 font-sans text-subtle">into</span>
-          <span className="min-w-0 truncate text-muted" title={entry.baseRefName}>
-            {entry.baseRefName}
-          </span>
-          {current && (
-            <span className="ml-auto shrink-0 font-sans font-medium text-accent">you're here</span>
-          )}
-        </div>
+        </span>
       </div>
     </li>
   );

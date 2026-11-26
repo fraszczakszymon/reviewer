@@ -56,9 +56,9 @@ export function usePrRefresh(pr: FollowedPr, onSynced?: () => void): PrRefresh {
 }
 
 /**
- * The header of a followed PR, shared by all its tabs (story 214): back, the title, the stack
- * button (`stack`: the chain's dropdown), state, the PR's branch, the pinned revision, then the
- * PR's own buttons and "⋯" (the PR's menu: Refresh, Open on GitHub ⌘T, Copy Link, Clear My
+ * The header of a followed PR, shared by all its tabs (stories 214, 216): back, the title (`title`:
+ * with the stack, a button opening the chain), state, the PR's branch, the pinned revision, then
+ * the PR's own buttons and "⋯" (the PR's menu: Refresh, Open on GitHub ⌘T, Copy Link, Clear My
  * Review, Unfollow; story 206). Also the window's drag region.
  */
 export function PrHeader({
@@ -68,11 +68,11 @@ export function PrHeader({
   onClearReview,
   refresh,
   actions,
-  stack,
+  title,
 }: {
   pr: FollowedPr;
-  /** After the title: the stack's button and dropdown. */
-  stack?: ReactNode;
+  /** In the title's place: the title as the stack's button. */
+  title?: ReactNode;
   onBack: () => void;
   onUnfollow: () => void;
   /** Clears your review of the PR (asks first). */
@@ -95,13 +95,14 @@ export function PrHeader({
       <IconButton label="Back (Esc)" onClick={onBack} className="-ml-1">
         <BackIcon />
       </IconButton>
-      <h1
-        className="min-w-[6rem] shrink cursor-default truncate text-base font-semibold"
-        title={`${pr.title} #${pr.number}`}
-      >
-        {pr.title}
-      </h1>
-      {stack}
+      {title ?? (
+        <h1
+          className="min-w-[6rem] shrink cursor-default truncate text-base font-semibold"
+          title={`${pr.title} #${pr.number}`}
+        >
+          {pr.title}
+        </h1>
+      )}
       <PrStateBadge pr={pr} />
       {roomy && <HeadBranchChip pr={pr} />}
       {roomy && <PinnedRevisionChip pr={pr} />}

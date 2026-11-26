@@ -22,7 +22,13 @@ import type { ThreadsSource } from "../threads/useThreads";
 import { usePrOutbox } from "../outbox/store";
 import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
-import { StackButton, followedNeighbour, useStackChain, type StackLinks } from "./StackChain";
+import {
+  StackTitle,
+  carryStackPanel,
+  stackStep,
+  useStackChain,
+  type StackLinks,
+} from "./StackChain";
 import { isEditable } from "../diff/ReviewStream";
 
 /**
@@ -234,9 +240,10 @@ export function FollowedPrView({
         !isEditable(event.target)
       ) {
         const { chain, stackLinks, pr } = latestChain.current;
-        const next = followedNeighbour(chain, pr.number, event.key === "ArrowUp" ? -1 : 1);
+        const next = stackStep(chain, pr.repositoryId, pr.number, event.key === "ArrowUp" ? -1 : 1);
         if (next === null || !stackLinks) return;
         event.preventDefault();
+        carryStackPanel(pr.repositoryId, pr.number, next);
         stackLinks.onOpen(next);
       } else if (
         event.metaKey &&
@@ -309,7 +316,7 @@ export function FollowedPrView({
         onUnfollow={onUnfollow}
         onClearReview={onClearReview}
         refresh={refresh}
-        stack={<StackButton pr={pr} chain={chain} links={stackLinks} />}
+        title={<StackTitle pr={pr} chain={chain} links={stackLinks} active={active} />}
         actions={
           <>
             {/* Ticket 16: drafts left on a merged or closed PR, and drafts waiting for triage. */}
