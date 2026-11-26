@@ -4,9 +4,10 @@
  * the bottom PR's base branch, then each PR indented one step further than the PR it builds on
  * (`↳`), so the chain reads as a tree. Where it splits, the PRs building on the same one sit at
  * the same indent, each followed by its own branch. Each PR shows its #number, title, state
- * (Draft, Open, Merged, Closed) and where it stands with its reviewers, its branch (click to copy)
- * and the branch it goes into. The PR you're in is highlighted ("you're here"). A followed PR
- * opens on click; one not followed has the follow eye (⌘-click follows the whole stack).
+ * (Draft, Open, Merged, Closed) and where it stands with its reviewers, and its branch (click to
+ * copy); the branch it goes into is the row it hangs from. The PR you're in is highlighted. A
+ * followed PR opens on click; one not followed has the follow eye (⌘-click follows the whole
+ * stack).
  *
  * **⌘↑ / ⌘↓** (`stackStep`) move along the tree, to followed PRs only: ⌘↑ to the PR this one
  * builds on (the nearest followed one towards the base); ⌘↓ to one building on it: back down the
@@ -305,7 +306,7 @@ export function StackTitle({
         title={
           stacked
             ? `${pr.title} #${pr.number}\nThe stack: ${chain.entries.length} PRs (⌘↑ / ⌘↓ move between the followed ones)`
-            : `${pr.title} #${pr.number}\nIts branch and the branch it goes into`
+            : `${pr.title} #${pr.number}\nIts branch and its base`
         }
         onClick={() => setOpen(!shown)}
         className={clsx(
@@ -476,9 +477,9 @@ function ChainRow({
             </span>
           )}
         </span>
-        {/* Its branch, then the branch it goes into: each truncates on its own. */}
+        {/* Its branch (the one it goes into is the row above: the chain says it). */}
         <span
-          className="flex min-w-0 max-w-[30%] shrink-[2] overflow-hidden"
+          className="flex min-w-0 max-w-[35%] shrink-[2] overflow-hidden"
           onClick={(event) => event.stopPropagation()}
         >
           <CopyChip
@@ -489,29 +490,17 @@ function ChainRow({
             {entry.head}
           </CopyChip>
         </span>
-        <span className="shrink-0 text-subtle">into</span>
-        <span
-          className="min-w-0 max-w-[20%] shrink-[3] truncate font-mono text-[11px] text-muted"
-          title={entry.baseRefName}
-        >
-          {entry.baseRefName}
-        </span>
-        <span className="flex w-[4.5rem] shrink-0 justify-end">
-          {current ? (
-            <span className="font-medium text-accent">you're here</span>
-          ) : (
-            !entry.followed &&
-            links && (
-              <FollowEye
-                number={entry.number}
-                followed={false}
-                size={14}
-                stackSize={links.onFollowMany ? chain.pending.length : 1}
-                progress={following}
-                disabled={following !== null}
-                onFollow={(wholeStack) => void follow(wholeStack)}
-              />
-            )
+        <span className="flex w-5 shrink-0 justify-end">
+          {!entry.followed && links && (
+            <FollowEye
+              number={entry.number}
+              followed={false}
+              size={14}
+              stackSize={links.onFollowMany ? chain.pending.length : 1}
+              progress={following}
+              disabled={following !== null}
+              onFollow={(wholeStack) => void follow(wholeStack)}
+            />
           )}
         </span>
       </div>

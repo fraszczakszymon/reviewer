@@ -272,19 +272,23 @@ export function BranchChips({ pr }: { pr: FollowedPr }) {
   );
 }
 
-/** The revision under review, named by its short head commit. */
+/**
+ * The revision under review, named by its short head commit; clicking copies the whole hash. A
+ * chip of its own (not a badge in a span), so it lines up with the state badge and branch chip.
+ */
 export function PinnedRevisionChip({ pr }: { pr: FollowedPr }) {
   const pinned = pr.pinnedRevision;
   const name = revisionName(pinned, pr.latest);
   return (
-    <span
-      className="shrink-0"
-      title={`You're reviewing revision ${name}\nhead ${pinned.headOid}\nbase ${pinned.baseOid}\nmerge base ${pinned.mergeBaseOid}`}
+    <CopyChip
+      text={pinned.headOid}
+      title={`You're reviewing revision ${name}\nhead ${pinned.headOid}\nbase ${pinned.baseOid}\nmerge base ${pinned.mergeBaseOid}\nClick to copy the head commit`}
+      className="shrink-0 bg-accent/15 font-medium text-accent hover:bg-accent/25"
     >
-      <Badge tone="accent" className="font-mono">
+      <span className="inline-flex items-center gap-1">
         <PinIcon width={11} height={11} />
         {name}
-      </Badge>
-    </span>
+      </span>
+    </CopyChip>
   );
 }
