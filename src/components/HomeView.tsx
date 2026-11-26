@@ -1,10 +1,10 @@
 /**
  * The home screen: every open PR of every added repository, one section per repository (the same
  * rows, stacks and actions as a repository's list), with a filter on titles, the lists' filter
- * toggles (Show drafts, Assigned to me, Unassigned, Mine) and Refresh (spinning while any list
- * refreshes, story 208). It opens from the sidebar's Home button
- * and is where the app starts when no PR was open at the last quit. The repositories themselves
- * are managed from the sidebar's Repositories button.
+ * toggles (Show drafts, Only drafts, Awaiting my review, Unassigned, Mine, Approved) and Refresh
+ * (spinning while any list refreshes, story 208). It opens from the sidebar's Home button and is
+ * where the app starts when no PR was open at the last quit. The repositories themselves are
+ * managed from the sidebar's Repositories button.
  *
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.

@@ -5,7 +5,6 @@ import {
   InboxIcon,
   IssueDraftIcon,
   PencilIcon,
-  PersonIcon,
 } from "@primer/octicons-react";
 import { ToolbarIconButton } from "../diff/toolbarControls";
 import { RepositoryNumber } from "../repositoryShortcuts";
@@ -65,9 +64,9 @@ import { useFollowedPrsOf } from "./sync";
 // ─── Remembered preferences ─────────────────────────────────────────────────
 
 /** The lists' filters, one set for every repository (Home and each repository's list): drafts
- * shown, only PRs assigned to you, only PRs assigned to nobody, only PRs you opened. */
+ * shown, only drafts, only PRs awaiting your review, only PRs assigned to nobody, only PRs you
+ * opened, only approved PRs. */
 const SHOW_DRAFTS_KEY = "reviewer.prList.showDrafts";
-const ASSIGNED_TO_ME_KEY = "reviewer.prList.assignedToMe";
 const UNASSIGNED_KEY = "reviewer.prList.unassigned";
 const MINE_KEY = "reviewer.prList.mine";
 const DRAFTS_ONLY_KEY = "reviewer.prList.draftsOnly";
@@ -141,7 +140,6 @@ function useFoldedListStacks(): [ReadonlySet<string>, (key: string, fold: boolea
 export function useListFilters() {
   const [drafts, setDraftsFlag] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
   const [draftsOnly, setDraftsOnlyFlag] = useRememberedFlag(DRAFTS_ONLY_KEY, false);
-  const [assigned, setAssignedFlag] = useRememberedFlag(ASSIGNED_TO_ME_KEY, false);
   const [unassigned, setUnassignedFlag] = useRememberedFlag(UNASSIGNED_KEY, false);
   const [mine, setMine] = useRememberedFlag(MINE_KEY, false);
   const [approved, setApprovedFlag] = useRememberedFlag(APPROVED_KEY, false);
@@ -155,16 +153,9 @@ export function useListFilters() {
     setDraftsOnlyFlag(on);
     if (on) setDraftsFlag(true);
   };
-  // Assigned to me and Unassigned exclude each other, as do Approved and Awaiting my review
-  // (which is never approved): turning one on turns the other off.
-  const setAssigned = (on: boolean) => {
-    setAssignedFlag(on);
-    if (on) setUnassignedFlag(false);
-  };
-  const setUnassigned = (on: boolean) => {
-    setUnassignedFlag(on);
-    if (on) setAssignedFlag(false);
-  };
+  // Approved and Awaiting my review (which is never approved) exclude each other: turning one on
+  // turns the other off. (Awaiting my review took Assigned to me's place, story 219.)
+  const setUnassigned = setUnassignedFlag;
   const setApproved = (on: boolean) => {
     setApprovedFlag(on);
     if (on) setAwaitingFlag(false);
@@ -178,7 +169,6 @@ export function useListFilters() {
   const setOnly = (on: ReadonlySet<NarrowingFilter>) => {
     setDraftsFlag(true);
     setDraftsOnlyFlag(on.has("draftsOnly"));
-    setAssignedFlag(on.has("assigned"));
     setUnassignedFlag(on.has("unassigned"));
     setMine(on.has("mine"));
     setApprovedFlag(on.has("approved"));
@@ -189,8 +179,6 @@ export function useListFilters() {
     setDrafts,
     draftsOnly,
     setDraftsOnly,
-    assigned,
-    setAssigned,
     unassigned,
     setUnassigned,
     mine,
@@ -206,7 +194,6 @@ export function useListFilters() {
 /** The filters that narrow a list (Show drafts only widens it). */
 export type NarrowingFilter =
   | "draftsOnly"
-  | "assigned"
   | "unassigned"
   | "mine"
   | "approved"
@@ -216,7 +203,6 @@ export type NarrowingFilter =
 export function narrowingOn(filters: ReturnType<typeof useListFilters>): Set<NarrowingFilter> {
   const on = new Set<NarrowingFilter>();
   if (filters.draftsOnly) on.add("draftsOnly");
-  if (filters.assigned) on.add("assigned");
   if (filters.unassigned) on.add("unassigned");
   if (filters.mine) on.add("mine");
   if (filters.approved) on.add("approved");
@@ -244,9 +230,10 @@ export interface ListSummary {
 }
 
 /**
- * The filters as toolbar toggles, blue while on: Show drafts, Only drafts, Assigned to me,
- * Unassigned, Opened by me, Approved, Awaiting my review (story 217). They apply to every
- * repository; a PR other PRs are stacked on still shows, dimmed.
+ * The filters as toolbar toggles, blue while on: Show drafts, Only drafts, Awaiting my review
+ * (assigned to me or my review requested, not approved yet, not mine: it took Assigned to me's
+ * place), Unassigned, Opened by me, Approved (stories 217, 219). They apply to every repository;
+ * a PR other PRs are stacked on still shows, dimmed.
  */
 export function ListFilterToggles() {
   const filters = useListFilters();
@@ -269,12 +256,12 @@ export function ListFilterToggles() {
         <IssueDraftIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
-        label="Assigned to me"
-        aria-pressed={filters.assigned}
-        active={filters.assigned}
-        onClick={() => filters.setAssigned(!filters.assigned)}
+        label="Awaiting my review: assigned to me or my review requested, not approved yet (not mine)"
+        aria-pressed={filters.awaiting}
+        active={filters.awaiting}
+        onClick={() => filters.setAwaiting(!filters.awaiting)}
       >
-        <PersonIcon size={14} />
+        <CodeReviewIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
         label="Unassigned"
@@ -300,14 +287,6 @@ export function ListFilterToggles() {
       >
         <CheckCircleIcon size={14} />
       </ToolbarIconButton>
-      <ToolbarIconButton
-        label="Awaiting my review: assigned to me or my review requested, not approved yet (not mine)"
-        aria-pressed={filters.awaiting}
-        active={filters.awaiting}
-        onClick={() => filters.setAwaiting(!filters.awaiting)}
-      >
-        <CodeReviewIcon size={14} />
-      </ToolbarIconButton>
     </span>
   );
 }
@@ -316,7 +295,6 @@ export function ListFilterToggles() {
 function emptyText(
   query: string,
   filters: {
-    assigned: boolean;
     unassigned: boolean;
     mine: boolean;
     draftsOnly: boolean;
@@ -326,13 +304,12 @@ function emptyText(
   hiddenDrafts: number,
   viewerLogin: string | null,
 ): string {
-  if ((filters.assigned || filters.mine || filters.awaiting) && !viewerLogin) {
-    return "Assigned to me, Opened by me and Awaiting my review work once Reviewer has reached GitHub to learn your login.";
+  if ((filters.mine || filters.awaiting) && !viewerLogin) {
+    return "Opened by me and Awaiting my review work once Reviewer has reached GitHub to learn your login.";
   }
   const narrowed = [
     query.trim() && `matches “${query.trim()}”`,
     filters.draftsOnly && "is a draft",
-    filters.assigned && "is assigned to you",
     filters.unassigned && "is assigned to nobody",
     filters.mine && "was opened by you",
     filters.approved && "is approved",
@@ -624,7 +601,6 @@ export function PullRequestList({
         matchesQuery(row, words) &&
         (!filters.draftsOnly || row.isDraft) &&
         (!filters.mine || row.byViewer) &&
-        (!filters.assigned || facts.assignedToViewer) &&
         (!filters.unassigned || row.assignees.length === 0) &&
         (!filters.approved || row.reviewStatus === "approved") &&
         (!filters.awaiting || facts.awaitingViewer)
@@ -646,7 +622,6 @@ export function PullRequestList({
     query,
     filters.draftsOnly,
     filters.mine,
-    filters.assigned,
     filters.unassigned,
     filters.approved,
     filters.awaiting,
