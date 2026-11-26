@@ -9,7 +9,6 @@
 <style>
 :root {
   --bg: #0d0e12;
-  --bg-2: #13151b;
   --card: #181a21;
   --card-2: #1f222b;
   --line: rgba(255, 255, 255, 0.08);
@@ -20,9 +19,6 @@
   --accent: #3d8bff;
   --accent-2: #7aa9ff;
   --green: #36c870;
-  --red: #ff6961;
-  --orange: #ffb340;
-  --purple: #ab7df8;
   --radius: 14px;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
@@ -76,7 +72,7 @@ nav .links a { color: var(--muted); }
 nav .links a:hover { color: var(--fg); text-decoration: none; }
 
 /* ── Hero ────────────────────────────────────────────────────────── */
-.hero { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 48px; align-items: center; padding: 40px 0 80px; }
+.hero { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 48px; align-items: center; padding: 40px 0 80px; }
 .eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 12px; }
 .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: ping 2.4s infinite; }
 @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(54, 200, 112, 0.6); } 70%, 100% { box-shadow: 0 0 0 8px rgba(54, 200, 112, 0); } }
@@ -89,13 +85,10 @@ h1 .grad { background: linear-gradient(100deg, #9cc2ff, #c7a8ff 55%, #8ee3b0); -
 .btn.primary { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 8px 30px -8px rgba(61,139,255,.7); }
 .btn.primary:hover { background: #2f7cf0; }
 .meta { margin-top: 22px; font-size: 13px; color: var(--subtle); display: flex; gap: 16px; flex-wrap: wrap; }
-.caption { margin: 14px 4px 0; font-size: 13px; color: var(--subtle); text-align: center; }
-.caption .kbd { font-size: 11px; }
 
 /* ── Sections ────────────────────────────────────────────────────── */
 section.feature { padding: 70px 0; border-top: 1px solid var(--line); }
-.feature-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 56px; align-items: center; }
-.feature-grid.flip { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.feature-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
 .feature-grid.flip > :first-child { order: 2; }
 .num { font-family: var(--mono); font-size: 13px; color: var(--subtle); letter-spacing: .08em; }
 .icon-badge { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; margin: 12px 0 14px; background: linear-gradient(140deg, rgba(61,139,255,.25), rgba(171,125,248,.18)); border: 1px solid var(--line-2); }
@@ -108,8 +101,9 @@ ul.points li::before { content: ""; flex: none; width: 6px; height: 6px; border-
 ul.points b { color: var(--fg); font-weight: 600; }
 .kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: var(--fg); background: rgba(255,255,255,.04); white-space: nowrap; }
 code { font-family: var(--mono); font-size: .9em; }
-.stage-cap { font-size: 13px; color: var(--subtle); margin: 0 0 12px; }
 .slot { position: relative; min-width: 0; }
+.caption { margin: 14px 4px 0; font-size: 14px; line-height: 1.5; color: var(--muted); text-align: center; }
+.caption .kbd { font-size: 11px; }
 
 /* A key legend over a mock: lights up as the animation presses it. */
 .keys { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -129,7 +123,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .app svg.i { width: 14px; height: 14px; flex: none; display: block; }
 .app svg.i16 { width: 16px; height: 16px; flex: none; display: block; }
 .app svg.i12 { width: 12px; height: 12px; flex: none; display: block; }
-.c-fg { color: rgb(var(--tf)); } .c-muted { color: rgb(var(--tm)); } .c-subtle { color: rgb(var(--ts)); }
+.c-muted { color: rgb(var(--tm)); } .c-subtle { color: rgb(var(--ts)); }
 .c-ok { color: rgb(var(--ok)); } .c-dg { color: rgb(var(--dg)); } .c-wn { color: rgb(var(--wn)); } .c-ac { color: rgb(var(--ac)); }
 .mono { font-family: var(--mono); }
 .tnum { font-variant-numeric: tabular-nums; }
@@ -140,26 +134,15 @@ code { font-family: var(--mono); font-size: .9em; }
 .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 14px; font-weight: 500; white-space: nowrap; flex: none; }
 .badge.ok { background: rgb(var(--ok) / .15); color: rgb(var(--ok)); }
 .badge.nt { background: rgb(var(--tf) / .06); color: rgb(var(--tm)); }
-.chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 14px; background: rgb(var(--ac) / .1); color: rgb(var(--ac)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: none; }
 .kc { font-family: var(--mono); font-size: 10px; line-height: 14px; border: 1px solid rgb(var(--sp)); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: rgb(var(--tm)); }
 
-/* PR header (PrHeader), tab strip (PrTabStrip), viewer toolbar (ViewerToolbar). */
+/* PR header (PrHeader) and the viewer toolbar (ViewerToolbar). */
 .prh { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-bottom: 1px solid rgb(var(--sp)); }
 .prh .lights { margin-right: 10px; }
-.ttl { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 4px; margin-left: -4px; border-radius: 6px; transition: background .2s; }
+.ttl { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 4px; margin-left: -4px; border-radius: 6px; }
 .ttl.open { background: rgb(var(--tf) / .07); }
 .ttl b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ttl .pos { display: flex; align-items: center; gap: 4px; font-size: 11px; color: rgb(var(--tm)); flex: none; }
-.prh .end { margin-left: auto; display: flex; align-items: center; gap: 8px; padding-left: 8px; }
-.tabs { display: flex; align-items: stretch; height: 36px; padding: 0 16px 0 12px; border-bottom: 1px solid rgb(var(--sp)); }
-.tab { display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; color: rgb(var(--tm)); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.tab.on { color: rgb(var(--tf)); font-weight: 500; border-color: rgb(var(--ac)); }
-.tab .n { border-radius: 999px; background: rgb(var(--tf) / .08); padding: 0 6px; font-size: 10px; line-height: 13px; color: rgb(var(--tm)); }
-.tabs .slot2 { margin-left: auto; display: flex; align-items: center; gap: 8px; padding-left: 12px; }
-.seg { display: flex; padding: 2px; border-radius: 6px; background: rgb(var(--tf) / .06); }
-.seg span { width: 26px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: rgb(var(--tm)); }
-.seg span.on { background: rgb(var(--rs)); color: rgb(var(--tf)); box-shadow: 0 1px 2px rgba(0,0,0,.3); }
-.tb { width: 28px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: rgb(var(--tf) / .06); color: rgb(var(--tm)); }
 .vbar { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 16px; border-bottom: 1px solid rgb(var(--sp)); font-size: 11px; line-height: 14px; }
 .vbar .left { display: flex; align-items: center; gap: 8px; }
 .vbar .meter { margin-left: auto; display: flex; align-items: center; gap: 6px; color: rgb(var(--tm)); }
@@ -167,27 +150,23 @@ code { font-family: var(--mono); font-size: .9em; }
 .ring circle { fill: none; stroke-width: 2.2; }
 .ring .track { stroke: rgb(var(--tf) / .14); }
 .ring .bar { stroke: rgb(var(--ac)); stroke-linecap: round; stroke-dasharray: 40.84; stroke-dashoffset: 40.84; transition: stroke-dashoffset .5s ease, stroke .3s; }
-.ring.done .bar { stroke: rgb(var(--ok)); }
 
 /* The diff stream (rows.tsx). */
 .stream { position: relative; overflow: hidden; background: rgb(var(--w)); }
-.stream-in { position: relative; padding-bottom: 260px; transition: transform .35s ease; }
-.fh { margin: 8px 16px 0; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 4px; background: rgb(var(--sf)); border: 1px solid rgb(var(--sp)); border-radius: 6px 6px 0 0; font-size: 12px; }
+.stream-in { position: relative; padding-bottom: 260px; transition: transform .45s ease, opacity .35s; }
+.fh { margin: 8px 16px 0; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 4px; background: rgb(var(--sf)); border: 1px solid rgb(var(--sp)); border-radius: 6px 6px 0 0; font-size: 12px; transition: border-radius .3s; }
 .fcard.collapsed .fh { border-radius: 6px; }
 .fh.pinned { box-shadow: 0 2px 4px rgb(0 0 0 / .2); }
 .fh .chev { color: rgb(var(--tm)); }
-.fh .chev svg { transition: transform .15s; transform: rotate(90deg); }
+.fh .chev svg { transition: transform .2s; transform: rotate(90deg); }
 .fcard.collapsed .fh .chev svg { transform: none; }
 .st { width: 12px; flex: none; text-align: center; font: 600 11px var(--mono); }
-.st-M { color: rgb(var(--wn)); } .st-A { color: rgb(var(--ok)); } .st-D { color: rgb(var(--dg)); } .st-R { color: rgb(var(--ac)); }
+.st-M { color: rgb(var(--wn)); } .st-A { color: rgb(var(--ok)); }
 .fh .path { font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .fh .cnt { font: 11px var(--mono); flex: none; }
 .fh .end { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 .hk { margin-left: 4px; font-size: 11px; color: rgb(var(--ts)); font-variant-numeric: tabular-nums; }
 .hk.done { color: rgb(var(--ok)); }
-.hbtn { height: 24px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 4px; font-size: 11px; font-weight: 500; color: rgb(var(--tm)); transition: all .2s; }
-.hbtn.on { background: rgb(var(--ac) / .15); color: rgb(var(--ac)); }
-.hbtn.off { color: rgb(var(--ts)); opacity: .6; }
 .eye { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; color: rgb(var(--tm)); flex: none; }
 .eye.a { color: rgb(var(--ts)); }
 .eye.p { color: rgb(var(--ac)); }
@@ -197,30 +176,32 @@ code { font-family: var(--mono); font-size: .9em; }
 .eye .half svg:last-child { clip-path: inset(0 0 0 50%); }
 .fb { margin: 0 16px; border-left: 1px solid rgb(var(--sp)); border-right: 1px solid rgb(var(--sp)); }
 .fcap { margin: 0 16px; height: 4px; border: 1px solid rgb(var(--sp)); border-top: 0; border-radius: 0 0 6px 6px; }
-.fcard.collapsed .fb, .fcard.collapsed .fcap { display: none; }
+/* A file folding away once its last hunk is viewed. */
+.fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .5s ease; }
+.fold > div { min-height: 0; overflow: hidden; }
+.fcard.collapsed .fold { grid-template-rows: 0fr; }
 .gap { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px 0 8px; background: rgb(var(--ac) / .04); font-size: 11px; color: rgb(var(--tm)); }
 .gap .ib { width: 22px; height: 22px; }
-.hh { display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 8px; font: 11px var(--mono); background: rgb(var(--ac) / .06); color: rgb(var(--tm)); }
+.hh { display: flex; align-items: center; gap: 8px; height: 28px; padding-right: 8px; font: 11px var(--mono); background: rgb(var(--ac) / .06); color: rgb(var(--tm)); transition: background-color .4s, color .4s; }
 .hh .hs { min-width: 32px; flex: none; }
 .hh > span:nth-child(2) { flex: none; white-space: nowrap; }
 .hh .sec { color: rgb(var(--ts)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .hh .end { margin-left: auto; padding-left: 8px; display: flex; align-items: center; }
 .hunk.applied .hh { background: rgb(var(--tf) / .03); color: rgb(var(--ts)); }
 .hunk.focus .hh { background: rgb(var(--ac) / .15); color: rgb(var(--tf)); box-shadow: inset 2px 0 0 rgb(var(--ac)); }
-.ln { display: flex; min-height: 20px; font: 12px/20px var(--mono); }
-.ln .g { width: 44px; flex: none; padding-right: 8px; text-align: right; color: rgb(var(--ts)); }
-.ln .s { width: 20px; flex: none; text-align: center; color: rgb(var(--ts)); }
+.ln { display: flex; min-height: 20px; max-height: 100px; overflow: hidden; font: 12px/20px var(--mono); transition: background-color .7s, max-height .5s ease, min-height .5s ease, opacity .4s; }
+.ln .g { width: 44px; flex: none; padding-right: 8px; text-align: right; color: rgb(var(--ts)); transition: background-color .7s, color .7s; }
+.ln .s { width: 20px; flex: none; text-align: center; color: rgb(var(--ts)); transition: color .5s; }
 .ln code { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 12px; font: inherit; color: rgb(var(--tf)); }
 .ln.a { background: rgb(var(--ok) / .09); } .ln.a .g { background: rgb(var(--ok) / .14); color: rgb(var(--ok) / .8); }
 .ln.r { background: rgb(var(--dg) / .08); } .ln.r .g { background: rgb(var(--dg) / .13); color: rgb(var(--dg) / .8); }
 .hunk.focus .ln { box-shadow: inset 2px 0 0 rgb(var(--ac)); }
 /* A viewed ("applied") hunk reads as the resulting code: removed lines go, a hairline marks where. */
 .hunk.applied .ln.a { background: rgb(var(--tf) / .035); }
-.hunk.applied .ln.a .g { background: none; color: rgb(var(--ts)); }
+.hunk.applied .ln.a .g { background: transparent; color: rgb(var(--ts)); }
 .hunk.applied .ln.a .s { color: transparent; }
-.hunk.applied .ln.r { display: none; }
+.hunk.applied .ln.r { max-height: 0; min-height: 0; opacity: 0; }
 .hunk.applied .ln.r + .ln:not(.r) { box-shadow: inset 0 1px 0 rgb(var(--tf) / .16); }
-.hunk.applied .ln.rb { box-shadow: inset 0 -1px 0 rgb(var(--tf) / .16); }
 /* Syntax colours (diff.css, dark). */
 .kw { color: #ff7b72; } .stg { color: #a5d6ff; } .nu { color: #79c0ff; } .fn { color: #d2a8ff; } .ty { color: #ffa657; } .cm { color: #8b949e; }
 mark.fm { background: rgb(255 212 0 / .3); color: inherit; border-radius: 2px; }
@@ -241,7 +222,7 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .lgc { border-radius: 4px; padding: 1px 6px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .lgc.u { background: rgb(var(--ac) / .15); color: rgb(var(--ac)); }
 .lgc.b { background: rgb(var(--ok) / .15); color: rgb(var(--ok)); }
-.ol-list { padding: 4px 0; }
+.ol-list { padding: 4px 0 8px; }
 .ol-sec { padding: 0 6px 4px; }
 .ol-sh { display: flex; align-items: center; gap: 6px; border-radius: 4px; padding: 4px 6px; font-size: 11px; line-height: 14px; transition: background .2s, opacity .2s; }
 .ol-sh.here { background: rgb(var(--ac) / .1); }
@@ -256,51 +237,36 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .ol-step { display: flex; align-items: center; gap: 6px; border-radius: 4px; padding: 1px 6px 1px 20px; font-size: 11px; line-height: 18px; transition: background .2s, opacity .2s; }
 .ol-step.active { box-shadow: inset 2px 0 0 rgb(var(--ac)); }
 .ol-step .nm { font-family: var(--mono); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ol-step.test .nm, .ol-step.applied .nm { color: rgb(var(--tm)); }
+.ol-step.applied .nm { color: rgb(var(--tm)); }
 .ol-step.del .nm { color: rgb(var(--dg)); text-decoration: line-through; }
 .ol-step .p { margin-left: auto; font-size: 10px; color: rgb(var(--ts)); white-space: nowrap; }
 .ol-step .ck { width: 12px; flex: none; color: rgb(var(--ok)); visibility: hidden; }
 .ol-step.applied .ck { visibility: visible; }
-.ol.hovering .ol-step:not(.u):not(.b):not(.hov), .ol.hovering .ol-sh.dim { opacity: .4; }
+.ol.hovering .ol-step:not(.b):not(.hov), .ol.hovering .ol-sh.dim { opacity: .4; }
 .ol-step.hov { background: rgb(var(--tf) / .1); }
-.ol-step.u { background: rgb(var(--ac) / .15); }
 .ol-step.b { background: rgb(var(--ok) / .15); }
 .kg { display: inline-flex; align-items: center; justify-content: center; height: 14px; min-width: 14px; padding: 0 1px; border-radius: 3px; font: 600 9px/1 var(--mono); flex: none; }
 .kg.fn, .kg.m { background: rgb(var(--ac) / .15); color: rgb(var(--ac)); }
 .kg.c { background: rgb(var(--wn) / .15); color: rgb(var(--wn)); }
 .kg.mod { background: rgb(var(--tf) / .08); color: rgb(var(--tm)); }
-.kg.file { color: rgb(var(--tm)); }
-.ol-nb { height: 150px; border-top: 1px solid rgb(var(--sp)); padding: 8px 10px; font-size: 11px; line-height: 16px; overflow: hidden; }
-.nb-r { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
-.nb-h { font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-.nb-h span { font-weight: 400; color: rgb(var(--ts)); }
-.nb-li { display: flex; align-items: baseline; gap: 6px; padding: 0 4px; }
-.nb-li .nm { font-family: var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.nb-li .nm.rm { color: rgb(var(--dg)); text-decoration: line-through; }
-.nb-li .p { margin-left: auto; font-size: 10px; color: rgb(var(--ts)); white-space: nowrap; }
-.nb-g { margin-bottom: 6px; }
 
 /* ⌘O: the box and the viewer (SymbolSearch.tsx). */
-.lk-back { position: absolute; inset: 0; z-index: 10; background: rgb(0 0 0 / .25); opacity: 0; transition: opacity .2s; pointer-events: none; }
-.lk-box { position: absolute; z-index: 11; left: 50%; top: 52px; width: 86%; transform: translate(-50%, -6px) scale(.98); opacity: 0; transition: opacity .2s, transform .2s; border: 1px solid rgb(var(--sp)); border-radius: 12px; background: rgb(var(--rs)); box-shadow: 0 25px 50px -12px rgba(0,0,0,.6); overflow: hidden; }
+.lk-back { position: absolute; inset: 0; z-index: 10; background: rgb(0 0 0 / .3); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.lk-box { position: absolute; z-index: 11; left: 50%; top: 56px; width: 88%; transform: translate(-50%, -6px) scale(.98); opacity: 0; transition: opacity .2s, transform .2s; border: 1px solid rgb(var(--sp)); border-radius: 12px; background: rgb(var(--rs)); box-shadow: 0 25px 50px -12px rgba(0,0,0,.6); overflow: hidden; }
 .lk.box .lk-back, .lk.box .lk-box { opacity: 1; }
 .lk.box .lk-box { transform: translate(-50%, 0); }
-.lk-in { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-bottom: 1px solid rgb(var(--sp)); font-size: 15px; color: rgb(var(--tm)); }
+.lk-in { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; font-size: 15px; color: rgb(var(--tm)); }
+.lk.found .lk-in { border-bottom: 1px solid rgb(var(--sp)); }
 .lk-in .q { color: rgb(var(--tf)); flex: 1; min-width: 0; }
 .lk-in .q::after { content: ""; display: inline-block; width: 1px; height: 17px; margin-left: 1px; vertical-align: -3px; background: rgb(var(--ac)); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.ks { display: flex; gap: 2px; flex: none; }
-.ks span { height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 4px; font-size: 11px; color: rgb(var(--tm)); }
-.ks span.on { background: rgb(var(--tf) / .1); color: rgb(var(--tf)); }
-.ks small { font-size: 10px; color: rgb(var(--ts)); }
 .lk-res { max-height: 0; overflow: hidden; transition: max-height .3s ease; }
-.lk.found .lk-res { max-height: 360px; }
+.lk.found .lk-res { max-height: 300px; }
 .lk-sh { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: rgb(var(--ts)); }
-.lk-sh span { font-weight: 400; font-variant-numeric: tabular-nums; }
-.lk-sh .nt { margin-left: auto; text-transform: none; letter-spacing: normal; }
+.lk-sh span { font-weight: 400; }
 .lk-row { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; white-space: nowrap; transition: background .12s; }
 .lk-row.sel { background: rgb(var(--ac) / .15); }
-.lk-row .nm { font: 12.5px var(--mono); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lk-row .nm { font: 12.5px var(--mono); }
 .lk-row .nm b { font-weight: 600; color: rgb(var(--ac)); }
 .lk-row .ctr { font: 11px var(--mono); color: rgb(var(--ts)); }
 .lk-row .path { margin-left: auto; font-size: 11px; color: rgb(var(--tm)); }
@@ -311,24 +277,18 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .kb.c { background: rgb(var(--wn) / .2); color: rgb(var(--wn)); }
 .kb.f { background: rgb(var(--ac) / .15); color: rgb(var(--ac)); }
 .kb.m { background: rgb(var(--dn) / .15); color: rgb(var(--dn)); }
-.kb.v { background: rgb(var(--ok) / .15); color: rgb(var(--ok)); }
-.lk-foot { display: flex; align-items: center; gap: 12px; height: 32px; padding: 0 16px; border-top: 1px solid rgb(var(--sp)); font-size: 10px; color: rgb(var(--ts)); }
-.lk-foot .r { margin-left: auto; }
 .lk-view { position: absolute; inset: 0; z-index: 12; display: flex; flex-direction: column; background: rgb(var(--sf)); opacity: 0; transform: scale(.985); transition: opacity .25s, transform .25s; pointer-events: none; }
 .lk.viewer .lk-view { opacity: 1; transform: none; }
 .lv-h { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px 0 16px; border-bottom: 1px solid rgb(var(--sp)); }
-.lv-q { display: flex; align-items: center; gap: 8px; width: 170px; height: 28px; padding: 0 8px; border: 1px solid rgb(var(--sp)); border-radius: 6px; background: rgb(var(--rs)); font-size: 12px; flex: none; }
-.lv-h .at { font-size: 11px; color: rgb(var(--tm)); white-space: nowrap; }
+.lv-q { display: flex; align-items: center; gap: 8px; width: 150px; height: 28px; padding: 0 8px; border: 1px solid rgb(var(--sp)); border-radius: 6px; background: rgb(var(--rs)); font-size: 12px; flex: none; }
 .lv-b { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px; font-size: 12px; flex: none; white-space: nowrap; }
 .lv-b.jump { margin-left: auto; color: rgb(var(--ac)); }
 .lv-b.close { color: rgb(var(--tm)); }
 .lv-body { display: flex; min-height: 0; flex: 1; }
-.lv-side { width: 33%; flex: none; border-right: 1px solid rgb(var(--sp)); background: rgb(var(--sb)); overflow: hidden; padding-top: 4px; }
+.lv-side { width: 34%; flex: none; border-right: 1px solid rgb(var(--sp)); background: rgb(var(--sb)); overflow: hidden; padding-top: 4px; }
 .lv-side .lk-row { height: 28px; }
-.lv-side .lk-row .path { font-size: 10px; }
-.lv-code { flex: 1; min-width: 0; overflow: hidden; background: rgb(var(--w)); }
-.lv-code .ln.mk { background: rgb(var(--ac) / .035); }
-.lv-code .ln .g { width: 40px; }
+.lv-code { flex: 1; min-width: 0; overflow: hidden; background: rgb(var(--w)); padding-top: 6px; }
+.lv-code .ln.mk { background: rgb(var(--ac) / .05); }
 
 /* Reopened block (reopened.tsx): the label row, and a stripe down its lines. */
 .reo { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px 0 12px; font-size: 11px; line-height: 14px; background: rgb(var(--wn) / .10); border-top: 1px solid rgb(var(--wn) / .25); border-bottom: 1px solid rgb(var(--wn) / .25); box-shadow: inset 3px 0 0 rgb(var(--wn) / .75); }
@@ -336,71 +296,48 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .reo .w span { font-weight: 400; color: rgb(var(--tm)); }
 .reo .hint { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 10px; color: rgb(var(--tm)); white-space: nowrap; flex: none; }
 .ln.reop { box-shadow: inset 3px 0 0 rgb(var(--wn) / .75); }
-.peekable .peek-only { display: none; }
-.peekable.peek .peek-only { display: revert; }
-.peekable.peek .since-only { display: none; }
-.peekable .ln.peek-only { display: none; }
-.peekable.peek .ln.peek-only { display: flex; }
-.peekable.peek .reo .hint.since-only, .peekable.peek .reo .w.since-only { display: none; }
-
-/* Rebase graph (page art, not the app). */
-.graph { width: 100%; height: 96px; display: block; margin-bottom: 10px; }
-.graph .main { stroke: var(--subtle); stroke-width: 2.5; }
-.graph .feat { stroke: var(--accent); stroke-width: 2.5; fill: none; }
-.graph circle.cm2 { fill: var(--bg); stroke: var(--subtle); stroke-width: 2.5; }
-.graph circle.cf { fill: var(--bg); stroke: var(--accent); stroke-width: 2.5; }
-.graph text { fill: var(--subtle); font: 11px var(--mono); }
-.graph .newbase { opacity: 0; animation: newbase 9s infinite; }
-@keyframes newbase { 0%, 20% { opacity: 0; } 28%, 92% { opacity: 1; } 100% { opacity: 0; } }
-.graph .branch { animation: rebase 9s infinite; }
-@keyframes rebase { 0%, 28% { transform: translateX(0); } 40%, 92% { transform: translateX(90px); } 100% { transform: translateX(0); } }
+.peekable .peek-only { display: none !important; }
+.peekable.peek .peek-only { display: flex !important; }
+.peekable.peek .since-only { display: none !important; }
+.peekable.peek .reo .w.peek-only { display: block !important; }
 
 /* Drafts panel, outbox, review dialog (DraftsPanel, OutboxItemCard, ReviewDialog). */
 .dp-h { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-bottom: 1px solid rgb(var(--sp)); }
 .dp-h b { font-size: 13px; font-weight: 600; }
-.dp-h .r { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 10px; color: rgb(var(--ts)); }
 .ob-h { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid rgb(var(--sp)); background: rgb(var(--sf) / .6); font-size: 12px; }
 .ob-h b { font-weight: 600; }
 .ob-h .r { margin-left: auto; font-size: 11px; color: rgb(var(--ts)); }
-.grp { padding: 12px; border-bottom: 1px solid rgb(var(--sp)); }
+.grp { padding: 12px; }
 .grp-h { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; }
 .grp-h .t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grp-h .t span { font-weight: 400; color: rgb(var(--tm)); }
-.grp-h .r { margin-left: auto; font-size: 11px; font-weight: 400; color: rgb(var(--ts)); flex: none; }
 .dc { margin-top: 8px; border: 1px dashed rgb(var(--ac) / .6); background: rgb(var(--ac) / .04); border-radius: 6px; transition: opacity .35s, transform .35s; }
 .dc.hide { opacity: 0; transform: translateY(8px); }
-.dc-t { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; padding: 4px 8px; font-size: 11px; line-height: 14px; }
+.grp.hide, .ob-h.hide { display: none; }
+.dp-empty { display: none; padding: 40px 16px; text-align: center; font-size: 13px; color: rgb(var(--ts)); }
+.dp-empty.show { display: block; }
+.dc-t { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 4px 8px; font-size: 11px; line-height: 14px; }
 .tag { border: 1px dashed rgb(var(--ac) / .7); border-radius: 4px; padding: 0 4px; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--ac)); }
-.pill { border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 500; }
-.pill.ok { background: rgb(var(--ok) / .15); color: rgb(var(--ok)); }
-.dc-t .acts { margin-left: auto; display: flex; gap: 2px; }
-.cb { height: 22px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 500; color: rgb(var(--ac)); transition: opacity .3s, color .3s; }
-.cb.dg { color: rgb(var(--dg)); }
-.offline .cb.send { color: rgb(var(--ts)); opacity: .6; }
+.cb { margin-left: auto; height: 22px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 500; color: rgb(var(--ac)); transition: opacity .3s, color .3s; }
+.offline .cb { color: rgb(var(--ts)); opacity: .6; }
 .dc .ctx { padding: 0 12px 4px; font-size: 11px; color: rgb(var(--tm)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dc .body { padding: 0 12px 8px; font-size: 13px; line-height: 18px; }
-.dc pre { margin: 0 8px 6px; border-radius: 4px; background: rgb(var(--tf) / .04); padding: 4px 8px; font: 11px/16px var(--mono); color: rgb(var(--tm)); white-space: pre-wrap; }
-.dp-f { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 16px; border-top: 1px solid rgb(var(--sp)); font-size: 11px; color: rgb(var(--tm)); }
+.dp-f { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 16px; border-top: 1px solid rgb(var(--sp)); background: rgb(var(--w)); font-size: 11px; color: rgb(var(--tm)); }
 .dp-f .dot { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--wn)); transition: background .3s; }
 .online .dp-f .dot { background: rgb(var(--ok)); }
 .dlg-back { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(0 0 0 / .4); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .dlg-back.show { opacity: 1; }
-.dlg { width: 92%; border: 1px solid rgb(var(--sp)); border-radius: 12px; background: rgb(var(--w)); box-shadow: 0 25px 50px -12px rgba(0,0,0,.7); transform: translateY(6px); transition: transform .2s; }
+.dlg { width: 90%; border: 1px solid rgb(var(--sp)); border-radius: 12px; background: rgb(var(--w)); box-shadow: 0 25px 50px -12px rgba(0,0,0,.7); transform: translateY(6px); transition: transform .2s; }
 .dlg-back.show .dlg { transform: none; }
 .dlg-h { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid rgb(var(--sp)); }
-.dlg-h h4 { margin: 0; font-size: 13px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dlg-h h4 { margin: 0; font-size: 13px; font-weight: 600; }
 .dlg-h h4 span { font-weight: 400; }
-.dlg-h .at { margin-left: auto; font: 11px var(--mono); color: rgb(var(--tm)); flex: none; }
-.dlg-b { padding: 12px 16px; display: grid; gap: 12px; }
-.dlg-b h5 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--tm)); }
+.dlg-b { padding: 14px 16px; display: grid; gap: 12px; }
 .opts { display: flex; flex-wrap: wrap; gap: 8px; }
 .opt { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgb(var(--sp)); border-radius: 6px; padding: 4px 10px; font-weight: 500; }
 .opt i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgb(var(--tm)); display: block; }
 .opt.on { border-color: rgb(var(--ac) / .6); background: rgb(var(--ac) / .1); }
 .opt.on i { border: 4px solid rgb(var(--ac)); }
-.sent { display: grid; gap: 4px; font-size: 11px; }
-.sent div { display: flex; align-items: center; gap: 8px; }
-.sent .tg { border-radius: 4px; background: rgb(var(--tf) / .06); color: rgb(var(--tm)); padding: 0 5px; font-size: 10px; }
 .dlg-f { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid rgb(var(--sp)); }
 .b2 { height: 28px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 6px; font-weight: 500; background: rgb(var(--tf) / .08); transition: filter .15s, transform .15s; }
 .b2.pri { background: rgb(var(--ac)); color: #fff; }
@@ -409,7 +346,7 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* The stack's chain (StackChain.tsx) and Home's cards (HomeView.tsx). */
-.pop { position: absolute; z-index: 5; left: 12px; top: 40px; width: 84%; padding: 6px; border: 1px solid rgb(var(--sp)); border-radius: 8px; background: rgb(var(--rs)); box-shadow: 0 20px 40px -12px rgba(0,0,0,.7); font-size: 11px; }
+.pop { position: absolute; z-index: 5; left: 12px; top: 40px; width: 88%; padding: 6px; border: 1px solid rgb(var(--sp)); border-radius: 8px; background: rgb(var(--rs)); box-shadow: 0 20px 40px -12px rgba(0,0,0,.7); font-size: 11px; }
 .pop-h { display: flex; align-items: center; gap: 6px; padding: 4px 8px; color: rgb(var(--tm)); }
 .pop-h .r { margin-left: auto; display: flex; align-items: center; gap: 4px; color: rgb(var(--ts)); }
 .cr { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 8px 6px 0; border-radius: 6px; transition: background .2s, box-shadow .2s; }
@@ -420,28 +357,15 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .cr .tt { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cr.cur .tt { font-weight: 500; }
 .cr.nf .nb, .cr.nf .tt { color: rgb(var(--tm)); }
-.cr .rm { width: 14px; flex: none; display: flex; justify-content: center; }
-.cr .chip { max-width: 35%; }
-.under { padding: 14px 16px; display: grid; gap: 8px; }
-.under i { display: block; height: 10px; border-radius: 4px; background: rgb(var(--tf) / .05); }
-.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 16px 16px 20px; }
-.hc { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; border: 1px solid rgb(var(--sp)); border-radius: 12px; background: rgb(var(--rs)); padding: 16px 16px 30px; transition: background .25s, border-color .25s; }
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 16px; }
+.hc { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; border: 1px solid rgb(var(--sp)); border-radius: 12px; background: rgb(var(--rs)); padding: 16px 16px 30px; }
 .hc .lb { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: rgb(var(--tm)); white-space: nowrap; }
 .hc .lb svg { color: rgb(var(--tf) / .8); }
 .hc .ct { margin-top: 22px; font-size: 28px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .hc .band { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; }
-.hc.on.wn { border-color: rgb(var(--wn) / .6); background: rgb(var(--wn) / .1); }
-.hc.on.ac { border-color: rgb(var(--ac) / .6); background: rgb(var(--ac) / .1); }
-.hrow { display: flex; align-items: center; gap: 12px; padding: 0 16px 16px; }
-.fbox { display: flex; align-items: center; gap: 6px; width: 210px; height: 28px; padding: 0 8px; border: 1px solid rgb(var(--sp)); border-radius: 6px; background: rgb(var(--rs)); font-size: 12px; color: rgb(var(--ts)); }
-.tgl { display: flex; gap: 4px; }
-.tgl .tb { transition: color .25s; }
-.tgl .tb.on { color: rgb(var(--ac)); }
-.hrow .mt { font-size: 11px; color: rgb(var(--ts)); opacity: 0; transition: opacity .25s; }
-.hrow .mt.show { opacity: 1; }
-.btn3 { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 6px; background: rgb(var(--tf) / .08); font-size: 12px; font-weight: 500; }
 
 /* Safety */
+.panel { background: var(--card); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 18px; box-shadow: 0 30px 80px -40px rgba(0,0,0,.8); }
 .shield-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .safe { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: rgba(255,255,255,.02); }
 .safe svg { width: 20px; height: 20px; color: var(--green); }
@@ -451,7 +375,6 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .audit div { display: flex; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line); }
 .audit div:first-child { border-top: 0; }
 .audit .ok { color: var(--green); margin-left: auto; }
-.panel { background: var(--card); border: 1px solid var(--line-2); border-radius: var(--radius); padding: 18px; box-shadow: 0 30px 80px -40px rgba(0,0,0,.8); }
 
 .speed { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
 .speed div { border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
@@ -468,7 +391,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 .reveal.in { opacity: 1; transform: none; }
 
 @media (max-width: 900px) {
-  .hero, .feature-grid, .feature-grid.flip { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .hero, .feature-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .feature-grid.flip > :first-child { order: 0; }
   nav .links { display: none; }
   .shield-grid { grid-template-columns: 1fr; }
@@ -495,30 +418,13 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   <symbol id="i-check" viewBox="0 0 16 16"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></symbol>
   <symbol id="i-chev-down" viewBox="0 0 16 16"><path fill="currentColor" d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z"/></symbol>
   <symbol id="i-plane" viewBox="0 0 16 16"><path fill="currentColor" d="M.989 8 .064 2.68a1.342 1.342 0 0 1 1.85-1.462l13.402 5.744a1.13 1.13 0 0 1 0 2.076L1.913 14.782a1.343 1.343 0 0 1-1.85-1.463L.99 8Zm.603-5.288L2.38 7.25h4.87a.75.75 0 0 1 0 1.5H2.38l-.788 4.538L13.929 8Z"/></symbol>
-  <symbol id="i-kebab" viewBox="0 0 16 16"><path fill="currentColor" d="M8 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM1.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm13 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/></symbol>
-  <symbol id="i-pin" viewBox="0 0 16 16"><path fill="currentColor" d="m11.294.984 3.722 3.722a1.75 1.75 0 0 1-.504 2.826l-1.327.613a3.089 3.089 0 0 0-1.707 2.084l-.584 2.454c-.317 1.332-1.972 1.8-2.94.832L5.75 11.311 1.78 15.28a.749.749 0 1 1-1.06-1.06l3.969-3.97-2.204-2.204c-.968-.968-.5-2.623.832-2.94l2.454-.584a3.08 3.08 0 0 0 2.084-1.707l.613-1.327a1.75 1.75 0 0 1 2.826-.504ZM6.283 9.723l2.732 2.731a.25.25 0 0 0 .42-.119l.584-2.454a4.586 4.586 0 0 1 2.537-3.098l1.328-.613a.25.25 0 0 0 .072-.404l-3.722-3.722a.25.25 0 0 0-.404.072l-.613 1.328a4.584 4.584 0 0 1-3.098 2.537l-2.454.584a.25.25 0 0 0-.119.42l2.731 2.732Z"/></symbol>
-  <symbol id="i-workflow" viewBox="0 0 16 16"><path fill="currentColor" d="M0 1.75C0 .784.784 0 1.75 0h3.5C6.216 0 7 .784 7 1.75v3.5A1.75 1.75 0 0 1 5.25 7H4v4a1 1 0 0 0 1 1h4v-1.25C9 9.784 9.784 9 10.75 9h3.5c.966 0 1.75.784 1.75 1.75v3.5A1.75 1.75 0 0 1 14.25 16h-3.5A1.75 1.75 0 0 1 9 14.25v-.75H5A2.5 2.5 0 0 1 2.5 11V7h-.75A1.75 1.75 0 0 1 0 5.25Zm1.75-.25a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Zm9 9a.25.25 0 0 0-.25.25v3.5c0 .138.112.25.25.25h3.5a.25.25 0 0 0 .25-.25v-3.5a.25.25 0 0 0-.25-.25Z"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 16 16"><path fill="currentColor" d="M2.8 2.06A1.75 1.75 0 0 1 4.41 1h7.18c.7 0 1.333.417 1.61 1.06l2.74 6.395c.04.093.06.194.06.295v4.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25v-4.5c0-.101.02-.202.06-.295Zm1.61.44a.25.25 0 0 0-.23.152L1.887 8H4.75a.75.75 0 0 1 .6.3L6.625 10h2.75l1.275-1.7a.75.75 0 0 1 .6-.3h2.863L11.82 2.652a.25.25 0 0 0-.23-.152Zm10.09 7h-2.875l-1.275 1.7a.75.75 0 0 1-.6.3h-3.5a.75.75 0 0 1-.6-.3L4.375 9.5H1.5v3.75c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25Z"/></symbol>
   <symbol id="i-review" viewBox="0 0 16 16"><path fill="currentColor" d="M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v8.5A1.75 1.75 0 0 1 14.25 13H8.061l-2.574 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25v-8.5C0 1.784.784 1 1.75 1ZM1.5 2.75v8.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-8.5a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25Zm5.28 1.72a.75.75 0 0 1 0 1.06L5.31 7l1.47 1.47a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018l-2-2a.75.75 0 0 1 0-1.06l2-2a.75.75 0 0 1 1.06 0Zm2.44 0a.75.75 0 0 1 1.06 0l2 2a.75.75 0 0 1 0 1.06l-2 2a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L10.69 7 9.22 5.53a.75.75 0 0 1 0-1.06Z"/></symbol>
   <symbol id="i-check-circle" viewBox="0 0 16 16"><path fill="currentColor" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm1.5 0a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm10.28-1.72-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018l1.47 1.47 3.97-3.97a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042Z"/></symbol>
   <symbol id="i-draft" viewBox="0 0 16 16"><path fill="currentColor" d="M14.307 11.655a.75.75 0 0 1 .165 1.048 8.05 8.05 0 0 1-1.769 1.77.75.75 0 0 1-.883-1.214 6.552 6.552 0 0 0 1.44-1.439.75.75 0 0 1 1.047-.165Zm-2.652-9.962a.75.75 0 0 1 1.048-.165 8.05 8.05 0 0 1 1.77 1.769.75.75 0 0 1-1.214.883 6.552 6.552 0 0 0-1.439-1.44.75.75 0 0 1-.165-1.047ZM6.749.097a8.074 8.074 0 0 1 2.502 0 .75.75 0 1 1-.233 1.482 6.558 6.558 0 0 0-2.036 0A.751.751 0 0 1 6.749.097ZM.955 6.125a.75.75 0 0 1 .624.857 6.558 6.558 0 0 0 0 2.036.75.75 0 1 1-1.482.233 8.074 8.074 0 0 1 0-2.502.75.75 0 0 1 .858-.624Zm14.09 0a.75.75 0 0 1 .858.624c.13.829.13 1.673 0 2.502a.75.75 0 1 1-1.482-.233 6.558 6.558 0 0 0 0-2.036.75.75 0 0 1 .624-.857Zm-8.92 8.92a.75.75 0 0 1 .857-.624 6.558 6.558 0 0 0 2.036 0 .75.75 0 1 1 .233 1.482c-.829.13-1.673.13-2.502 0a.75.75 0 0 1-.624-.858Zm-4.432-3.39a.75.75 0 0 1 1.048.165 6.552 6.552 0 0 0 1.439 1.44.751.751 0 0 1-.883 1.212 8.05 8.05 0 0 1-1.77-1.769.75.75 0 0 1 .166-1.048Zm2.652-9.962A.75.75 0 0 1 4.18 2.74a6.556 6.556 0 0 0-1.44 1.44.751.751 0 0 1-1.212-.883 8.05 8.05 0 0 1 1.769-1.77.75.75 0 0 1 1.048.166Z"/></symbol>
-  <symbol id="i-comment" viewBox="0 0 16 16"><path fill="currentColor" d="M1 2.75C1 1.784 1.784 1 2.75 1h10.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 13.25 12H9.06l-2.573 2.573A1.458 1.458 0 0 1 4 13.543V12H2.75A1.75 1.75 0 0 1 1 10.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h4.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"/></symbol>
-  <symbol id="i-dot" viewBox="0 0 16 16"><path fill="currentColor" d="M8 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></symbol>
-  <symbol id="i-focus" viewBox="0 0 16 16"><path fill="currentColor" d="M2.75 2.5a.25.25 0 0 0-.25.25v2.5a.75.75 0 0 1-1.5 0v-2.5C1 1.784 1.784 1 2.75 1h2.5a.75.75 0 0 1 0 1.5h-2.5ZM10 1.75a.75.75 0 0 1 .75-.75h2.5c.966 0 1.75.784 1.75 1.75v2.5a.75.75 0 0 1-1.5 0v-2.5a.25.25 0 0 0-.25-.25h-2.5a.75.75 0 0 1-.75-.75ZM1.75 10a.75.75 0 0 1 .75.75v2.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 0 1.5h-2.5A1.75 1.75 0 0 1 1 13.25v-2.5a.75.75 0 0 1 .75-.75Zm12.5 0a.75.75 0 0 1 .75.75v2.5A1.75 1.75 0 0 1 13.25 15h-2.5a.75.75 0 0 1 0-1.5h2.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 .75-.75ZM8 10a2 2 0 1 0 .001-3.999A2 2 0 0 0 8 10Z"/></symbol>
-  <symbol id="i-sliders" viewBox="0 0 16 16"><path fill="currentColor" d="M15 2.75a.75.75 0 0 1-.75.75h-4a.75.75 0 0 1 0-1.5h4a.75.75 0 0 1 .75.75Zm-8.5.75v1.25a.75.75 0 0 0 1.5 0v-4a.75.75 0 0 0-1.5 0V2H1.75a.75.75 0 0 0 0 1.5H6.5Zm1.25 5.25a.75.75 0 0 0 0-1.5h-6a.75.75 0 0 0 0 1.5h6ZM15 8a.75.75 0 0 1-.75.75H11.5V10a.75.75 0 1 1-1.5 0V6a.75.75 0 0 1 1.5 0v1.25h2.75A.75.75 0 0 1 15 8Zm-9 5.25v-2a.75.75 0 0 0-1.5 0v1.25H1.75a.75.75 0 0 0 0 1.5H4.5v1.25a.75.75 0 0 0 1.5 0v-2Zm9 0a.75.75 0 0 1-.75.75h-6a.75.75 0 0 1 0-1.5h6a.75.75 0 0 1 .75.75Z"/></symbol>
   <symbol id="i-chev" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-tree" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5h8M8 8h5.5M8 12.5h5.5"/><path d="M2.5 3.5v7.5c0 .8.7 1.5 1.5 1.5h1.5M2.5 6.5c0 .8.7 1.5 1.5 1.5h1.5"/></g></symbol>
-  <symbol id="i-sidebar" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11"/></g></symbol>
   <symbol id="i-layers" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 14 5.5 8 8.5 2 5.5z"/><path d="M2 8.25 8 11.25 14 8.25"/><path d="M2 11 8 14 14 11"/></g></symbol>
-  <symbol id="i-file" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 1.75h5l3 3v9.5H4z"/><path d="M9 1.75v3h3"/></g></symbol>
   <symbol id="i-unfold" viewBox="0 0 16 16"><path d="M8 1.5v5M5.5 4 8 1.5 10.5 4M8 14.5v-5M5.5 12 8 14.5 10.5 12M3 8h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 12.5V4M4.5 7.5 8 4l3.5 3.5M3 2.5h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3.5V12M4.5 8.5 8 12l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-pr-draft" viewBox="0 0 16 16"><path fill="currentColor" d="M3.25 1A2.25 2.25 0 0 1 4 5.372v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.251 2.251 0 0 1 3.25 1Zm9.5 14a2.25 2.25 0 1 1 0-4.5 2.25 2.25 0 0 1 0 4.5ZM2.5 3.25a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0ZM3.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm9.5 0a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM14 7.5a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Zm0-4.25a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Z"/></symbol>
-  <symbol id="i-hourglass" viewBox="0 0 16 16"><path fill="currentColor" d="M2.75 1h10.5a.75.75 0 0 1 0 1.5h-.75v1.25a4.75 4.75 0 0 1-1.9 3.8l-.333.25a.25.25 0 0 0 0 .4l.333.25a4.75 4.75 0 0 1 1.9 3.8v1.25h.75a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5h.75v-1.25a4.75 4.75 0 0 1 1.9-3.8l.333-.25a.25.25 0 0 0 0-.4L5.4 7.55a4.75 4.75 0 0 1-1.9-3.8V2.5h-.75a.75.75 0 0 1 0-1.5ZM11 2.5H5v1.25c0 1.023.482 1.986 1.3 2.6l.333.25c.934.7.934 2.1 0 2.8l-.333.25a3.251 3.251 0 0 0-1.3 2.6v1.25h6v-1.25a3.251 3.251 0 0 0-1.3-2.6l-.333-.25a1.748 1.748 0 0 1 0-2.8l.333-.25a3.251 3.251 0 0 0 1.3-2.6Z"/></symbol>
-  <symbol id="i-pencil" viewBox="0 0 16 16"><path fill="currentColor" d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z"/></symbol>
-  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.25 8a5.25 5.25 0 1 1-1.54-3.71M13.25 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-cursor" viewBox="0 0 18 18"><path d="M3 1.5v13.2l3.4-3.1 2.2 5 2.3-1-2.2-4.9H13L3 1.5Z" fill="#fff" stroke="#111" stroke-width="1.1" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -558,39 +464,19 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 
     <div class="reveal">
       <div class="slot" aria-hidden="true">
-        <div class="app" id="hero" data-w="780" style="height:560px">
-          <div class="prh">
-            <div class="lights"><i></i><i></i><i></i></div>
-            <span class="ib"><svg class="i"><use href="#i-back"/></svg></span>
-            <span class="ttl"><b>Feeding: fertilize every two weeks, rest in winter</b><svg class="i c-muted"><use href="#i-chev-down"/></svg></span>
-            <span class="badge ok">Open</span>
-            <span class="chip">feature/feeding</span>
-            <span class="chip"><svg class="i12" style="width:11px;height:11px"><use href="#i-pin"/></svg>e5230be</span>
-            <span class="end"><span class="ib"><svg class="i16"><use href="#i-kebab"/></svg></span></span>
-          </div>
-          <div class="tabs">
-            <span class="tab">Overview</span>
-            <span class="tab">Commits <span class="n">1</span></span>
-            <span class="tab">Discussions</span>
-            <span class="tab on">Changes <span class="n">8</span></span>
-            <span class="slot2">
-              <span class="seg"><span class="on"><svg class="i"><use href="#i-tree"/></svg></span><span><svg class="i"><use href="#i-workflow"/></svg></span></span>
-              <span class="tb"><svg class="i"><use href="#i-focus"/></svg></span>
-              <span class="tb"><svg class="i"><use href="#i-sliders"/></svg></span>
-              <span class="tb c-ac"><svg class="i"><use href="#i-sidebar"/></svg></span>
-            </span>
-          </div>
+        <div class="app" id="hero" data-w="640" style="height:470px">
+          <div class="prh"><div class="lights"><i></i><i></i><i></i></div><span class="ttl"><b>Feeding: fertilize every two weeks, rest in winter</b></span><span class="badge ok">Open</span></div>
           <div class="vbar">
             <span class="left"><span class="c-muted tnum">8 files</span><span class="mono"><span class="c-ok">+124</span> <span class="c-dg">−5</span></span></span>
             <span class="meter"><span class="tnum" id="h-left">3 files left</span>
               <svg class="ring" id="h-ring" viewBox="0 0 16 16"><circle class="track" cx="8" cy="8" r="6.5"/><circle class="bar" cx="8" cy="8" r="6.5"/></svg>
               <span class="tnum" id="h-pct">58%</span></span>
           </div>
-          <div class="stream" style="height:443px"><div class="stream-in" id="h-stream"></div></div>
+          <div class="stream" style="height:388px"><div class="stream-in" id="h-stream"></div></div>
           <div class="keycast" id="h-key">v</div>
         </div>
       </div>
-      <p class="caption"><span class="kbd">v</span> marks the hunk viewed and moves to the next one. Viewed code reads as the code it becomes; a finished file folds away.</p>
+      <p class="caption">Press <span class="kbd">v</span> and the hunk turns into the code it becomes; the next one is up. A file you've finished folds away.</p>
     </div>
   </header>
 </div>
@@ -604,18 +490,17 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h2>A reading order built from the code</h2>
       <p class="lead">Reviewer parses both sides of the diff and follows the references between the changed code, so you read new code before the code that uses it.</p>
       <ul class="points">
-        <li><span><b>Sections in reading order:</b> intro docs, new concepts, a thread from each entry point, adoption groups, removals, resources and tests.</span></li>
-        <li><span><b>An outline of the flow:</b> each section's progress, a tick on every step you've viewed, and what the step you're reading uses and is used by.</span></li>
-        <li><span><b>Rest the pointer on a step:</b> what it uses turns blue and what uses it turns green, across every section.</span></li>
+        <li><span><b>New concepts first,</b> then a thread from each entry point, then the code that adopts them, removals and tests.</span></li>
+        <li><span><b>An outline with your progress;</b> rest the pointer on a step to see what uses it.</span></li>
         <li><span><b>Each hunk shows once,</b> at the first step that needs it.</span></li>
-        <li><span><b>Optional LLM notes:</b> a summary and "look closely" flags, run only when you ask, with the cost of every run shown.</span></li>
+        <li><span><b>Optional LLM notes,</b> run only when you ask, with the cost of every run shown.</span></li>
       </ul>
     </div>
     <div class="reveal">
-      <p class="stage-cap">The outline of <b style="color:var(--fg);font-weight:600">#12 Feeding</b>, in the Guided view</p>
       <div class="slot" aria-hidden="true">
-        <div class="app ol" id="ol" data-w="460"></div>
+        <div class="app ol" id="ol" data-w="420" data-max="1.1"></div>
       </div>
+      <p class="caption">The reading order of a PR adding plant feeding. The new <code>is_winter</code> comes first; resting the pointer on it lights up the code that uses it.</p>
     </div>
   </div>
 </section>
@@ -629,13 +514,10 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h2>Look up any symbol without losing your place</h2>
       <p class="lead">Press <span class="kbd">⌘O</span> in the middle of a hunk, type part of a name and read its definition. <span class="kbd">esc</span> brings you back to the same line.</p>
       <ul class="points">
-        <li><span><b>Every symbol in the repository,</b> not only the diff: classes, functions, methods, fields, constants and types, in 18 languages from Python and TypeScript to Go, Rust, Swift and Terraform.</span></li>
-        <li><span><b>Matches how you remember a name:</b> its start, a word inside it, or its initials.</span></li>
-        <li><span><b>Text matches too:</b> every line that mentions it, searched at the commit you're reviewing.</span></li>
-        <li><span><b>A full-window viewer</b> with the file at the definition and the results beside it. <span class="kbd">⌘L</span> goes to a line; <span class="kbd">⌘J</span> jumps to the change when the PR touches that file.</span></li>
-        <li><span><b>Files by path</b> with <span class="kbd">⌘⇧O</span>: <code>dir/</code> narrows it, <code>:120</code> opens at a line.</span></li>
-        <li><span><b>No PR needed:</b> in a repository's view, <span class="kbd">⌘O</span> reads whatever your clone has checked out.</span></li>
-        <li><span><b>Indexed in the background, offline;</b> a new push re-reads only the files it changed.</span></li>
+        <li><span><b>Every symbol in the repository,</b> in 18 languages, found by its start, a word inside it or its initials.</span></li>
+        <li><span><b>Text matches too,</b> searched at the commit you're reviewing.</span></li>
+        <li><span><span class="kbd">⌘J</span> <b>jumps to the change</b> when the PR touches that file; <span class="kbd">⌘L</span> goes to a line; <span class="kbd">⌘⇧O</span> finds files by path.</span></li>
+        <li><span><b>Indexed in the background,</b> offline.</span></li>
       </ul>
     </div>
     <div class="reveal">
@@ -646,8 +528,9 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
         <div class="key" data-k="esc">esc<small>back</small></div>
       </div>
       <div class="slot" aria-hidden="true">
-        <div class="app lk" id="lk" data-w="780" style="height:440px"></div>
+        <div class="app lk" id="lk" data-w="600" style="height:360px"></div>
       </div>
+      <p class="caption">Reading <code>feed_plant</code>, you look up the <code>FeedingService</code> it calls, then go back to where you were.</p>
     </div>
   </div>
 </section>
@@ -661,28 +544,17 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h2>Viewed hunks stay viewed after a rebase</h2>
       <p class="lead">GitHub's Viewed checkbox is per file and resets when the author pushes. Reviewer remembers each change by its content, hunk by hunk.</p>
       <ul class="points">
-        <li><span><b>Per hunk:</b> <span class="kbd">v</span> marks a hunk viewed and moves to the next one. Viewed code reads as the code it becomes, and a finished file folds away.</span></li>
-        <li><span><b>Survives rebases, retargets, squash-merges and renamed files,</b> and carries across the PRs of a stack.</span></li>
-        <li><span><b>Reworked changes reopen:</b> you see only what changed since you viewed them. Hold <span class="kbd">⌥</span> for the diff against the base.</span></li>
-        <li><span><b>A rework that only moves blank lines</b> stays viewed.</span></li>
-        <li><span><b>Progress you can trust:</b> files left and a percentage. A regenerated lockfile counts as one change, not two hundred.</span></li>
+        <li><span><b>Per hunk, not per file;</b> viewed code reads as the code it becomes.</span></li>
+        <li><span><b>Survives rebases, retargets, squash-merges and renamed files,</b> across a whole stack.</span></li>
+        <li><span><b>A reworked change reopens</b> with only what changed since you viewed it. Hold <span class="kbd">⌥</span> for the diff against the base.</span></li>
+        <li><span><b>A regenerated lockfile</b> counts as one change, not two hundred.</span></li>
       </ul>
     </div>
     <div class="reveal">
-      <p class="stage-cap"><b style="color:var(--fg);font-weight:600">#2 Schedules [2/4]</b>: the author rebased it on main and reworked <code>watering_plan</code></p>
-      <svg class="graph" viewBox="0 0 420 96" aria-hidden="true">
-        <line class="main" x1="20" y1="76" x2="400" y2="76"/>
-        <circle class="cm2" cx="40" cy="76" r="7"/><circle class="cm2" cx="120" cy="76" r="7"/>
-        <g class="newbase"><circle class="cm2" cx="210" cy="76" r="7"/></g>
-        <g class="branch">
-          <path class="feat" d="M120 76 C 150 76, 150 24, 185 24 L 300 24"/>
-          <circle class="cf" cx="190" cy="24" r="7"/><circle class="cf" cx="245" cy="24" r="7"/><circle class="cf" cx="300" cy="24" r="7"/>
-        </g>
-        <text x="20" y="94">main</text>
-      </svg>
       <div class="slot" aria-hidden="true">
-        <div class="app peekable" id="reo" data-w="760"></div>
+        <div class="app peekable" id="reo" data-w="600"></div>
       </div>
+      <p class="caption">The author pushed again. Everything you viewed stays viewed; the one hunk they changed reopens, showing what's new since you saw it. Holding <span class="kbd">⌥</span> shows the PR's whole change.</p>
     </div>
   </div>
 </section>
@@ -694,20 +566,19 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <div class="num">04</div>
       <div class="icon-badge"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7.25 2c-.69 0-1.351.13-1.957.371a.75.75 0 1 0 .554 1.394c.43-.17.903-.265 1.403-.265a3.72 3.72 0 0 1 3.541 2.496.75.75 0 0 0 .709.504c1.676 0 3 1.324 3 3a3 3 0 0 1-.681 1.92.75.75 0 0 0 1.156.955A4.496 4.496 0 0 0 16 9.5a4.472 4.472 0 0 0-3.983-4.471A5.222 5.222 0 0 0 7.25 2ZM.72 1.72a.75.75 0 0 1 1.06 0l2.311 2.31c.03.025.056.052.08.08l8.531 8.532.035.034 2.043 2.044a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215l-1.8-1.799a4.54 4.54 0 0 1-.42.019h-8A3.474 3.474 0 0 1 0 10.5c0-1.41.809-2.614 2.001-3.17a5.218 5.218 0 0 1 .646-2.622L.72 2.78a.75.75 0 0 1 0-1.06ZM3.5 7.25c.004.161.018.322.041.481a.75.75 0 0 1-.557.833c-.86.22-1.484.986-1.484 1.936 0 1.124.876 2 2 2h6.94L3.771 5.832A3.788 3.788 0 0 0 3.5 7.25Z"/></svg></div>
       <h2>Drafts, replies and reactions wait until you publish</h2>
-      <p class="lead">Following a PR downloads its commits, conversation and threads. Your comments stay local drafts, and replies, resolves and reactions wait in an outbox until you publish the review.</p>
+      <p class="lead">Following a PR downloads its commits, conversation and threads. Your comments stay local drafts, and replies, resolves and reactions wait in an outbox.</p>
       <ul class="points">
         <li><span><b>Your own clone, untouched:</b> commits land in private refs and nothing is checked out.</span></li>
-        <li><span><b>Pinned revisions:</b> the code doesn't change under you. You move to the author's new push when you choose.</span></li>
-        <li><span><b>Drafts follow the code</b> to a new revision; the ones that lost their place are walked through one by one.</span></li>
-        <li><span><b>Images and videos in comments</b> are downloaded when you follow, private repositories included.</span></li>
-        <li><span><b>Send now</b> posts a single reply right away when you're online; everything else goes out with your review.</span></li>
+        <li><span><b>The code is pinned:</b> you move to the author's new push when you choose, and your drafts move with you.</span></li>
+        <li><span><b>Images and videos in comments</b> are downloaded too, private repositories included.</span></li>
+        <li><span><b>Send now</b> posts a single reply right away; the rest goes out with your review.</span></li>
       </ul>
     </div>
     <div class="reveal">
-      <p class="stage-cap">The drafts panel while reviewing <b style="color:var(--fg);font-weight:600">#3 Schedules [3/4]</b> offline</p>
       <div class="slot" aria-hidden="true">
-        <div class="app offline" id="dp" data-w="520" style="height:560px"></div>
+        <div class="app offline" id="dp" data-w="440" data-max="1.05" style="height:420px"></div>
       </div>
+      <p class="caption">Written offline: two comments and a reply that resolves a thread. Back online, they go to GitHub as one review.</p>
     </div>
   </div>
 </section>
@@ -721,12 +592,10 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h2>A key for every step of the review</h2>
       <p class="lead">The whole PR is one scrolling stream you drive from the keyboard. Everything opens from disk, without waiting on GitHub.</p>
       <ul class="points">
-        <li><span><span class="kbd">j</span> <span class="kbd">k</span> <b>move between hunks;</b> after a jump from the tree, the outline or ⌘F, <span class="kbd">k</span> returns to the hunk you came from.</span></li>
-        <li><span><span class="kbd">f</span> <b>shows the hunk's whole file,</b> without <code>@@</code> breaks; <span class="kbd">f</span> again goes back.</span></li>
-        <li><span><span class="kbd">⌘F</span> <b>searches the whole PR,</b> unchanged code included, and shows only the files that match.</span></li>
-        <li><span><span class="kbd">h</span> one hunk at a time, <span class="kbd">t</span> <span class="kbd">g</span> switch views, <span class="kbd">⌘⇧L</span> the outline; every button's tooltip shows its key.</span></li>
-        <li><span><b>Generated files and lockfiles fold away;</b> right-click a folder in the file tree to mark everything in it viewed.</span></li>
-        <li><span><b>Right-click a line</b> for a link or a permalink, or to open it in your editor.</span></li>
+        <li><span><span class="kbd">j</span> <span class="kbd">k</span> <b>move between hunks;</b> after a jump, <span class="kbd">k</span> takes you back.</span></li>
+        <li><span><span class="kbd">f</span> <b>shows the whole file;</b> <span class="kbd">⌘F</span> searches the whole PR, unchanged code included.</span></li>
+        <li><span><span class="kbd">t</span> <span class="kbd">g</span> <b>switch views,</b> <span class="kbd">h</span> one hunk at a time; every tooltip shows its key.</span></li>
+        <li><span><b>Generated files fold away;</b> right-click a folder to mark all of it viewed.</span></li>
       </ul>
       <div class="speed">
         <div><b>0</b><span>network calls to open a PR</span></div>
@@ -738,13 +607,13 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <div class="keys" id="rd-keys">
         <div class="key" data-k="j">j<small>next</small></div>
         <div class="key" data-k="k">k<small>back</small></div>
-        <div class="key" data-k="f">f<small>file</small></div>
         <div class="key" data-k="cmdf">⌘F<small>find</small></div>
         <div class="key" data-k="enter">↵<small>next match</small></div>
       </div>
       <div class="slot" aria-hidden="true">
-        <div class="app" id="rd" data-w="760" style="height:440px"></div>
+        <div class="app" id="rd" data-w="600" style="height:360px"></div>
       </div>
+      <p class="caption">Stepping through one file's hunks, then finding every <code>is_winter</code> in the PR.</p>
     </div>
   </div>
 </section>
@@ -758,20 +627,21 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h2>Move through a stack with ⌘↑ and ⌘↓</h2>
       <p class="lead">Click a PR's title to see its whole stack as a tree, from the base branch down, with the PR you're on highlighted.</p>
       <ul class="points">
-        <li><span><b>Every PR of the chain</b> with its number, state, review status and branch; click a branch to copy it.</span></li>
-        <li><span><span class="kbd">⌘↑</span> <span class="kbd">⌘↓</span> <b>move to the next followed PR</b> up or down. Where the stack splits, <span class="kbd">⌘↓</span> goes back down the branch you came up.</span></li>
+        <li><span><span class="kbd">⌘↑</span> <span class="kbd">⌘↓</span> <b>move between the PRs you follow;</b> where the stack splits, <span class="kbd">⌘↓</span> goes back down the branch you came up.</span></li>
         <li><span><b>Follow a whole stack at once;</b> viewed state carries across it.</span></li>
-        <li><span><b>Home</b> lists every open PR of every repository, with cards for what's awaiting your review, what needs a reviewer, your approved PRs and your drafts. A card sets the list's filters.</span></li>
+        <li><span><b>Home</b> lists every open PR of every repository, with cards for what needs you.</span></li>
         <li><span><span class="kbd">⌘T</span> opens the PR on GitHub; <span class="kbd">⌘⌫</span> or a two-finger swipe goes back.</span></li>
       </ul>
     </div>
     <div class="reveal">
       <div class="slot" aria-hidden="true">
-        <div class="app" id="sk" data-w="760" style="height:300px"></div>
+        <div class="app" id="sk" data-w="600" style="height:236px"></div>
       </div>
-      <div class="slot" aria-hidden="true" style="margin-top:18px">
+      <p class="caption">A four-part feature that splits after part 2. <span class="kbd">⌘↑</span> and <span class="kbd">⌘↓</span> move along it.</p>
+      <div class="slot" aria-hidden="true" style="margin-top:26px">
         <div class="app" id="home" data-w="760"></div>
       </div>
+      <p class="caption">Home: what needs you, across every repository. A card filters the list to it.</p>
     </div>
   </div>
 </section>
@@ -785,11 +655,10 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h2>Every call to GitHub is on a fixed list</h2>
       <p class="lead">Settings lists every operation Reviewer can make against GitHub, with the permission each one needs.</p>
       <ul class="points">
-        <li><span><b>A catalog of operations;</b> nothing outside it reaches GitHub.</span></li>
+        <li><span><b>Nothing outside that catalog</b> reaches GitHub.</span></li>
         <li><span><b>An audit log of every write,</b> and a read-only mode that refuses writes before anything is sent.</span></li>
         <li><span><b>Secrets in the Keychain only,</b> never in its database or logs.</span></li>
         <li><span><b>Your viewed state stays on your Mac;</b> it never touches GitHub's Viewed checkboxes.</span></li>
-        <li><span><b>Settings shows what it keeps:</b> the database, downloaded files and each clone's private refs. Unfollowing clears them.</span></li>
       </ul>
     </div>
     <div class="panel reveal" aria-hidden="true">
@@ -802,7 +671,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <div class="audit">
         <div><span>14:02</span><span>W4</span><span>submit review on #3 · Comment</span><span class="ok">200</span></div>
         <div><span>14:02</span><span>W7</span><span>resolve thread on #3</span><span class="ok">200</span></div>
-        <div><span>14:01</span><span>W10</span><span>add 👍 to a comment on #3</span><span class="ok">200</span></div>
         <div><span>13:41</span><span>W9</span><span>assign you on #10</span><span class="ok">200</span></div>
       </div>
     </div>
@@ -826,33 +694,29 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const icon = (id, cls = "i") => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
 
-  // ── Syntax highlighting, as Prism colours Python and SQL in the app ──
+  // ── Syntax highlighting, as Prism colours Python in the app ──
   const PY = /(#.*$)|([rbfu]{0,2}(?:"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))|(@[\w.]+)|\b(def|class)(\s+)(\w+)|\b(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b|\b(abs|all|any|bool|dict|enumerate|filter|float|frozenset|int|isinstance|iter|len|list|map|max|min|next|object|print|range|reversed|round|set|sorted|str|sum|super|tuple|type|zip)\b|\b(True|False|None)\b|\b(\d+(?:\.\d+)?)\b/g;
-  const SQL = /(--.*$)|\b(CREATE|TABLE|INTEGER|NOT|NULL|REFERENCES|ON|DELETE|CASCADE|PRIMARY|KEY|DATE|DEFAULT)\b|\b(\d+)\b/g;
-  function tokens(text, lang) {
+  function tokens(text) {
     const out = [];
-    const re = lang === "sql" ? SQL : PY;
-    re.lastIndex = 0;
+    PY.lastIndex = 0;
     let last = 0;
     let m;
-    while ((m = re.exec(text))) {
+    while ((m = PY.exec(text))) {
       if (m.index > last) out.push([text.slice(last, m.index), ""]);
-      if (lang === "sql") {
-        out.push([m[0], m[1] ? "cm" : m[2] ? "kw" : "nu"]);
-      } else if (m[1]) out.push([m[1], "cm"]);
+      if (m[1]) out.push([m[1], "cm"]);
       else if (m[2]) out.push([m[2], "stg"]);
       else if (m[3]) out.push([m[3], "fn"]);
       else if (m[4]) out.push([m[4], "kw"], [m[5], ""], [m[6], m[4] === "def" ? "fn" : "ty"]);
       else if (m[7]) out.push([m[7], "kw"]);
       else if (m[8]) out.push([m[8], "ty"]);
       else out.push([m[0], "nu"]);
-      last = re.lastIndex;
+      last = PY.lastIndex;
     }
     if (last < text.length) out.push([text.slice(last), ""]);
     return out;
   }
   // Highlighted HTML, with ⌘F's matches of `find` marked (the `current`-th of the line stronger).
-  function code(text, lang, find = "", current = -1) {
+  function code(text, find = "", current = -1) {
     const ranges = [];
     if (find) {
       let at = text.indexOf(find);
@@ -860,7 +724,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     }
     let html = "";
     let pos = 0;
-    for (const [t, cls] of tokens(text, lang)) {
+    for (const [t, cls] of tokens(text)) {
       let i = 0;
       while (i < t.length) {
         const abs = pos + i;
@@ -875,34 +739,24 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     return html;
   }
   // One diff line: [kind, old, new, text] with kind a(dded), r(emoved) or c(ontext).
-  function line([kind, oldNo, newNo, text], lang, opts = {}) {
+  function line([kind, oldNo, newNo, text], opts = {}) {
     const cls = ["ln", kind === "c" ? "" : kind, opts.cls || ""].filter(Boolean).join(" ");
     const sign = kind === "a" ? "+" : kind === "r" ? "−" : "";
-    const body = code(text, lang, opts.find, opts.current);
-    return `<div class="${cls}" data-n="${newNo ?? ""}"><span class="g">${oldNo ?? ""}</span><span class="g">${newNo ?? ""}</span><span class="s">${sign}</span><code>${body}</code></div>`;
+    const gutters = opts.one ? `<span class="g">${newNo ?? ""}</span>` : `<span class="g">${oldNo ?? ""}</span><span class="g">${newNo ?? ""}</span>`;
+    return `<div class="${cls}" data-n="${newNo ?? ""}">${gutters}<span class="s">${sign}</span><code>${code(text, opts.find, opts.current)}</code></div>`;
   }
   function eye(state) {
     if (state === "p") return `<span class="eye p"><span class="half">${icon("eye", "i16")}${icon("eye-closed", "i16")}</span></span>`;
     return `<span class="eye ${state}">${icon(state === "a" ? "eye-closed" : "eye", "i16")}</span>`;
   }
-  function gap(n) {
-    const arrows = n > 20 ? `<span class="ib">${icon("down")}</span><span class="ib">${icon("up")}</span>` : "";
-    return `<div class="gap">${arrows}<span class="ib">${icon("unfold")}</span><span>${n} unchanged ${n === 1 ? "line" : "lines"}</span></div>`;
-  }
-  function hunk(h, lang, opts = {}) {
-    const [, header, section, lines] = h;
-    const body = lines.map((l, i) => {
-      // The last line before removed lines that end the hunk gets the hairline below, once viewed.
-      const trailing = l[0] !== "r" && lines.slice(i + 1).length > 0 && lines.slice(i + 1).every((x) => x[0] === "r");
-      return line(l, lang, { cls: trailing ? "rb" : "" });
-    }).join("");
-    return `<div class="hunk${opts.cls ? " " + opts.cls : ""}"><div class="hh"><span class="hs"></span><span>${header}</span>${section ? `<span class="sec">${esc(section)}</span>` : ""}<span class="end">${eye("u")}</span></div>${body}</div>`;
+  const gap = (n) => `<div class="gap"><span class="ib">${icon("unfold")}</span><span>${n} unchanged ${n === 1 ? "line" : "lines"}</span></div>`;
+  function hunk(header, section, lines, opts = {}) {
+    return `<div class="hunk${opts.cls ? " " + opts.cls : ""}"${opts.attrs || ""}><div class="hh"><span class="hs"></span><span>${header}</span>${section ? `<span class="sec">${esc(section)}</span>` : ""}<span class="end">${eye("u")}</span></div>${lines.map((l) => line(l, opts.line ? opts.line(l) : {})).join("")}</div>`;
   }
   function fileHead(f, applied, total, opts = {}) {
     const done = applied === total;
     const state = done ? "a" : applied > 0 ? "p" : "u";
-    const full = opts.full === undefined ? "" : `<span class="hbtn${opts.full === "off" ? " off" : opts.full === "on" ? " on" : ""}">Full file</span>`;
-    return `<div class="fh${opts.pinned ? " pinned" : ""}"><span class="chev">${icon("chev")}</span><span class="st st-${f.st}">${f.st}</span><span class="path">${f.path}</span><span class="cnt"><span class="c-ok">+${f.add}</span> <span class="c-dg">−${f.del}</span></span><span class="end">${full}<span class="hk${done ? " done" : ""}">${applied}/${total} ${total === 1 ? "hunk" : "hunks"}</span>${eye(state)}</span></div>`;
+    return `<div class="fh${opts.pinned ? " pinned" : ""}"><span class="chev">${icon("chev")}</span><span class="st st-${f.st}">${f.st}</span><span class="path">${f.path}</span><span class="cnt"><span class="c-ok">+${f.add}</span> <span class="c-dg">−${f.del}</span></span><span class="end"><span class="hk${done ? " done" : ""}">${applied}/${total} ${total === 1 ? "hunk" : "hunks"}</span>${eye(state)}</span></div>`;
   }
   function keycast(el, key, ms = 520) {
     el.textContent = key;
@@ -917,8 +771,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     for (const app of $$(".app[data-w]")) {
       const width = +app.dataset.w;
       app.style.width = width + "px";
-      const room = app.parentElement.clientWidth;
-      app.style.zoom = String(Math.min(+(app.dataset.max || 1), room / width));
+      app.style.zoom = String(Math.min(+(app.dataset.max || 1), app.parentElement.clientWidth / width));
     }
   }
   fit();
@@ -938,165 +791,115 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   const whenVisible = async (el) => { while (!visible.get(el)) await sleep(300); };
   const loop = (el, step) => { watch.observe(el); (async () => { for (;;) { await whenVisible(el); await step(); } })(); };
 
-  // ════════ Hero: #12, reviewed with v ════════
-  const HERO = [
-    { path: "backend/greenhouse/api.py", st: "M", add: 17, del: 1, viewed: 3 },
-    { path: "backend/greenhouse/feeding.py", st: "A", add: 41, del: 0, viewed: 1 },
-    { path: "backend/greenhouse/legacy_reports.py", st: "M", add: 3, del: 0, viewed: 1 },
-    { path: "backend/greenhouse/models.py", st: "M", add: 17, del: 1, lang: "py", full: "", body: [
-      ["gap", 5],
-      ["hunk", "@@ -6,6 +6,11 @@", "from dataclasses import dataclass, field", [
-        ["c", 6, 6, "from datetime import date, timedelta"], ["c", 7, 7, ""], ["c", 8, 8, ""],
-        ["a", null, 9, "def is_winter(day: date) -> bool:"],
-        ["a", null, 10, '    """November to February (northern hemisphere): plants rest, drink less, aren\'t fed."""'],
-        ["a", null, 11, "    return day.month in (11, 12, 1, 2)"],
-        ["a", null, 12, ""], ["a", null, 13, ""],
-        ["c", 9, 14, "@dataclass(frozen=True)"], ["c", 10, 15, "class Species:"], ["c", 11, 16, '    """A kind of plant and how thirsty it is."""'],
-      ]],
-      ["gap", 21],
-      ["hunk", "@@ -33,7 +38,10 @@", "class Plant:", [
-        ["c", 33, 38, "        last = self.last_watered()"], ["c", 34, 39, "        if last is None:"], ["c", 35, 40, "            return None"],
-        ["r", 36, null, "        return last + timedelta(days=self.species.watering_interval_days)"],
-        ["a", null, 41, "        days = self.species.watering_interval_days"],
-        ["a", null, 42, "        if is_winter(last):"],
-        ["a", null, 43, "            days *= 2"],
-        ["a", null, 44, "        return last + timedelta(days=days)"],
-        ["c", 37, 45, ""], ["c", 38, 46, ""], ["c", 39, 47, "@dataclass(frozen=True)"],
-      ]],
-      ["gap", 3],
-      ["hunk", "@@ -43,3 +51,11 @@", "class WateringLog:", [
-        ["c", 43, 51, "    plant_id: int"], ["c", 44, 52, "    on: date"], ["c", 45, 53, "    amount_ml: int"],
-        ["a", null, 54, ""], ["a", null, 55, ""],
-        ["a", null, 56, "@dataclass(frozen=True)"], ["a", null, 57, "class FeedingLog:"],
-        ["a", null, 58, '    """A feeding, as the API reports it."""'], ["a", null, 59, ""],
-        ["a", null, 60, "    plant_id: int"], ["a", null, 61, "    on: date"],
-      ]],
-    ]},
-    { path: "backend/greenhouse/services.py", st: "M", add: 0, del: 3, lang: "py", full: "", body: [
-      ["gap", 28],
-      ["hunk", "@@ -29,6 +29,3 @@", "class PlantService:", [
-        ["c", 29, 29, "    def needs_water(self, plant: Plant, today: date) -> bool:"],
-        ["c", 30, 30, "        next_watering = plant.next_watering()"],
+  // ════════ Hero: models.py of the feeding PR, viewed with v ════════
+  const MODELS = { path: "backend/greenhouse/models.py", st: "M", add: 17, del: 1 };
+  const HERO_HUNKS = [
+    ["@@ -8,2 +8,7 @@", "from datetime import date, timedelta", [
+      ["c", 8, 8, ""],
+      ["a", null, 9, "def is_winter(day: date) -> bool:"],
+      ["a", null, 10, '    """November to February (northern hemisphere): plants rest, drink less, aren\'t fed."""'],
+      ["a", null, 11, "    return day.month in (11, 12, 1, 2)"],
+      ["a", null, 12, ""], ["a", null, 13, ""],
+      ["c", 9, 14, "@dataclass(frozen=True)"],
+    ]],
+    ["@@ -35,3 +40,6 @@", "class Plant:", [
+      ["c", 35, 40, "            return None"],
+      ["r", 36, null, "        return last + timedelta(days=self.species.watering_interval_days)"],
+      ["a", null, 41, "        days = self.species.watering_interval_days"],
+      ["a", null, 42, "        if is_winter(last):"],
+      ["a", null, 43, "            days *= 2"],
+      ["a", null, 44, "        return last + timedelta(days=days)"],
+      ["c", 37, 45, ""],
+    ]],
+    ["@@ -45 +53,9 @@", "class WateringLog:", [
+      ["c", 45, 53, "    amount_ml: int"],
+      ["a", null, 54, ""], ["a", null, 55, ""],
+      ["a", null, 56, "@dataclass(frozen=True)"], ["a", null, 57, "class FeedingLog:"],
+      ["a", null, 58, '    """A feeding, as the API reports it."""'], ["a", null, 59, ""],
+      ["a", null, 60, "    plant_id: int"], ["a", null, 61, "    on: date"],
+    ]],
+  ];
+  const heroStream = $("#h-stream");
+  const TOTAL_HUNKS = 12;
+  const BEFORE = 7; // Hunks of the other files already viewed.
+  function heroDraw() {
+    const api = { path: "backend/greenhouse/api.py", st: "M", add: 17, del: 1 };
+    heroStream.innerHTML =
+      `<div class="fcard collapsed">${fileHead(api, 3, 3)}</div>` +
+      `<div class="fcard" id="h-file">${fileHead(MODELS, 0, 3)}<div class="fold"><div><div class="fb">${gap(7)}${HERO_HUNKS.map(([h, s, l], i) => (i ? gap([25, 7][i - 1]) : "") + hunk(h, s, l, { cls: i === 0 ? "focus" : "" })).join("")}</div><div class="fcap"></div></div></div></div>` +
+      `<div class="fcard">${fileHead(SERVICES, 0, 1)}<div class="fb">${gap(30)}${hunk("@@ -31,4 +31 @@", "class PlantService:", [
         ["c", 31, 31, "        return next_watering is None or next_watering <= today"],
         ["r", 32, null, ""],
         ["r", 33, null, "    def thirsty(self, today: date) -> list[Plant]:"],
         ["r", 34, null, "        return [plant for plant in self.plants.all() if self.needs_water(plant, today)]"],
-      ]],
-    ]},
-    { path: "backend/migrations/0002_feedings.sql", st: "A", add: 6, del: 0, lang: "sql", full: "off", body: [
-      ["hunk", "@@ -0,0 +1,6 @@", "", [
-        ["a", null, 1, "-- One row per feeding."],
-        ["a", null, 2, "CREATE TABLE feedings ("],
-        ["a", null, 3, "    plant_id INTEGER NOT NULL REFERENCES plants (id) ON DELETE CASCADE,"],
-        ["a", null, 4, "    fed_on   DATE    NOT NULL,"],
-        ["a", null, 5, "    PRIMARY KEY (plant_id, fed_on)"],
-        ["a", null, 6, ");"],
-      ]],
-    ]},
-    { path: "backend/tests/test_feeding.py", st: "A", add: 33, del: 0, viewed: 1 },
-    { path: "docs/feeding.md", st: "A", add: 7, del: 0, viewed: 1 },
-  ];
-  const TOTAL_HUNKS = 12;
-  const heroStream = $("#h-stream");
-  function drawHero() {
-    heroStream.innerHTML = HERO.map((f, i) => {
-      if (f.viewed) return `<div class="fcard collapsed" data-i="${i}">${fileHead(f, f.viewed, f.viewed)}</div>`;
-      const hunks = f.body.filter((b) => b[0] === "hunk").length;
-      const body = f.body.map((b) => (b[0] === "gap" ? gap(b[1]) : hunk(b, f.lang))).join("");
-      return `<div class="fcard live" data-i="${i}">${fileHead(f, 0, hunks, { full: f.full })}<div class="fb">${body}</div><div class="fcap"></div></div>`;
-    }).join("");
+      ], { attrs: ' id="h-next"' })}</div><div class="fcap"></div></div>`;
   }
-  const heroScroll = (el) => {
-    const y = Math.max(0, el.offsetTop - 120);
-    heroStream.style.transform = `translateY(${-y}px)`;
-  };
-  function heroProgress() {
-    const live = $$(".fcard.live", heroStream);
-    const appliedLive = $$(".hunk.applied", heroStream).length;
-    const filesLeft = live.filter((c) => !c.classList.contains("collapsed")).length;
-    const applied = TOTAL_HUNKS - live.reduce((n, c) => n + $$(".hunk", c).length, 0) + appliedLive;
-    const fraction = applied / TOTAL_HUNKS;
-    const done = applied === TOTAL_HUNKS;
-    $("#h-left").textContent = filesLeft === 0 ? "No files left" : `${filesLeft} ${filesLeft === 1 ? "file" : "files"} left`;
-    $("#h-left").className = "tnum" + (filesLeft === 0 ? " c-ok" : "");
+  const SERVICES = { path: "backend/greenhouse/services.py", st: "M", add: 0, del: 3 };
+  function heroMeter(applied, filesLeft) {
+    const fraction = (BEFORE + applied) / TOTAL_HUNKS;
+    $("#h-left").textContent = `${filesLeft} files left`;
     $("#h-pct").textContent = Math.floor(fraction * 100) + "%";
-    $("#h-pct").className = "tnum" + (done ? " c-ok" : "");
-    const ring = $("#h-ring");
-    ring.classList.toggle("done", done);
-    $(".bar", ring).style.strokeDashoffset = String(40.84 * (1 - fraction));
+    $(".bar", $("#h-ring")).style.strokeDashoffset = String(40.84 * (1 - fraction));
   }
-  function heroFile(card) {
-    const hunks = $$(".hunk", card);
-    const applied = hunks.filter((h) => h.classList.contains("applied")).length;
-    const f = HERO[+card.dataset.i];
-    const head = $(".fh", card);
-    head.outerHTML = fileHead(f, applied, hunks.length, { full: applied === hunks.length ? undefined : f.full });
-    card.classList.toggle("collapsed", applied === hunks.length);
-  }
-  const heroFocus = (h) => { $$(".hunk", heroStream).forEach((x) => x.classList.toggle("focus", x === h)); };
+  const heroScroll = (el, room = 90) => { heroStream.style.transform = `translateY(${-Math.max(0, el.offsetTop - room)}px)`; };
   function heroStart() {
-    drawHero();
-    heroProgress();
-    const first = $(".hunk", heroStream);
-    heroFocus(first);
-    heroStream.style.transition = "none";
-    heroScroll(first);
-    void heroStream.offsetHeight;
-    heroStream.style.transition = "transform .35s ease, opacity .35s";
+    heroDraw();
+    heroMeter(0, 3);
+    heroStream.style.transform = "translateY(0)";
   }
   heroStart();
-  if (!reduce) {
+  if (reduce) {
+    $$(".hunk", heroStream).slice(0, 2).forEach((h) => h.classList.add("applied"));
+  } else {
     const key = $("#h-key");
     loop($("#hero"), async () => {
-      await sleep(1500);
-      for (;;) {
-        const current = $(".hunk.focus", heroStream);
-        if (!current || current.classList.contains("applied")) break;
+      await sleep(1600);
+      const file = $("#h-file");
+      const hunks = $$(".hunk", file);
+      for (let i = 0; i < hunks.length; i++) {
         keycast(key, "v");
-        current.classList.add("applied");
-        $(".hh .end", current).innerHTML = eye("a");
-        heroFile(current.closest(".fcard"));
-        heroProgress();
-        // The next hunk not yet viewed, after this one.
-        const next = $$(".hunk", heroStream).find((h) => !h.classList.contains("applied"));
-        if (next) { heroFocus(next); heroScroll(next); } else heroStream.style.transform = "translateY(0)";
-        await sleep(next ? 1400 : 2800);
-        if (!next) break;
+        hunks[i].classList.remove("focus");
+        hunks[i].classList.add("applied");
+        $(".hh .end", hunks[i]).innerHTML = eye("a");
+        $(".fh", file).outerHTML = fileHead(MODELS, i + 1, hunks.length);
+        const last = i === hunks.length - 1;
+        heroMeter(i + 1, last ? 2 : 3);
+        if (!last) {
+          await sleep(900);
+          hunks[i + 1].classList.add("focus");
+          heroScroll(hunks[i + 1]);
+          await sleep(1500);
+        }
       }
+      // Every hunk viewed: the whole file reads as code for a moment, then folds away.
+      await sleep(600);
+      heroScroll(hunks[0], 30);
+      await sleep(2400);
+      // The file folds, and v has moved on to the next file's hunk.
+      file.classList.add("collapsed");
+      $("#h-next").classList.add("focus");
+      heroStream.style.transform = "translateY(0)";
+      await sleep(3000);
       heroStream.style.opacity = "0";
       await sleep(400);
       heroStart();
       heroStream.style.opacity = "1";
-      await sleep(600);
+      await sleep(500);
     });
   }
 
-  // ════════ 01 Guided: the outline of #12 (the structure engine's real output) ════════
+  // ════════ 01 Guided: the outline of the feeding PR (the structure engine's output) ════════
   const SECTIONS = [
-    { kind: "Intro", steps: [["file", "feeding.md", ""]] },
     { kind: "New concepts", steps: [["fn", "is_winter", "models.py"], ["m", "Plant.next_watering", "models.py"]] },
-    { kind: "Thread", name: "feeding_plan", steps: [["c", "FeedingLog", "models.py"], ["mod", "feeding.py", ""], ["mod", "test_feeding.py", "", "test"], ["fn", "feeding_plan", "api.py"]] },
+    { kind: "Thread", name: "feeding_plan", steps: [["c", "FeedingLog", "models.py"], ["mod", "feeding.py", ""], ["fn", "feeding_plan", "api.py"]] },
     { kind: "Thread", name: "feed_plant", steps: [["fn", "feed_plant", "api.py"]] },
     { kind: "Adoption", name: "Adopting Plant.next_watering", steps: [["fn", "plant_json", "api.py"], ["fn", "weekly_report", "legacy_reports.py"]] },
     { kind: "Removal", name: "Removed PlantService.thirsty", steps: [["m", "PlantService.thirsty", "services.py", "del"]] },
-    { kind: "Resources", steps: [["file", "0002_feedings.sql", ""]] },
   ];
-  const USES = {
-    "Plant.next_watering": ["is_winter"],
-    "feeding.py": ["is_winter", "Plant.next_watering", "FeedingLog"],
-    "test_feeding.py": ["feeding.py", "Plant.next_watering"],
-    feeding_plan: ["feeding.py"],
-    feed_plant: ["feeding.py"],
-    plant_json: ["is_winter", "Plant.next_watering", "PlantService.thirsty"],
-    weekly_report: ["is_winter", "Plant.next_watering", "PlantService.thirsty"],
-  };
-  const USED_BY = {};
-  for (const [from, list] of Object.entries(USES)) for (const to of list) (USED_BY[to] ||= []).push(from);
+  const USED_BY = { is_winter: ["Plant.next_watering", "feeding.py", "plant_json", "weekly_report"] };
   const steps = [];
   SECTIONS.forEach((s, si) => s.steps.forEach(([g, name, path, flag]) => steps.push({ g, name, path, flag, si })));
-  const sectionOf = (name) => steps.find((s) => s.name === name)?.si;
-  const sectionText = (si) => SECTIONS[si].name ? `${SECTIONS[si].kind} · ${SECTIONS[si].name}` : SECTIONS[si].kind;
-  const glyph = (g) => g === "file" ? `<span class="kg file">${icon("file", "i12")}</span>` : `<span class="kg ${g}">${{ fn: "ƒ", m: "m", c: "C", mod: "{}" }[g]}</span>`;
+  const glyph = (g) => `<span class="kg ${g}">${{ fn: "ƒ", m: "m", c: "C", mod: "{}" }[g]}</span>`;
   const ol = $("#ol");
   ol.innerHTML = `
     <div class="ol-top" id="ol-top"></div>
@@ -1104,29 +907,15 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <div class="ol-sec" data-s="${si}">
         <div class="ol-sh"><span class="tw">▾</span><span class="lbl"><span class="k">${s.kind}</span>${s.name ? ` <span class="nm">${s.name}</span>` : ""}</span><span class="ct">${s.steps.length}</span></div>
         <div class="ol-pb"><i></i></div>
-        ${steps.map((st, i) => st.si !== si ? "" : `<div class="ol-step${st.flag === "test" ? " test" : ""}${st.flag === "del" ? " del" : ""}" data-i="${i}">${glyph(st.g)}<span class="nm">${st.name}</span><span class="p">${st.path}</span><svg class="i12 ck"><use href="#i-check"/></svg></div>`).join("")}
+        ${steps.map((st, i) => st.si !== si ? "" : `<div class="ol-step${st.flag === "del" ? " del" : ""}" data-i="${i}">${glyph(st.g)}<span class="nm">${st.name}</span><span class="p">${st.path}</span><svg class="i12 ck"><use href="#i-check"/></svg></div>`).join("")}
       </div>`).join("")}
     </div>
-    <div class="ol-nb" id="ol-nb"></div>
     <svg class="pointer" id="ol-ptr"><use href="#i-cursor"/></svg>`;
   const olRows = $$(".ol-step", ol);
-  const olTop = $("#ol-top");
   function olLegend(name) {
-    if (!name) {
-      olTop.innerHTML = `<span class="t">Reading order</span><span class="lg"><span class="lgc u">uses</span><span class="lgc b">used by</span></span>`;
-      return;
-    }
-    olTop.innerHTML = `<span class="t node">${name}</span><span class="lg"><span class="lgc u">uses ${(USES[name] || []).length}</span><span class="lgc b">used by ${(USED_BY[name] || []).length}</span></span>`;
-  }
-  function olReading(i) {
-    const st = steps[i];
-    const list = (names, removedOk) => names.length === 0 ? `<div class="c-subtle" style="font-size:10px">No changed code.</div>` :
-      names.map((n) => `<div class="nb-li"><span class="nm${n === "PlantService.thirsty" && removedOk ? " rm" : ""}">${n}</span><span class="p">${sectionText(sectionOf(n))}</span></div>`).join("");
-    const uses = USES[st.name] || [];
-    const usedBy = USED_BY[st.name] || [];
-    $("#ol-nb").innerHTML = `<div class="nb-r"><span class="nb-h c-subtle">Reading</span><span class="mono" style="font-weight:500">${st.name}</span></div>
-      <div class="nb-g"><div class="nb-h c-ac">Uses <span>${uses.length}</span></div>${list(uses, true)}</div>
-      <div class="nb-g"><div class="nb-h c-ok">Used by <span>${usedBy.length}</span></div>${list(usedBy, false)}</div>`;
+    $("#ol-top").innerHTML = name
+      ? `<span class="t node">${name}</span><span class="lg"><span class="lgc u">uses 0</span><span class="lgc b">used by ${USED_BY[name].length}</span></span>`
+      : `<span class="t">Reading order</span><span class="lg"><span class="lgc u">uses</span><span class="lgc b">used by</span></span>`;
   }
   function olState(active, applied) {
     olRows.forEach((row, i) => { row.classList.toggle("active", i === active); row.classList.toggle("applied", applied.has(i)); });
@@ -1139,80 +928,56 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       $(".ol-pb", sec).classList.toggle("done", done);
       $(".ol-pb i", sec).style.width = (n / mine.length) * 100 + "%";
     });
-    if (active >= 0) olReading(active);
   }
   function olHover(i) {
     const name = i === null ? null : steps[i].name;
     ol.classList.toggle("hovering", name !== null);
     olLegend(name);
-    const uses = new Set(name ? USES[name] || [] : []);
-    const usedBy = new Set(name ? USED_BY[name] || [] : []);
-    olRows.forEach((row, j) => {
-      row.classList.toggle("hov", j === i);
-      row.classList.toggle("u", uses.has(steps[j].name));
-      row.classList.toggle("b", usedBy.has(steps[j].name));
-    });
+    const usedBy = new Set(name ? USED_BY[name] : []);
+    olRows.forEach((row, j) => { row.classList.toggle("hov", j === i); row.classList.toggle("b", usedBy.has(steps[j].name)); });
     $$(".ol-sec", ol).forEach((sec, si) => {
       const mine = steps.filter((s) => s.si === si);
-      const u = mine.filter((s) => uses.has(s.name)).length;
       const b = mine.filter((s) => usedBy.has(s.name)).length;
-      const self = mine.some((s) => s.name === name);
       const head = $(".ol-sh", sec);
-      head.classList.toggle("dim", name !== null && !u && !b && !self);
-      $(".ct", head).innerHTML = name !== null && (u || b)
-        ? [u ? `<span class="c-ac">uses ${u}</span>` : "", b ? `<span class="c-ok">used by ${b}</span>` : ""].filter(Boolean).join(" · ")
-        : String(mine.length);
+      head.classList.toggle("dim", name !== null && !b && !mine.some((s) => s.name === name));
+      $(".ct", head).innerHTML = name !== null && b ? `<span class="c-ok">used by ${b}</span>` : String(mine.length);
     });
   }
   const ptr = $("#ol-ptr");
-  const pointAt = (el, dx = 60) => { ptr.style.transform = `translate(${el.offsetLeft + dx}px, ${el.offsetTop + 8}px)`; };
+  const pointAt = (el, dx) => { ptr.style.transform = `translate(${el.offsetLeft + dx}px, ${el.offsetTop + 8}px)`; };
   olLegend(null);
   if (reduce) {
-    olState(4, new Set([0, 1, 2, 3]));
+    olState(2, new Set([0, 1]));
   } else {
     loop(ol, async () => {
       const applied = new Set();
       olHover(null);
       olState(0, applied);
       ptr.classList.remove("show");
-      ptr.style.transform = `translate(330px, 330px)`;
-      await sleep(1000);
-      for (let i = 0; i < 4; i++) { olState(i, applied); await sleep(1100); applied.add(i); }
-      olState(4, applied);
-      await sleep(900);
-      // Rest the pointer on is_winter: its uses (none) and users light up across sections.
+      ptr.style.transform = "translate(300px, 300px)";
+      await sleep(1200);
+      for (let i = 0; i < 3; i++) { olState(i, applied); await sleep(1200); applied.add(i); }
+      olState(3, applied);
+      await sleep(600);
+      // Rest the pointer on is_winter: what uses it lights up, across sections.
       ptr.classList.add("show");
-      pointAt(olRows[1], 90);
+      pointAt(olRows[0], 80);
       await sleep(900);
-      olHover(1);
-      await sleep(3200);
-      pointAt(olRows[3], 230);
-      await sleep(400);
-      olHover(3);
-      await sleep(2200);
-      ptr.style.transform = `translate(330px, 330px)`;
+      olHover(0);
+      await sleep(3600);
+      ptr.style.transform = "translate(300px, 300px)";
       ptr.classList.remove("show");
       olHover(null);
       await sleep(600);
-      for (let i = 4; i < steps.length; i++) { olState(i, applied); await sleep(800); applied.add(i); }
+      for (let i = 3; i < steps.length; i++) { olState(i, applied); await sleep(900); applied.add(i); }
       olState(steps.length - 1, applied);
       await sleep(2400);
     });
   }
 
-  // ════════ 02 Look up: ⌘O in #12, from feed_plant to FeedingService ════════
+  // ════════ 02 Look up: ⌘O from feed_plant to FeedingService ════════
   const lk = $("#lk");
   const LK_REVIEW = [
-    ["c", 27, 29, "    return [plant_json(plant, today, service) for plant in plants]"], ["c", 28, 30, ""], ["c", 29, 31, ""],
-    ["a", null, 32, "def feeding_plan(feeding: FeedingService, today: date) -> list[dict[str, Any]]:"],
-    ["a", null, 33, '    """GET /feeding-plan"""'],
-    ["a", null, 34, "    return ["],
-    ["a", null, 35, '        {"on": due.isoformat(), "plantId": plant.id, "nickname": plant.nickname}'],
-    ["a", null, 36, "        for due, plant in feeding.plan(today)"],
-    ["a", null, 37, "    ]"], ["a", null, 38, ""], ["a", null, 39, ""],
-    ["c", 30, 40,"def water_plant(service: PlantService, plant_id: int, body: dict[str, Any]) -> dict[str, Any]:"],
-    ["c", 31, 41, '    """POST /plants/{id}/waterings"""'],
-    ["c", 32, 42, '    log = service.water(plant_id, date.fromisoformat(body["on"]), int(body["amountMl"]))'],
     ["c", 33, 43, '    return {"plantId": log.plant_id, "on": log.on.isoformat(), "amountMl": log.amount_ml}'],
     ["a", null, 44, ""], ["a", null, 45, ""],
     ["a", null, 46, "def feed_plant(feeding: FeedingService, plant_id: int, body: dict[str, Any]) -> dict[str, Any]:"],
@@ -1220,29 +985,13 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     ["a", null, 48, '    log = feeding.feed(plant_id, date.fromisoformat(body["on"]))'],
     ["a", null, 49, '    return {"plantId": log.plant_id, "on": log.on.isoformat()}'],
   ];
-  const bold = (name, n = 4) => `<b>${name.slice(0, n)}</b>${name.slice(n)}`;
   const SYMS = [
-    ["m", "m", bold("feed"), "FeedingService", "backend/greenhouse/feeding.py:18"],
-    ["c", "C", bold("FeedingService"), "", "backend/greenhouse/feeding.py:13"],
-    ["c", "C", bold("FeedingLog"), "", "backend/greenhouse/models.py:57"],
-    ["f", "ƒ", bold("feed_plant"), "", "backend/greenhouse/api.py:46"],
-    ["f", "ƒ", bold("feeding_plan"), "", "backend/greenhouse/api.py:32"],
-    ["v", "v", bold("FEEDING_INTERVAL_DAYS"), "", "backend/greenhouse/feeding.py:10"],
-    ["m", "m", `next_<b>feed</b>ing`, "FeedingService", "backend/greenhouse/feeding.py:25"],
+    ["m", "m", "<b>feed</b>", "FeedingService", "feeding.py:18"],
+    ["c", "C", "<b>Feed</b>ingService", "", "feeding.py:13"],
+    ["f", "ƒ", "<b>feed</b>_plant", "", "api.py:46"],
   ];
-  const TEXTS = [
-    ["api.py:8", `from greenhouse.<mark>feed</mark>ing import <mark>Feed</mark>ingService`],
-    ["api.py:48", `log = <mark>feed</mark>ing.<mark>feed</mark>(plant_id, date.fromisoformat(body["on"]))`],
-  ];
-  const symRow = (s, i, compact) => `<div class="lk-row${i === 0 ? " sel" : ""}" data-r="${i}"><span class="kb ${s[0]}">${s[1]}</span><span class="nm">${s[2]}</span>${s[3] && !compact ? `<span class="ctr">${s[3]}</span>` : ""}<span class="path">${compact ? s[4].split("/").pop() : s[4]}</span></div>`;
-  const textRow = (t, i) => `<div class="lk-row" data-r="${SYMS.length + i}"><span class="tf">${t[0]}</span><code>${t[1]}</code></div>`;
-  const results = (compact) => `
-    <div class="lk-sh">Symbols <span>${SYMS.length}</span>${compact ? "" : `<span class="nt">31 files indexed</span>`}</div>
-    ${SYMS.slice(0, compact ? 7 : 5).map((s, i) => symRow(s, i, compact)).join("")}
-    <div class="lk-sh">Text matches <span>14</span>${compact ? "" : `<span class="nt">any case</span>`}</div>
-    ${TEXTS.map(textRow).join("")}`;
+  const symRow = (s, i, side) => `<div class="lk-row" data-r="${i}"><span class="kb ${s[0]}">${s[1]}</span><span class="nm">${s[2]}</span>${s[3] && !side ? `<span class="ctr">${s[3]}</span>` : ""}<span class="path">${s[4]}</span></div>`;
   const FEEDING = [
-    [8, "from greenhouse.storage import PlantRepository"], [9, ""], [10, "FEEDING_INTERVAL_DAYS = 14"], [11, ""], [12, ""],
     [13, "class FeedingService:"],
     [14, "    def __init__(self, plants: PlantRepository) -> None:"],
     [15, "        self.plants = plants"],
@@ -1256,97 +1005,88 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     [23, "        return FeedingLog(plant_id=plant.id, on=on)"],
   ];
   lk.innerHTML = `
-    <div class="prh"><div class="lights"><i></i><i></i><i></i></div><span class="ib">${icon("back")}</span><span class="ttl"><b>Feeding: fertilize every two weeks, rest in winter</b>${icon("chev-down", "i c-muted")}</span><span class="badge ok">Open</span><span class="chip">feature/feeding</span></div>
-    <div class="fcard" style="position:relative;z-index:2">${fileHead({ path: "backend/greenhouse/api.py", st: "M", add: 17, del: 1 }, 2, 3, { full: "", pinned: true })}</div>
-    <div class="stream" style="height:350px">
-      <div class="stream-in" id="lk-in">
-        <div class="fcard">
-          <div class="fb"><div class="hunk focus"><div class="hh"><span class="hs"></span><span>@@ -27,7 +29,21 @@</span><span class="sec">def list_plants(service: PlantService, today: date) -&gt; list[dict[str, Any]]:</span><span class="end">${eye("u")}</span></div>
-          ${LK_REVIEW.map((l) => line(l, "py")).join("")}</div></div>
-        </div>
-      </div>
-    </div>
+    <div class="prh"><div class="lights"><i></i><i></i><i></i></div><span class="ttl"><b>Feeding: fertilize every two weeks, rest in winter</b></span><span class="badge ok">Open</span></div>
+    ${fileHead({ path: "backend/greenhouse/api.py", st: "M", add: 17, del: 1 }, 0, 3, { pinned: true })}
+    <div class="fb" style="height:262px;overflow:hidden"><div class="hunk focus">${LK_REVIEW.map((l) => line(l)).join("")}</div></div>
     <div class="lk-back"></div>
     <div class="lk-box">
-      <div class="lk-in">${icon("search", "i16")}<span class="q" id="lk-q"></span><span class="ks"><span class="on">Symbols &amp; text <small>⌘O</small></span><span>Files <small>⌘⇧O</small></span></span></div>
-      <div class="lk-res" id="lk-res">${results(false)}</div>
-      <div class="lk-foot"><span><span class="kc">↑</span> <span class="kc">↓</span> select</span><span><span class="kc">↵</span> open</span><span><span class="kc">esc</span> close</span><span class="r">Symbols and text at the reviewed head</span></div>
+      <div class="lk-in">${icon("search", "i16")}<span class="q" id="lk-q"></span></div>
+      <div class="lk-res" id="lk-res">
+        <div class="lk-sh">Symbols <span>3</span></div>
+        ${SYMS.map((s, i) => symRow(s, i, false)).join("")}
+        <div class="lk-sh">Text matches <span>1</span></div>
+        <div class="lk-row"><span class="tf">api.py:48</span><code>log = <mark>feed</mark>ing.<mark>feed</mark>(plant_id, …)</code></div>
+      </div>
     </div>
     <div class="lk-view">
       <div class="lv-h"><div class="lights"><i></i><i></i><i></i></div>
         <span class="lv-q">${icon("search")}<span>feed</span></span>
-        <span class="ks"><span class="on">Symbols &amp; text <small>⌘O</small></span><span>Files <small>⌘⇧O</small></span></span>
-        <span class="at">#12 at e5230be</span>
         <span class="lv-b jump">${icon("diff")}Jump to change <span class="kc">⌘J</span></span>
         <span class="lv-b close">${icon("x")}Close <span class="kc">esc</span></span>
       </div>
       <div class="lv-body">
-        <div class="lv-side" id="lv-side">${results(true)}</div>
-        <div class="lv-code"><div style="padding-top:6px">${FEEDING.map(([n, t]) => line(["c", null, n, t], "py", { cls: n >= 13 ? "mk" : "" }).replace('<span class="g"></span>', "")).join("")}</div></div>
+        <div class="lv-side"><div class="lk-sh">Symbols <span>3</span></div>${SYMS.map((s, i) => symRow(s, i, true)).join("")}</div>
+        <div class="lv-code">${FEEDING.map(([n, t]) => line(["c", null, n, t], { one: true, cls: "mk" })).join("")}</div>
       </div>
     </div>`;
-  $$("#lv-side .lk-row", lk).forEach((r) => r.classList.toggle("sel", r.dataset.r === "1"));
-  // Scrolled to feed_plant, the line being read.
-  const lkLine = $('#lk-in .ln[data-n="44"]', lk);
-  $("#lk-in", lk).style.transform = `translateY(${-(lkLine.offsetTop - 220)}px)`;
+  $$(".lv-side .lk-row", lk).forEach((r) => r.classList.toggle("sel", r.dataset.r === "1"));
   const lkKey = (k) => $(`#lk-keys [data-k="${k}"]`);
-  const lkSelect = (i) => $$("#lk-res .lk-row", lk).forEach((r) => r.classList.toggle("sel", +r.dataset.r === i));
+  const lkSelect = (i) => $$("#lk-res .lk-row", lk).forEach((r) => r.classList.toggle("sel", r.dataset.r === String(i)));
   if (reduce) {
     lk.classList.add("box", "found");
     $("#lk-q").textContent = "feed";
+    lkSelect(1);
   } else {
     loop(lk, async () => {
       lk.classList.remove("box", "found", "viewer");
       $("#lk-q").textContent = "";
       lkSelect(0);
-      await sleep(1500);
+      await sleep(1600);
       await pressKey(lkKey("o"));
       lk.classList.add("box");
       await sleep(500);
-      for (const ch of "feed") { $("#lk-q").textContent += ch; await sleep(160); }
+      for (const ch of "feed") { $("#lk-q").textContent += ch; await sleep(170); }
       lk.classList.add("found");
-      await sleep(1200);
+      await sleep(1300);
       await pressKey(lkKey("down"));
       lkSelect(1);
-      await sleep(900);
+      await sleep(1000);
       await pressKey(lkKey("enter"));
       lk.classList.remove("box");
       lk.classList.add("viewer");
-      await sleep(4000);
+      await sleep(3800);
       await pressKey(lkKey("esc"));
       lk.classList.remove("viewer", "found");
-      await sleep(900);
+      await sleep(1200);
     });
   }
 
-  // ════════ 03 Viewed state: #2's reworked watering_plan, reopened ════════
+  // ════════ 03 Viewed state: a reworked hunk reopens ════════
   const reo = $("#reo");
   const SINCE = [
-    ["c", null, 44, "    def watering_plan(self, today: date, days: int = 7) -> list[tuple[date, Plant]]:"],
-    ["r", null, null, '        """Who needs water in the next `days` days, soonest first."""'],
-    ["a", null, 45, '        """Who needs water from today for `days` days (today included), overdue ones first."""'],
-    ["c", null, 46, "        plan = []"],
-    ["c", null, 47, "        for plant in self.plants.all():"],
-    ["c", null, 48, "            due = plant.next_watering() or today"],
-    ["r", null, null, "            if due < today:"],
-    ["r", null, null, "                due = today"],
-    ["c", null, 49, "            if (due - today).days < days:"],
-    ["c", null, 50, "                plan.append((due, plant))"],
-    ["r", null, null, "        return sorted(plan, key=lambda entry: (entry[0], entry[1].id))"],
-    ["a", null, 51, "        # Overdue plants keep their date: they sort before today's."],
-    ["a", null, 52, "        return sorted(plan, key=lambda entry: (entry[0], entry[1].nickname))"],
+    ["c", null, 41, "        days = self.species.watering_interval_days"],
+    ["r", null, null, "        if is_winter(last):"],
+    ["a", null, 42, "        # Cacti water rarely already: winter doesn't stretch their interval."],
+    ["a", null, 43, "        if is_winter(last) and days < 14:"],
+    ["c", null, 44, "            days *= 2"],
+    ["c", null, 45, "        return last + timedelta(days=days)"],
   ];
-  const PEEK = SINCE.filter((l) => l[2] !== null).map((l) => ["a", null, l[2], l[3]]);
+  const PEEK = [["r", 36, null, "        return last + timedelta(days=self.species.watering_interval_days)"], ...SINCE.filter((l) => l[2] !== null).map((l) => ["a", null, l[2], l[3]])];
   reo.innerHTML = `
-    <div class="vbar"><span class="left"><span class="c-muted tnum">2 files</span><span class="mono"><span class="c-ok">+37</span> <span class="c-dg">−1</span></span><span class="c-wn">(1 reopened)</span></span>
-      <span class="meter"><span class="tnum">1 file left</span><svg class="ring" viewBox="0 0 16 16"><circle class="track" cx="8" cy="8" r="6.5"/><circle class="bar" cx="8" cy="8" r="6.5" style="stroke-dashoffset:${40.84 * 0.25}"/></svg><span class="tnum">75%</span></span></div>
-    <div style="padding-bottom:10px">
-      <div class="fcard">${fileHead({ path: "backend/greenhouse/services.py", st: "M", add: 19, del: 1 }, 1, 2, { full: "", pinned: true })}
+    <div class="prh"><div class="lights"><i></i><i></i><i></i></div><span class="ttl"><b>Feeding: fertilize every two weeks, rest in winter</b></span><span class="badge ok">Open</span></div>
+    <div class="vbar"><span class="left"><span class="c-muted tnum">8 files</span><span class="mono"><span class="c-ok">+125</span> <span class="c-dg">−5</span></span><span class="c-wn">(1 reopened)</span></span>
+      <span class="meter"><span class="tnum">1 file left</span><svg class="ring" viewBox="0 0 16 16"><circle class="track" cx="8" cy="8" r="6.5"/><circle class="bar" cx="8" cy="8" r="6.5" style="stroke-dashoffset:${(40.84 / 12).toFixed(2)}"/></svg><span class="tnum">91%</span></span></div>
+    <div style="padding-bottom:12px">
+      <div class="fcard">${fileHead({ path: "backend/greenhouse/models.py", st: "M", add: 18, del: 1 }, 2, 3)}
         <div class="fb">
-          <div class="reo"><span class="w since-only">Reopened · changed since you viewed it<span> · viewed in f196d2c</span></span><span class="w peek-only">Reopened · diff against the base<span> · viewed in f196d2c</span></span>
+          <div class="hunk"><div class="hh"><span class="hs"></span><span>@@ -35,3 +40,7 @@</span><span class="sec">class Plant:</span><span class="end">${eye("u")}</span></div>
+          ${line(["c", 35, 40, "            return None"])}
+          <div class="reo"><span class="w since-only">Reopened · changed since you viewed it<span> · viewed in e5230be</span></span><span class="w peek-only">Reopened · diff against the base<span> · viewed in e5230be</span></span>
             <span class="hint since-only">hold <span class="kc">⌥</span> for the diff against the base</span><span class="hint peek-only">release <span class="kc">⌥</span> for the changes since you viewed it</span>${eye("u")}</div>
-          ${SINCE.map((l) => line(l, "py", { cls: "reop since-only" })).join("")}
-          ${PEEK.map((l) => line(l, "py", { cls: "reop peek-only" })).join("")}
+          ${SINCE.map((l) => line(l, { cls: "reop since-only" })).join("")}
+          ${PEEK.map((l) => line(l, { cls: "reop peek-only" })).join("")}
+          ${line(["c", 37, 46, ""])}
+          </div>
         </div>
         <div class="fcap"></div>
       </div>
@@ -1356,78 +1096,80 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     const key = $("#reo-key");
     loop(reo, async () => {
       reo.classList.remove("peek");
-      await sleep(4200);
+      await sleep(4500);
       key.textContent = "⌥";
       key.classList.add("show");
       reo.classList.add("peek");
-      await sleep(2600);
+      await sleep(2800);
       key.classList.remove("show");
       reo.classList.remove("peek");
-      await sleep(600);
+      await sleep(700);
     });
   }
 
-  // ════════ 04 Offline: drafts and the outbox on #3, then one review ════════
+  // ════════ 04 Offline: two drafts and a queued reply on #3, then one review ════════
   const dp = $("#dp");
+  const PR3 = `Schedules [3/4]: API endpoints and the regenerated client <span>#3</span>`;
   dp.innerHTML = `
-    <div class="dp-h"><b>Drafts</b><span class="c-muted tnum" style="font-size:12px">2</span><span class="r"><span class="kc">⌘⇧D</span></span></div>
-    <div class="ob-h">${icon("plane", "i c-muted")}<b>Outbox</b><span class="c-muted tnum">2</span><span class="r">Sent with your next review</span></div>
-    <div class="grp">
-      <div class="grp-h"><span class="t">Schedules [3/4]: API endpoints and the regenerated client <span>#3</span></span><span class="r">2 queued</span></div>
-      <div class="dc hide" data-d="2"><div class="dc-t"><span class="tag">Queued reply</span><span class="c-muted">and resolves the thread</span><span class="acts"><span class="cb">Edit</span><span class="cb dg">Delete</span><span class="cb send">Send now</span></span></div>
-        <div class="ctx"><span class="mono">api.py:51</span> · An unknown day name raises a <code>KeyError</code> here, which becomes a 500.</div>
-        <div class="body">The new revision answers it with a 400 that names the day. Resolving.</div></div>
-      <div class="dc hide" data-d="3"><div class="dc-t"><span class="tag">Queued reaction</span><span class="c-muted">Adds your <span style="font-size:13px">👍</span></span><span class="acts"><span class="cb dg">Delete</span><span class="cb send">Send now</span></span></div>
-        <div class="ctx">The generated client is regenerated from the API, not edited: skim it…</div></div>
+    <div class="dp-h"><b>Drafts</b><span class="c-muted tnum" style="font-size:12px" id="dp-n"></span></div>
+    <div class="dp-empty" id="dp-empty">No drafts. In a PR's Changes tab, hover a line and click +, or press <span class="kc">c</span>.</div>
+    <div class="ob-h">${icon("plane", "i c-muted")}<b>Outbox</b><span class="c-muted tnum">1</span><span class="r">Sent with your next review</span></div>
+    <div class="grp" style="border-bottom:1px solid rgb(var(--sp))">
+      <div class="grp-h"><span class="t">${PR3}</span></div>
+      <div class="dc hide" data-d="2"><div class="dc-t"><span class="tag">Queued reply</span><span class="c-muted">and resolves the thread</span><span class="cb">Send now</span></div>
+        <div class="ctx"><span class="mono">api.py:51</span> · An unknown day name raises a KeyError here…</div>
+        <div class="body">The new revision answers it with a 400 that names the day.</div></div>
     </div>
-    <div class="grp" style="border-bottom:0">
-      <div class="grp-h"><span class="t">Schedules [3/4]: API endpoints and the regenerated client <span>#3</span></span><span class="r">at 7c3305a</span></div>
-      <div class="dc hide" data-d="0"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 29</span><span class="pill ok">Suggestion</span><span class="acts"><span class="cb">Edit</span><span class="cb dg">Delete</span></span></div>
-        <pre>        "days": sorted(day.name.lower() for day in schedule.days),</pre>
-        <div class="body">Sorted by name this reads friday, monday, thursday. Sort the weekdays first:</div>
-        <pre>        "days": [day.name.lower() for day in sorted(schedule.days)],</pre></div>
-      <div class="dc hide" data-d="1"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 59</span><span class="acts"><span class="cb">Edit</span><span class="cb dg">Delete</span></span></div>
+    <div class="grp">
+      <div class="grp-h"><span class="t">${PR3}</span></div>
+      <div class="dc hide" data-d="0"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 29</span></div>
+        <div class="body">Sorted by name this reads friday, monday, thursday. Sort the weekdays first?</div></div>
+      <div class="dc hide" data-d="1"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 59</span></div>
         <div class="body">Should <code>days</code> come from the query string, as the service takes it?</div></div>
     </div>
-    <div class="dp-f" style="position:absolute;left:0;right:0;bottom:0;background:rgb(var(--w))"><span class="dot"></span><span id="dp-status">Offline: drafts and the outbox wait</span></div>
+    <div class="dp-f"><span class="dot"></span><span id="dp-status">Offline</span></div>
     <div class="dlg-back" id="dp-dlg"><div class="dlg">
-      <div class="dlg-h"><h4>Review <span class="c-muted">#3</span> <span>Schedules [3/4]: API endpoints and the regenerated client</span></h4><span class="at">at 7c3305a</span></div>
+      <div class="dlg-h"><h4>Review <span class="c-muted">#3</span></h4></div>
       <div class="dlg-b">
         <div class="opts"><span class="opt on"><i></i>Comment</span><span class="opt"><i></i>Approve</span><span class="opt"><i></i>Request changes</span></div>
-        <div><h5>2 comments as they'll be sent</h5><div class="sent">
-          <div><span class="mono">backend/greenhouse/api.py</span><span class="c-subtle">line 29</span><span class="tg">Suggestion</span></div>
-          <div><span class="mono">backend/greenhouse/api.py</span><span class="c-subtle">line 59</span><span class="tg">Line comment</span></div>
-        </div></div>
-        <div class="c-muted" style="font-size:11px">Also sent: 1 reply that resolves its thread, 1 reaction.</div>
+        <div class="c-muted" style="font-size:12px">2 comments, and 1 reply that resolves its thread</div>
       </div>
       <div class="dlg-f"><span class="b2">Cancel</span><span class="b2 pri" id="dp-pub">Publish</span></div>
     </div></div>
-    <div class="toast" id="dp-toast">${icon("check-circle")}Review published on #3</div>
+    <div class="toast" id="dp-toast">${icon("check-circle")}Published to #3 as one review</div>
     <div class="keycast" id="dp-key">⌘↵</div>`;
   const cards = $$(".dc", dp).sort((a, b) => a.dataset.d - b.dataset.d);
+  // A group (and the outbox's header) shows once it holds a card; the count follows the drafts.
+  function dpShow(shown) {
+    cards.forEach((c, i) => c.classList.toggle("hide", i >= shown));
+    $$(".grp", dp).forEach((g) => g.classList.toggle("hide", $$(".dc", g).every((c) => c.classList.contains("hide"))));
+    $(".ob-h", dp).classList.toggle("hide", shown < 3);
+    $("#dp-n").textContent = String(Math.min(shown, 2));
+    $("#dp-empty").classList.toggle("show", shown === 0);
+  }
   if (reduce) {
-    cards.forEach((c) => c.classList.remove("hide"));
+    dpShow(3);
   } else {
     loop(dp, async () => {
       dp.classList.add("offline");
       dp.classList.remove("online");
-      $("#dp-status").textContent = "Offline: drafts and the outbox wait";
-      cards.forEach((c) => c.classList.add("hide"));
-      await sleep(900);
-      for (const c of cards) { c.classList.remove("hide"); await sleep(1300); }
-      await sleep(600);
+      $("#dp-status").textContent = "Offline";
+      dpShow(0);
+      await sleep(1000);
+      for (let i = 1; i <= cards.length; i++) { dpShow(i); await sleep(1500); }
+      await sleep(500);
       dp.classList.remove("offline");
       dp.classList.add("online");
       $("#dp-status").textContent = "Online";
-      await sleep(1500);
+      await sleep(1600);
       $("#dp-dlg").classList.add("show");
-      await sleep(2000);
+      await sleep(1900);
       keycast($("#dp-key"), "⌘↵", 600);
       $("#dp-pub").classList.add("press");
       await sleep(300);
       $("#dp-pub").classList.remove("press");
       $("#dp-dlg").classList.remove("show");
-      cards.forEach((c) => c.classList.add("hide"));
+      dpShow(0);
       $("#dp-toast").classList.add("show");
       await sleep(2600);
       $("#dp-toast").classList.remove("show");
@@ -1435,87 +1177,55 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
     });
   }
 
-  // ════════ 05 Keyboard: j, k, f and ⌘F in #12's api.py ════════
+  // ════════ 05 Keyboard: j, k and ⌘F in api.py ════════
   const rd = $("#rd");
-  const API = {
-    top: [[1, '"""Requests in, JSON-ready dicts out. Each function is one endpoint."""'], [2, ""], [3, "from __future__ import annotations"], [4, ""]],
-    hunks: [
-      ["hunk", "@@ -5,7 +5,8 @@", "", [
-        ["c", 5, 5, "from datetime import date"], ["c", 6, 6, "from typing import Any"], ["c", 7, 7, ""],
-        ["r", 8, null, "from greenhouse.models import Plant"],
-        ["a", null, 8, "from greenhouse.feeding import FeedingService"],
-        ["a", null, 9, "from greenhouse.models import Plant, is_winter"],
-        ["c", 9, 10, "from greenhouse.services import PlantService"], ["c", 10, 11, ""], ["c", 11, 12, ""],
-      ]],
-      ["hunk", "@@ -18,6 +19,7 @@", "def plant_json(plant: Plant, today: date, service: PlantService) -> dict[str, Any]:", [
-        ["c", 18, 19, '        "room": plant.room,'],
-        ["c", 19, 20, '        "nextWatering": next_watering.isoformat() if next_watering else None,'],
-        ["c", 20, 21, '        "needsWater": service.needs_water(plant, today),'],
-        ["a", null, 22, '        "resting": is_winter(today),'],
-        ["c", 21, 23, "    }"], ["c", 22, 24, ""], ["c", 23, 25, ""],
-      ]],
-      ["hunk", "@@ -27,7 +29,21 @@", "def list_plants(service: PlantService, today: date) -> list[dict[str, Any]]:", [
-        ["c", 27, 29, "    return [plant_json(plant, today, service) for plant in plants]"], ["c", 28, 30, ""], ["c", 29, 31, ""],
-        ["a", null, 32, "def feeding_plan(feeding: FeedingService, today: date) -> list[dict[str, Any]]:"],
-        ["a", null, 33, '    """GET /feeding-plan"""'],
-        ["a", null, 34, "    return ["],
-        ["a", null, 35, '        {"on": due.isoformat(), "plantId": plant.id, "nickname": plant.nickname}'],
-        ["a", null, 36, "        for due, plant in feeding.plan(today)"],
-        ["a", null, 37, "    ]"], ["a", null, 38, ""], ["a", null, 39, ""],
-        ["c", 30, 40, "def water_plant(service: PlantService, plant_id: int, body: dict[str, Any]) -> dict[str, Any]:"],
-        ["c", 31, 41, '    """POST /plants/{id}/waterings"""'],
-      ]],
-    ],
-    gaps: [
-      [[12, 13, "def plant_json(plant: Plant, today: date, service: PlantService) -> dict[str, Any]:"], [13, 14, "    next_watering = plant.next_watering()"], [14, 15, "    return {"], [15, 16, '        "id": plant.id,'], [16, 17, '        "nickname": plant.nickname,'], [17, 18, '        "species": plant.species.name,']],
-      [[24, 26, "def list_plants(service: PlantService, today: date) -> list[dict[str, Any]]:"], [25, 27, '    """GET /plants, thirsty ones first"""'], [26, 28, "    plants = sorted(service.plants.all(), key=lambda plant: not service.needs_water(plant, today))"]],
-    ],
-  };
+  const API_HUNKS = [
+    ["@@ -7,3 +7,4 @@", "", [
+      ["c", 7, 7, ""],
+      ["r", 8, null, "from greenhouse.models import Plant"],
+      ["a", null, 8, "from greenhouse.feeding import FeedingService"],
+      ["a", null, 9, "from greenhouse.models import Plant, is_winter"],
+      ["c", 9, 10, "from greenhouse.services import PlantService"],
+    ]],
+    ["@@ -20,2 +21,3 @@", "def plant_json(plant: Plant, today: date, service: PlantService) -> dict[str, Any]:", [
+      ["c", 20, 21, '        "needsWater": service.needs_water(plant, today),'],
+      ["a", null, 22, '        "resting": is_winter(today),'],
+      ["c", 21, 23, "    }"],
+    ]],
+    ["@@ -29,2 +31,10 @@", "def list_plants(service: PlantService, today: date) -> list[dict[str, Any]]:", [
+      ["c", 29, 31, ""],
+      ["a", null, 32, "def feeding_plan(feeding: FeedingService, today: date) -> list[dict[str, Any]]:"],
+      ["a", null, 33, '    """GET /feeding-plan"""'],
+      ["a", null, 34, "    return ["],
+      ["a", null, 35, '        {"on": due.isoformat(), "plantId": plant.id, "nickname": plant.nickname}'],
+      ["a", null, 36, "        for due, plant in feeding.plan(today)"],
+      ["a", null, 37, "    ]"], ["a", null, 38, ""], ["a", null, 39, ""],
+      ["c", 30, 40, "def water_plant(service: PlantService, plant_id: int, body: dict[str, Any]) -> dict[str, Any]:"],
+    ]],
+  ];
   const FIND = "is_winter";
   function drawReading(state) {
-    // state: { focus, full, find: null | { current } }
-    // Matches show once the query is typed.
+    // state: { focus, find: null | { current, typed } }
     const find = state.find && state.find.typed === undefined ? FIND : "";
-    let n = 0; // the match counter, in stream order
-    const mark = (l) => {
+    let n = 0;
+    const opts = (l) => {
       const count = find ? l[3].split(find).length - 1 : 0;
-      const local = state.find && state.find.current >= n && state.find.current < n + count ? state.find.current - n : -1;
+      const current = state.find && state.find.current >= n && state.find.current < n + count ? state.find.current - n : -1;
       n += count;
-      return { find, current: local };
+      return { find, current };
     };
-    // While finding, a file with matches shows in full (its Full file button is then disabled).
-    const full = state.full || (state.find && state.find.typed === undefined);
-    let body = "";
-    if (full) {
-      body += API.top.map(([no, t]) => line(["c", no, no, t], "py")).join("");
-    } else {
-      body += gap(4);
-    }
-    API.hunks.forEach((h, i) => {
-      const lines = h[3].map((l) => line(l, "py", mark(l))).join("");
-      const focus = state.focus === i ? " focus" : "";
-      if (full) body += `<div class="hunk${focus}" data-h="${i}">${lines}</div>`;
-      else body += `<div class="hunk${focus}" data-h="${i}"><div class="hh"><span class="hs"></span><span>${h[1]}</span>${h[2] ? `<span class="sec">${esc(h[2])}</span>` : ""}<span class="end">${eye("u")}</span></div>${lines}</div>`;
-      const g = API.gaps[i];
-      if (g) body += full ? g.map(([o, no, t]) => line(["c", o, no, t], "py")).join("") : gap(g.length);
-    });
+    const body = API_HUNKS.map(([h, s, l], i) => (i ? gap([10, 7][i - 1]) : "") + hunk(h, s, l, { cls: state.focus === i ? "focus" : "", attrs: ` data-h="${i}"`, line: opts })).join("");
     const findBar = state.find
-      ? `<div style="display:flex;align-items:center;gap:4px;height:32px;padding:0 8px 0 12px;border-bottom:1px solid rgb(var(--sp));background:rgb(var(--sf))">${icon("search", "i c-subtle")}<span class="mono" style="width:220px;padding:0 4px">${state.find.typed ?? FIND}</span><span class="tnum c-muted" style="font-size:11px;min-width:60px;text-align:right">${state.find.typed !== undefined ? "" : `${state.find.current + 1} of 10`}</span>${state.find.typed !== undefined ? "" : `<span class="c-subtle" style="font-size:11px">· 5 files</span>`}<span class="ib mono" style="font-size:11px;margin-left:4px">Aa</span><span class="ib">${icon("chev-down")}</span><span class="ib" style="margin-left:auto">${icon("x")}</span></div>`
+      ? `<div style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-bottom:1px solid rgb(var(--sp));background:rgb(var(--sf))">${icon("search", "i c-subtle")}<span class="mono" style="width:200px">${state.find.typed ?? FIND}</span>${state.find.typed !== undefined ? "" : `<span class="tnum c-muted" style="font-size:11px">${state.find.current + 1} of 10</span><span class="c-subtle" style="font-size:11px">· 5 files</span>`}<span class="ib" style="margin-left:auto">${icon("x")}</span></div>`
       : "";
     rd.innerHTML = `
-      <div class="vbar"><span class="left"><span class="c-muted tnum">8 files</span><span class="mono"><span class="c-ok">+124</span> <span class="c-dg">−5</span></span></span>
-        <span class="meter"><span class="tnum">8 files left</span><svg class="ring" viewBox="0 0 16 16"><circle class="track" cx="8" cy="8" r="6.5"/><circle class="bar" cx="8" cy="8" r="6.5"/></svg><span class="tnum">0%</span></span></div>
       ${findBar}
-      <div class="fcard" style="position:relative;z-index:2">${fileHead({ path: "backend/greenhouse/api.py", st: "M", add: 17, del: 1 }, 0, 3, { full: state.find ? "off" : state.full ? "on" : "", pinned: true })}</div>
-      <div class="stream" style="height:${state.find ? 328 : 360}px"><div class="stream-in" id="rd-in" style="transition:none">
-        <div class="fcard"><div class="fb">${body}</div><div class="fcap"></div></div>
-      </div></div>
+      ${fileHead({ path: "backend/greenhouse/api.py", st: "M", add: 17, del: 1 }, 0, 3, { pinned: true })}
+      <div class="stream" style="height:${state.find ? 276 : 308}px"><div class="stream-in" id="rd-in" style="transition:none"><div class="fb">${body}</div></div></div>
       <div class="keycast" id="rd-key"></div>`;
     const inner = $("#rd-in");
-    const target = state.find
-      ? $$("mark.cur", inner)[0]?.closest(".ln")
-      : $(`.hunk[data-h="${state.focus}"]`, inner);
-    if (target) inner.style.transform = `translateY(${-Math.max(0, target.offsetTop - (state.find ? 120 : 60))}px)`;
+    const target = state.find ? $("mark.cur", inner)?.closest(".hunk") : $(`.hunk[data-h="${state.focus}"]`, inner);
+    if (target) inner.style.transform = `translateY(${-Math.max(0, target.offsetTop - 40)}px)`;
     if (state.key) keycast($("#rd-key"), state.key);
   }
   const rdKey = (k) => $(`#rd-keys [data-k="${k}"]`);
@@ -1523,18 +1233,16 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   if (!reduce) {
     loop(rd, async () => {
       drawReading({ focus: 0 });
-      await sleep(1400);
-      const step = async (k, state, wait = 1300) => { pressKey(rdKey(k)); drawReading(state); await sleep(wait); };
+      await sleep(1500);
+      const step = async (k, state, wait = 1400) => { pressKey(rdKey(k)); drawReading(state); await sleep(wait); };
       await step("j", { focus: 1, key: "j" });
       await step("j", { focus: 2, key: "j" });
       await step("k", { focus: 1, key: "k" });
-      await step("f", { focus: 1, full: true, key: "f" }, 2200);
-      await step("f", { focus: 1, key: "f" });
       pressKey(rdKey("cmdf"));
       for (let i = 0; i <= FIND.length; i++) { drawReading({ focus: 1, find: { current: 0, typed: FIND.slice(0, i) }, key: i === 0 ? "⌘F" : undefined }); await sleep(i === 0 ? 500 : 110); }
       drawReading({ focus: 1, find: { current: 0 } });
-      await sleep(1500);
-      await step("enter", { focus: 1, find: { current: 1 }, key: "↵" }, 2000);
+      await sleep(1600);
+      await step("enter", { focus: 1, find: { current: 1 }, key: "↵" }, 2200);
       drawReading({ focus: 1, key: "esc" });
       await sleep(1200);
     });
@@ -1543,93 +1251,46 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   // ════════ 06 Stacks: the Schedules chain, and Home ════════
   const sk = $("#sk");
   const CHAIN = [
-    { n: 1, depth: 1, title: "Schedules [1/4]: fixed watering days", branch: "schedules/01-model", oid: "b2f7ba8", followed: true },
-    { n: 2, depth: 2, title: "Schedules [2/4]: set a schedule, plan the week", branch: "schedules/02-service", oid: "f196d2c", followed: true },
-    { n: 3, depth: 3, title: "Schedules [3/4]: API endpoints and the regenerated client", branch: "schedules/03-api", oid: "7c3305a", followed: true },
-    { n: 4, depth: 4, title: "Schedules [4/4]: show the schedule on each plant", branch: "schedules/04-ui", oid: "7954b69", followed: false, draft: true },
-    { n: 5, depth: 3, title: "Reminders: tomorrow's waterings the evening before", branch: "schedules/03b-reminders", oid: "f6decad", followed: true },
+    { n: 1, depth: 1, title: "Schedules [1/4]: fixed watering days", followed: true },
+    { n: 2, depth: 2, title: "Schedules [2/4]: set a schedule, plan the week", followed: true },
+    { n: 3, depth: 3, title: "Schedules [3/4]: API endpoints and the regenerated client", followed: true },
+    { n: 4, depth: 4, title: "Schedules [4/4]: show the schedule on each plant", followed: false, draft: true },
+    { n: 5, depth: 3, title: "Reminders: tomorrow's waterings the evening before", followed: true },
   ];
   sk.innerHTML = `
     <div class="prh" id="sk-h"></div>
-    <div class="tabs"><span class="tab">Overview</span><span class="tab">Commits <span class="n">1</span></span><span class="tab">Discussions</span><span class="tab on">Changes</span></div>
-    <div class="under"><i style="width:70%"></i><i style="width:85%"></i><i style="width:55%"></i><i style="width:78%"></i><i style="width:62%"></i></div>
     <div class="pop">
-      <div class="pop-h">${icon("branch", "i12")}<span class="mono">main</span><span class="r"><span class="kc">⌘↑</span><span class="kc">⌘↓</span> move between followed PRs</span></div>
-      ${CHAIN.map((e) => `<div class="cr${e.followed ? "" : " nf"}" data-n="${e.n}" style="padding-left:${8 + (e.depth - 1) * 20}px"><span class="ar">↳</span><span class="nb">#${e.n}</span><span class="tt">${e.title}</span>${e.draft ? `<span class="badge nt">Draft</span>` : `<span class="badge ok">Open</span>`}<span class="rm"><svg class="i12 c-wn"><use href="#i-dot"/></svg></span><span class="chip">${e.branch}</span>${e.followed ? "" : `<span class="eye" style="width:20px;height:20px">${icon("eye")}</span>`}</div>`).join("")}
+      <div class="pop-h">${icon("branch", "i12")}<span class="mono">main</span><span class="r"><span class="kc">⌘↑</span><span class="kc">⌘↓</span></span></div>
+      ${CHAIN.map((e) => `<div class="cr${e.followed ? "" : " nf"}" data-n="${e.n}" style="padding-left:${8 + (e.depth - 1) * 20}px"><span class="ar">↳</span><span class="nb">#${e.n}</span><span class="tt">${e.title}</span>${e.draft ? `<span class="badge nt">Draft</span>` : `<span class="badge ok">Open</span>`}</div>`).join("")}
     </div>
-    <svg class="pointer" id="sk-ptr"><use href="#i-cursor"/></svg>
     <div class="keycast" id="sk-key"></div>`;
   function skShow(n) {
     const e = CHAIN.find((x) => x.n === n);
-    const pos = CHAIN.indexOf(e) + 1;
-    $("#sk-h").innerHTML = `<div class="lights"><i></i><i></i><i></i></div><span class="ib">${icon("back")}</span>
-      <span class="ttl open"><b>${e.title}</b><span class="pos">${icon("layers", "i12")}<span class="tnum">${pos}/${CHAIN.length}</span></span>${icon("chev-down", "i c-muted")}</span>
-      <span class="badge ok">Open</span><span class="chip">${e.branch}</span><span class="chip"><svg class="i12" style="width:11px;height:11px"><use href="#i-pin"/></svg>${e.oid}</span>
-      <span class="end"><span class="ib">${icon("kebab", "i16")}</span></span>`;
+    $("#sk-h").innerHTML = `<div class="lights"><i></i><i></i><i></i></div>
+      <span class="ttl open"><b>${e.title}</b><span class="pos">${icon("layers", "i12")}<span class="tnum">${CHAIN.indexOf(e) + 1}/${CHAIN.length}</span></span>${icon("chev-down", "i c-muted")}</span>
+      <span class="badge ok">Open</span>`;
     $$(".cr", sk).forEach((row) => row.classList.toggle("cur", +row.dataset.n === n));
   }
   skShow(2);
   if (!reduce) {
     const key = $("#sk-key");
-    const ptr2 = $("#sk-ptr");
     loop(sk, async () => {
       skShow(2);
-      await sleep(1600);
-      const move = async (k, n, wait = 1300) => { keycast(key, k); skShow(n); await sleep(wait); };
-      await move("⌘↓", 3);
-      await move("⌘↑", 2);
-      await move("⌘↑", 1);
-      await move("⌘↓", 2);
-      // Over to the split: #5 is the other branch off #2.
-      const row5 = $('.cr[data-n="5"]', sk);
-      const pop = $(".pop", sk);
-      ptr2.style.transition = "none";
-      ptr2.style.transform = `translate(560px, 290px)`;
-      void ptr2.offsetHeight;
-      ptr2.style.transition = "";
-      ptr2.classList.add("show");
-      ptr2.style.transform = `translate(${pop.offsetLeft + row5.offsetLeft + 160}px, ${pop.offsetTop + row5.offsetTop + 10}px)`;
-      await sleep(900);
-      skShow(5);
-      await sleep(700);
-      ptr2.classList.remove("show");
-      await sleep(700);
-      await move("⌘↑", 2);
-      await move("⌘↓", 5, 1800);
+      await sleep(1800);
+      for (const [k, n] of [["⌘↓", 3], ["⌘↑", 2], ["⌘↑", 1], ["⌘↓", 2]]) { keycast(key, k); skShow(n); await sleep(1500); }
+      await sleep(600);
     });
   }
 
-  const home = $("#home");
   const CARDS = [
-    ["Awaiting my review", "review", 2, "wn", "rgb(var(--wn))"],
-    ["Needs review", "inbox", 3, "ac", "rgb(var(--ac))"],
-    ["My approved PRs", "check-circle", 1, "ok", "rgb(var(--ok))"],
-    ["My drafts", "draft", 2, "nt", "rgb(var(--tf) / .35)"],
+    ["Awaiting my review", "review", 2, "rgb(var(--wn))"],
+    ["Needs review", "inbox", 3, "rgb(var(--ac))"],
+    ["My approved PRs", "check-circle", 1, "rgb(var(--ok))"],
+    ["My drafts", "draft", 2, "rgb(var(--tf) / .35)"],
   ];
-  const TOGGLES = [["drafts", "pr-draft"], ["draftsOnly", "draft"], ["awaiting", "review"], ["needs", "hourglass"], ["unassigned", "inbox"], ["mine", "pencil"], ["approved", "check-circle"]];
-  home.innerHTML = `
+  $("#home").innerHTML = `
     <div class="prh"><div class="lights"><i></i><i></i><i></i></div><b style="font-size:13px">Home</b></div>
-    <div class="cards">${CARDS.map(([label, ic, count, tone, band], i) => `<div class="hc ${tone}" data-c="${i}"><span class="lb">${icon(ic)}${label}</span><span class="ct">${count}</span><span class="band" style="background:${band}"></span></div>`).join("")}</div>
-    <div class="hrow"><span class="fbox">${icon("search", "i12")}Filter by title or #number</span>
-      <span class="tgl">${TOGGLES.map(([f, ic]) => `<span class="tb" data-f="${f}">${icon(ic)}</span>`).join("")}</span>
-      <span class="mt" id="h-mt">3 matching</span>
-      <span class="btn3">${icon("refresh")}Refresh <span class="kc">⌘R</span></span></div>`;
-  // A card sets the filters: Needs review is Unassigned + Needs review, with Show drafts off.
-  function homePick(card) {
-    $$(".hc", home).forEach((c) => c.classList.toggle("on", c.dataset.c === String(card)));
-    const on = card === 1 ? ["unassigned", "needs"] : ["drafts"];
-    $$(".tgl .tb", home).forEach((t) => t.classList.toggle("on", on.includes(t.dataset.f)));
-    $("#h-mt").classList.toggle("show", card === 1);
-  }
-  homePick(-1);
-  if (!reduce) {
-    loop(home, async () => {
-      homePick(-1);
-      await sleep(2400);
-      homePick(1);
-      await sleep(3200);
-    });
-  }
+    <div class="cards">${CARDS.map(([label, ic, count, band]) => `<div class="hc"><span class="lb">${icon(ic)}${label}</span><span class="ct">${count}</span><span class="band" style="background:${band}"></span></div>`).join("")}</div>`;
 })();
 </script>
 </body>
