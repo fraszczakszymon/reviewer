@@ -161,7 +161,7 @@ export function HomeView({
             summaries={summaries}
             on={narrowing}
             draftsShown={filters.drafts}
-            onPick={(set) => filters.setOnly(set)}
+            onPick={(set, showDrafts) => filters.setOnly(set, showDrafts)}
           />
           <div className="flex flex-wrap items-center gap-3">
             {searchBox}
@@ -240,8 +240,10 @@ interface SummaryCard {
   label: string;
   /** In the tooltip. */
   hint: string;
-  /** The narrowing filters it sets (drafts shown). */
+  /** The narrowing filters it sets. */
   filters: readonly NarrowingFilter[];
+  /** Show drafts, as it sets it. */
+  showDrafts: boolean;
   /** The filter's own toggle icon, so card and toggle read as one. */
   icon: ReactNode;
   /** Its colour: the band along the bottom, and its tint while on (static class names for
@@ -255,6 +257,7 @@ const CARDS: readonly SummaryCard[] = [
     label: "Awaiting my review",
     hint: "Assigned to you or your review requested by name, not approved yet (not yours)",
     filters: ["awaiting"],
+    showDrafts: true,
     icon: <CodeReviewIcon size={16} />,
     // The "waiting for review" dot's orange.
     tone: { bar: "bg-warning", on: "border-warning/60 bg-warning/10" },
@@ -262,8 +265,10 @@ const CARDS: readonly SummaryCard[] = [
   {
     id: "unassignedWaiting",
     label: "Needs review",
-    hint: "Assigned to nobody, ready for review (not a draft), not approved and no changes requested (not yours): nobody has picked them up",
+    hint: "Assigned to nobody, not a draft, not approved and no changes requested (not yours): nobody has picked them up",
+    // Unassigned and Needs review, drafts hidden.
     filters: ["unassigned", "needsReview"],
+    showDrafts: false,
     icon: <InboxIcon size={16} />,
     tone: { bar: "bg-accent", on: "border-accent/60 bg-accent/10" },
   },
@@ -272,6 +277,7 @@ const CARDS: readonly SummaryCard[] = [
     label: "My approved PRs",
     hint: "PRs you opened that have an approval",
     filters: ["mine", "approved"],
+    showDrafts: true,
     icon: <CheckCircleIcon size={16} />,
     tone: { bar: "bg-success", on: "border-success/60 bg-success/10" },
   },
@@ -280,6 +286,7 @@ const CARDS: readonly SummaryCard[] = [
     label: "My drafts",
     hint: "Draft PRs you opened",
     filters: ["mine", "draftsOnly"],
+    showDrafts: true,
     icon: <IssueDraftIcon size={16} />,
     // Drafts are grey, as GitHub shows them.
     tone: { bar: "bg-fg/35", on: "border-fg/30 bg-fg/[0.06]" },
@@ -299,7 +306,7 @@ function SummaryCards({
   /** The narrowing filters on now. */
   on: ReadonlySet<NarrowingFilter>;
   draftsShown: boolean;
-  onPick: (filters: ReadonlySet<NarrowingFilter>) => void;
+  onPick: (filters: ReadonlySet<NarrowingFilter>, showDrafts: boolean) => void;
 }) {
   const loaded = repositories.map((repository) => summaries.get(repository.id) ?? null);
   const known = loaded.filter((summary): summary is ListSummary => summary !== null);
@@ -309,7 +316,7 @@ function SummaryCards({
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {CARDS.map((card) => {
         const active =
-          draftsShown &&
+          draftsShown === card.showDrafts &&
           card.filters.length === on.size &&
           card.filters.every((filter) => on.has(filter));
         const count = total(card.id);
@@ -324,7 +331,9 @@ function SummaryCards({
                 ? `${card.hint}\nClick to clear the filters`
                 : `${card.hint}\nClick to filter the lists to them`
             }
-            onClick={() => onPick(active ? new Set() : new Set(card.filters))}
+            onClick={() =>
+              active ? onPick(new Set(), true) : onPick(new Set(card.filters), card.showDrafts)
+            }
             className={clsx(
               "relative flex flex-col items-start overflow-hidden rounded-xl border px-5 pb-8 pt-5 text-left transition-colors",
               active

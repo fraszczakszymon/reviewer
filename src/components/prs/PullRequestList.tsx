@@ -174,10 +174,10 @@ export function useListFilters() {
     setNeedsReviewFlag(on);
     if (on) setApprovedFlag(false);
   };
-  /** Sets every narrowing filter at once (a Home summary card): those in `on`, the rest off;
-   * drafts shown. */
-  const setOnly = (on: ReadonlySet<NarrowingFilter>) => {
-    setDraftsFlag(true);
+  /** Sets every filter at once (a Home summary card): the narrowing ones in `on`, the rest off;
+   * drafts shown or not. */
+  const setOnly = (on: ReadonlySet<NarrowingFilter>, showDrafts = true) => {
+    setDraftsFlag(showDrafts);
     setDraftsOnlyFlag(on.has("draftsOnly"));
     setUnassignedFlag(on.has("unassigned"));
     setMine(on.has("mine"));
@@ -234,13 +234,10 @@ function rowFacts(row: PullRequestRow, viewer: string | null) {
     // Assigned to you or your review requested by name, not approved yet, and not yours.
     awaitingViewer:
       !row.byViewer && (assignedToViewer || row.reviewRequested) && row.reviewStatus !== "approved",
-    // Ready for review (not a draft) with no verdict to act on yet (not approved, no changes
-    // requested), and not yours.
+    // No verdict to act on yet (not approved, no changes requested), and not yours. Drafts are
+    // Show drafts' business.
     needsReview:
-      !row.byViewer &&
-      !row.isDraft &&
-      row.reviewStatus !== "approved" &&
-      row.reviewStatus !== "changesRequested",
+      !row.byViewer && row.reviewStatus !== "approved" && row.reviewStatus !== "changesRequested",
   };
 }
 
@@ -249,14 +246,15 @@ export interface ListSummary {
   myDrafts: number;
   myApproved: number;
   awaitingMe: number;
-  /** Assigned to nobody and needing a review (`needsReview`: no drafts). */
+  /** Assigned to nobody, not a draft, and needing a review (`needsReview`): the Needs review
+   * card, which hides drafts. */
   unassignedWaiting: number;
 }
 
 /**
  * The filters as toolbar toggles, blue while on: Show drafts, Only drafts, Awaiting my review
  * (assigned to me or my review requested, not approved yet, not mine: it took Assigned to me's
- * place), Needs review (not a draft, not approved, no changes requested, not mine), Unassigned,
+ * place), Needs review (not approved, no changes requested, not mine), Unassigned,
  * Opened by me, Approved (stories 217, 219, 222). They apply to every repository; a PR other PRs
  * are stacked on still shows, dimmed.
  */
@@ -289,7 +287,7 @@ export function ListFilterToggles() {
         <CodeReviewIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
-        label="Needs review: not a draft, not approved, no changes requested (not mine)"
+        label="Needs review: not approved, no changes requested (not mine)"
         aria-pressed={filters.needsReview}
         active={filters.needsReview}
         onClick={() => filters.setNeedsReview(!filters.needsReview)}
@@ -673,7 +671,7 @@ export function PullRequestList({
       if (row.byViewer && row.isDraft) out.myDrafts++;
       if (row.byViewer && row.reviewStatus === "approved") out.myApproved++;
       if (facts.awaitingViewer) out.awaitingMe++;
-      if (row.assignees.length === 0 && facts.needsReview) out.unassignedWaiting++;
+      if (row.assignees.length === 0 && !row.isDraft && facts.needsReview) out.unassignedWaiting++;
     }
     return out;
   }, [list]);
