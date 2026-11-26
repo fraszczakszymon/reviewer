@@ -14,6 +14,7 @@
  * its own (they show as the blue toggles, each one switched off on its own); clicking it again
  * clears them.
  */
+import { CheckCircleIcon, CodeReviewIcon, IssueDraftIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { usePreference } from "./diff/preferences";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -231,29 +232,43 @@ function sameSummary(a: ListSummary | null, b: ListSummary | null): boolean {
 interface SummaryCard {
   id: keyof ListSummary;
   label: string;
+  /** In the tooltip. */
   hint: string;
   /** The narrowing filters it sets (drafts shown). */
   filters: readonly NarrowingFilter[];
+  /** The filter's own toggle icon, so card and toggle read as one. */
+  icon: ReactNode;
+  /** Its colour: the bottom bar and icon, and its tint while on (static class names for
+   * Tailwind). */
+  tone: { bar: string; text: string; on: string };
 }
 
 const CARDS: readonly SummaryCard[] = [
   {
     id: "awaitingMe",
     label: "Awaiting my review",
-    hint: "Assigned to you or your review requested by name, not approved yet",
+    hint: "Assigned to you or your review requested by name, not approved yet (not yours)",
     filters: ["awaiting"],
+    icon: <CodeReviewIcon size={14} />,
+    // The "waiting for review" dot's orange.
+    tone: { bar: "bg-warning", text: "text-warning", on: "border-warning/60 bg-warning/10" },
   },
   {
     id: "myApproved",
     label: "My approved PRs",
     hint: "PRs you opened that have an approval",
     filters: ["mine", "approved"],
+    icon: <CheckCircleIcon size={14} />,
+    tone: { bar: "bg-success", text: "text-success", on: "border-success/60 bg-success/10" },
   },
   {
     id: "myDrafts",
     label: "My drafts",
     hint: "Draft PRs you opened",
     filters: ["mine", "draftsOnly"],
+    icon: <IssueDraftIcon size={14} />,
+    // Drafts are grey, as GitHub shows them.
+    tone: { bar: "bg-fg/35", text: "text-muted", on: "border-fg/30 bg-fg/[0.06]" },
   },
 ];
 
@@ -289,6 +304,7 @@ function SummaryCards({
             key={card.id}
             type="button"
             aria-pressed={active}
+            aria-label={`${card.label}: ${count ?? "not loaded"}`}
             title={
               active
                 ? `${card.hint}\nClick to clear the filters`
@@ -296,23 +312,34 @@ function SummaryCards({
             }
             onClick={() => onPick(active ? new Set() : new Set(card.filters))}
             className={clsx(
-              "flex flex-col items-start gap-0.5 rounded-lg border px-4 py-3 text-left transition-colors",
+              "relative flex flex-col items-start overflow-hidden rounded-lg border px-4 pb-3.5 pt-3 text-left transition-colors",
               active
-                ? "border-accent/60 bg-accent/10"
+                ? card.tone.on
                 : "border-separator bg-raised hover:border-fg/20 hover:bg-fg/[0.03]",
               focusRing,
             )}
           >
+            <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
+              <span className={card.tone.text}>{card.icon}</span>
+              {card.label}
+            </span>
             <span
               className={clsx(
-                "text-2xl font-semibold tabular-nums",
-                active ? "text-accent" : count ? "text-fg" : "text-subtle",
+                "mt-1 text-3xl font-semibold leading-none tabular-nums",
+                count ? "text-fg" : "text-subtle",
               )}
             >
               {count ?? "–"}
             </span>
-            <span className="text-sm font-medium">{card.label}</span>
-            <span className="text-xs text-muted">{card.hint}</span>
+            {/* Its colour along the bottom, full while on. */}
+            <span
+              aria-hidden="true"
+              className={clsx(
+                "absolute inset-x-0 bottom-0 h-[3px] transition-opacity",
+                card.tone.bar,
+                active ? "opacity-100" : "opacity-60",
+              )}
+            />
           </button>
         );
       })}
