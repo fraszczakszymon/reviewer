@@ -52,9 +52,10 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 ## 5. PRs, stacks and navigation
 
 - Home: every open PR of every repository in one list with a title filter, and a Repositories tab to manage them (169, 178).
+- Home's summary cards: Awaiting my review (assigned or asked by name, not approved yet), My approved PRs, My drafts, counted across every repository; a click sets the lists' filters (217).
 - Stacks as trees everywhere (lists, sidebar, the PR's stack dropdown); fold a stack to one PR; follow a whole stack at once (7, 9, 164, 177).
 - A sidebar of followed PRs with badges (new revision, new replies, drafts to triage, unpublished drafts) and review status marks; resizable and collapsible (12–13, 163–167).
-- A PR's whole stack, as a tree, from its title: each PR's #number, title, state and review status, its branch (click to copy) and the branch it goes into, the one you're in highlighted; ⌘↑ / ⌘↓ walk the tree through the followed ones (170, 214, 216). Review status shows in the PR lists too.
+- A PR's whole stack, as a tree, from its title: each PR's #number, title, state and review status, its branch (click to copy), the one you're in highlighted; ⌘↑ / ⌘↓ walk the tree through the followed ones (170, 214, 216). Review status shows in the PR lists too.
 - Assigning yourself from the PR list also follows the PR (161).
 - Resting the pointer on a PR in a list shows where it stands: each reviewer's verdict and pending requests, author and assignees by name, how far your own review is, CI, conflicts with its base, size, branches and activity (205).
 - ⌘-click a PR you don't follow to follow and open it; a title filter on every PR list; the trackpad's back swipe leaves a PR.

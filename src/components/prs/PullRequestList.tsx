@@ -1,7 +1,9 @@
 import {
+  CheckCircleIcon,
   CodeReviewIcon,
   GitPullRequestDraftIcon,
   InboxIcon,
+  IssueDraftIcon,
   PencilIcon,
   PersonIcon,
 } from "@primer/octicons-react";
@@ -68,6 +70,9 @@ const SHOW_DRAFTS_KEY = "reviewer.prList.showDrafts";
 const ASSIGNED_TO_ME_KEY = "reviewer.prList.assignedToMe";
 const UNASSIGNED_KEY = "reviewer.prList.unassigned";
 const MINE_KEY = "reviewer.prList.mine";
+const DRAFTS_ONLY_KEY = "reviewer.prList.draftsOnly";
+const APPROVED_KEY = "reviewer.prList.approved";
+const AWAITING_KEY = "reviewer.prList.awaitingMyReview";
 const collapsedKey = (section: string) => `reviewer.prList.collapsed.${section}`;
 const PREFERENCE_EVENT = "reviewer:preference";
 
@@ -134,11 +139,24 @@ function useFoldedListStacks(): [ReadonlySet<string>, (key: string, fold: boolea
 
 /** The filters every PR list follows (Home's, each repository's), remembered on this Mac. */
 export function useListFilters() {
-  const [drafts, setDrafts] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
+  const [drafts, setDraftsFlag] = useRememberedFlag(SHOW_DRAFTS_KEY, true);
+  const [draftsOnly, setDraftsOnlyFlag] = useRememberedFlag(DRAFTS_ONLY_KEY, false);
   const [assigned, setAssignedFlag] = useRememberedFlag(ASSIGNED_TO_ME_KEY, false);
   const [unassigned, setUnassignedFlag] = useRememberedFlag(UNASSIGNED_KEY, false);
   const [mine, setMine] = useRememberedFlag(MINE_KEY, false);
-  // Assigned to me and Unassigned exclude each other: turning one on turns the other off.
+  const [approved, setApprovedFlag] = useRememberedFlag(APPROVED_KEY, false);
+  const [awaiting, setAwaitingFlag] = useRememberedFlag(AWAITING_KEY, false);
+  // Only drafts shows drafts: hiding drafts turns it off, turning it on shows them.
+  const setDrafts = (on: boolean) => {
+    setDraftsFlag(on);
+    if (!on) setDraftsOnlyFlag(false);
+  };
+  const setDraftsOnly = (on: boolean) => {
+    setDraftsOnlyFlag(on);
+    if (on) setDraftsFlag(true);
+  };
+  // Assigned to me and Unassigned exclude each other, as do Approved and Awaiting my review
+  // (which is never approved): turning one on turns the other off.
   const setAssigned = (on: boolean) => {
     setAssignedFlag(on);
     if (on) setUnassignedFlag(false);
@@ -147,13 +165,88 @@ export function useListFilters() {
     setUnassignedFlag(on);
     if (on) setAssignedFlag(false);
   };
-  return { drafts, setDrafts, assigned, setAssigned, unassigned, setUnassigned, mine, setMine };
+  const setApproved = (on: boolean) => {
+    setApprovedFlag(on);
+    if (on) setAwaitingFlag(false);
+  };
+  const setAwaiting = (on: boolean) => {
+    setAwaitingFlag(on);
+    if (on) setApprovedFlag(false);
+  };
+  /** Sets every narrowing filter at once (a Home summary card): those in `on`, the rest off;
+   * drafts shown. */
+  const setOnly = (on: ReadonlySet<NarrowingFilter>) => {
+    setDraftsFlag(true);
+    setDraftsOnlyFlag(on.has("draftsOnly"));
+    setAssignedFlag(on.has("assigned"));
+    setUnassignedFlag(on.has("unassigned"));
+    setMine(on.has("mine"));
+    setApprovedFlag(on.has("approved"));
+    setAwaitingFlag(on.has("awaiting"));
+  };
+  return {
+    drafts,
+    setDrafts,
+    draftsOnly,
+    setDraftsOnly,
+    assigned,
+    setAssigned,
+    unassigned,
+    setUnassigned,
+    mine,
+    setMine,
+    approved,
+    setApproved,
+    awaiting,
+    setAwaiting,
+    setOnly,
+  };
+}
+
+/** The filters that narrow a list (Show drafts only widens it). */
+export type NarrowingFilter =
+  | "draftsOnly"
+  | "assigned"
+  | "unassigned"
+  | "mine"
+  | "approved"
+  | "awaiting";
+
+/** Which narrowing filters are on. */
+export function narrowingOn(filters: ReturnType<typeof useListFilters>): Set<NarrowingFilter> {
+  const on = new Set<NarrowingFilter>();
+  if (filters.draftsOnly) on.add("draftsOnly");
+  if (filters.assigned) on.add("assigned");
+  if (filters.unassigned) on.add("unassigned");
+  if (filters.mine) on.add("mine");
+  if (filters.approved) on.add("approved");
+  if (filters.awaiting) on.add("awaiting");
+  return on;
+}
+
+/** What a row is to the viewer, for the filters and Home's summary cards. */
+function rowFacts(row: PullRequestRow, viewer: string | null) {
+  const assignedToViewer =
+    !!viewer && row.assignees.some((assignee) => assignee.login.toLowerCase() === viewer);
+  return {
+    assignedToViewer,
+    // Assigned to you or your review requested by name, not approved yet, and not yours.
+    awaitingViewer:
+      !row.byViewer && (assignedToViewer || row.reviewRequested) && row.reviewStatus !== "approved",
+  };
+}
+
+/** Home's summary cards' counts for one repository: open PRs in each card. */
+export interface ListSummary {
+  myDrafts: number;
+  myApproved: number;
+  awaitingMe: number;
 }
 
 /**
- * The filters as toolbar toggles, blue while on: Show drafts, Assigned to me, Unassigned, Mine
- * (opened by you). They apply to every repository; a PR other PRs are stacked on still shows,
- * dimmed.
+ * The filters as toolbar toggles, blue while on: Show drafts, Only drafts, Assigned to me,
+ * Unassigned, Opened by me, Approved, Awaiting my review (story 217). They apply to every
+ * repository; a PR other PRs are stacked on still shows, dimmed.
  */
 export function ListFilterToggles() {
   const filters = useListFilters();
@@ -166,6 +259,14 @@ export function ListFilterToggles() {
         onClick={() => filters.setDrafts(!filters.drafts)}
       >
         <GitPullRequestDraftIcon size={14} />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        label="Only drafts"
+        aria-pressed={filters.draftsOnly}
+        active={filters.draftsOnly}
+        onClick={() => filters.setDraftsOnly(!filters.draftsOnly)}
+      >
+        <IssueDraftIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
         label="Assigned to me"
@@ -191,6 +292,22 @@ export function ListFilterToggles() {
       >
         <PencilIcon size={14} />
       </ToolbarIconButton>
+      <ToolbarIconButton
+        label="Approved"
+        aria-pressed={filters.approved}
+        active={filters.approved}
+        onClick={() => filters.setApproved(!filters.approved)}
+      >
+        <CheckCircleIcon size={14} />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        label="Awaiting my review: assigned to me or my review requested, not approved yet (not mine)"
+        aria-pressed={filters.awaiting}
+        active={filters.awaiting}
+        onClick={() => filters.setAwaiting(!filters.awaiting)}
+      >
+        <CodeReviewIcon size={14} />
+      </ToolbarIconButton>
     </span>
   );
 }
@@ -198,18 +315,28 @@ export function ListFilterToggles() {
 /** What an empty list says, given what filters it. */
 function emptyText(
   query: string,
-  filters: { assigned: boolean; unassigned: boolean; mine: boolean },
+  filters: {
+    assigned: boolean;
+    unassigned: boolean;
+    mine: boolean;
+    draftsOnly: boolean;
+    approved: boolean;
+    awaiting: boolean;
+  },
   hiddenDrafts: number,
   viewerLogin: string | null,
 ): string {
-  if ((filters.assigned || filters.mine) && !viewerLogin) {
-    return "Assigned to me and Opened by me work once Reviewer has reached GitHub to learn your login.";
+  if ((filters.assigned || filters.mine || filters.awaiting) && !viewerLogin) {
+    return "Assigned to me, Opened by me and Awaiting my review work once Reviewer has reached GitHub to learn your login.";
   }
   const narrowed = [
     query.trim() && `matches “${query.trim()}”`,
+    filters.draftsOnly && "is a draft",
     filters.assigned && "is assigned to you",
     filters.unassigned && "is assigned to nobody",
     filters.mine && "was opened by you",
+    filters.approved && "is approved",
+    filters.awaiting && "awaits your review",
   ].filter(Boolean);
   if (narrowed.length > 0) return `No open PR here ${narrowed.join(" and ")}.`;
   return hiddenDrafts > 0 ? "Only drafts are open. Turn on Show drafts to see them." : "No open PRs.";
@@ -235,6 +362,8 @@ export interface HomeListOptions {
   onCount?: (count: number | null) => void;
   /** Whether it's refreshing from GitHub now (Home's Refresh spins while any list is). */
   onRefreshing?: (refreshing: boolean) => void;
+  /** Its PRs in each of Home's summary cards; null until loaded (or without your login). */
+  onSummary?: (summary: ListSummary | null) => void;
 }
 
 // ─── Sections ───────────────────────────────────────────────────────────────
@@ -487,15 +616,20 @@ export function PullRequestList({
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const draftOk = (row: PullRequestRow) => showDrafts || !row.isDraft;
     const viewer = list.viewerLogin?.toLowerCase() ?? null;
-    const assignedToViewer = (row: PullRequestRow) =>
-      !!viewer && row.assignees.some((assignee) => assignee.login.toLowerCase() === viewer);
-    // Assigned to me and Mine narrow the list; a PR they keep out still shows, dimmed, when a
-    // kept one is stacked on it.
-    const member = (row: PullRequestRow) =>
-      matchesQuery(row, words) &&
-      (!filters.mine || row.byViewer) &&
-      (!filters.assigned || assignedToViewer(row)) &&
-      (!filters.unassigned || row.assignees.length === 0);
+    // The narrowing filters; a PR they keep out still shows, dimmed, when a kept one is stacked
+    // on it.
+    const member = (row: PullRequestRow) => {
+      const facts = rowFacts(row, viewer);
+      return (
+        matchesQuery(row, words) &&
+        (!filters.draftsOnly || row.isDraft) &&
+        (!filters.mine || row.byViewer) &&
+        (!filters.assigned || facts.assignedToViewer) &&
+        (!filters.unassigned || row.assignees.length === 0) &&
+        (!filters.approved || row.reviewStatus === "approved") &&
+        (!filters.awaiting || facts.awaitingViewer)
+      );
+    };
     return {
       open: sectionRows(
         list.stacks,
@@ -505,7 +639,32 @@ export function PullRequestList({
         showDrafts,
       ),
     };
-  }, [list, byNumber, showDrafts, query, filters.mine, filters.assigned, filters.unassigned]);
+  }, [
+    list,
+    byNumber,
+    showDrafts,
+    query,
+    filters.draftsOnly,
+    filters.mine,
+    filters.assigned,
+    filters.unassigned,
+    filters.approved,
+    filters.awaiting,
+  ]);
+  // Home's summary cards: every open PR of the list in each card, whatever the filters.
+  const summary = useMemo<ListSummary | null>(() => {
+    if (!list?.loadedAt || !list.viewerLogin) return null;
+    const viewer = list.viewerLogin.toLowerCase();
+    const out: ListSummary = { myDrafts: 0, myApproved: 0, awaitingMe: 0 };
+    for (const row of list.pullRequests) {
+      if (row.byViewer && row.isDraft) out.myDrafts++;
+      if (row.byViewer && row.reviewStatus === "approved") out.myApproved++;
+      if (rowFacts(row, viewer).awaitingViewer) out.awaitingMe++;
+    }
+    return out;
+  }, [list]);
+  const onSummary = home?.onSummary;
+  useEffect(() => onSummary?.(summary), [onSummary, summary]);
   // New revisions and merged/closed state of followed PRs, kept current by the background sync.
   const followedPrs = useFollowedPrsOf(repository.id);
   const [folded, setFolded] = useFoldedListStacks();
@@ -596,7 +755,7 @@ export function PullRequestList({
 
   if (home) {
     // Filtered down to nothing: the repository isn't listed at all.
-    const narrowed = query.trim() || filters.assigned || filters.unassigned || filters.mine;
+    const narrowed = query.trim() || narrowingOn(filters).size > 0;
     if (narrowed && shownCount === 0) return null;
     const status = refreshing
       ? "Loading…"

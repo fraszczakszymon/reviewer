@@ -8,6 +8,11 @@
  *
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
+ *
+ * Above everything, summary cards (story 217): My drafts, My approved PRs, Awaiting my review,
+ * each with how many open PRs of every repository it holds. Clicking one sets the list filters to
+ * its own (they show as the blue toggles, each one switched off on its own); clicking it again
+ * clears them.
  */
 import clsx from "clsx";
 import { usePreference } from "./diff/preferences";
@@ -15,10 +20,17 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
 import type { FollowMany } from "./prs/followStack";
 import { RefreshIcon } from "./prs/icons";
-import { ListFilterToggles, PullRequestList, useListFilters } from "./prs/PullRequestList";
+import {
+  ListFilterToggles,
+  PullRequestList,
+  narrowingOn,
+  useListFilters,
+  type ListSummary,
+  type NarrowingFilter,
+} from "./prs/PullRequestList";
 import { useScrollAnchor } from "./scrollAnchor";
 import { FilterBox, useFilterShortcut } from "./FilterBox";
-import { Button, Kbd } from "./ui";
+import { Button, Kbd, focusRing } from "./ui";
 
 export function HomeView({
   repositories,
@@ -57,6 +69,10 @@ export function HomeView({
   const [refreshKey, setRefreshKey] = useState(0);
   /** Repositories whose list is refreshing from GitHub now: Refresh spins while there are any. */
   const [refreshing, setRefreshing] = useState<ReadonlySet<RepositoryId>>(new Set());
+  /** Per repository: its PRs in each summary card (null while not loaded). */
+  const [summaries, setSummaries] = useState<ReadonlyMap<RepositoryId, ListSummary | null>>(
+    new Map(),
+  );
   /** Per repository: how many PRs its list shows now (null while not loaded). */
   const [counts, setCounts] = useState<ReadonlyMap<RepositoryId, number | null>>(new Map());
   const input = useRef<HTMLInputElement>(null);
@@ -85,6 +101,21 @@ export function HomeView({
     [repositories],
   );
   // Stable per repository too.
+  const summarySetters = useMemo(
+    () =>
+      new Map(
+        repositories.map((repository) => [
+          repository.id,
+          (summary: ListSummary | null) =>
+            setSummaries((current) =>
+              sameSummary(current.get(repository.id) ?? null, summary)
+                ? current
+                : new Map(current).set(repository.id, summary),
+            ),
+        ]),
+      ),
+    [repositories],
+  );
   const refreshingSetters = useMemo(
     () =>
       new Map(
@@ -103,8 +134,8 @@ export function HomeView({
     [repositories],
   );
   const busy = refreshing.size > 0;
-  const filtering =
-    query.trim().length > 0 || filters.assigned || filters.unassigned || filters.mine;
+  const narrowing = narrowingOn(filters);
+  const filtering = query.trim().length > 0 || narrowing.size > 0;
   const loaded = repositories.map((repository) => counts.get(repository.id));
   const nothingMatches =
     filtering && loaded.every((count) => count === 0) && loaded.length > 0;
@@ -123,6 +154,13 @@ export function HomeView({
       {banner}
       <div ref={scroller} className="page-scroll flex-1">
         <div ref={content} className="mx-auto max-w-4xl space-y-6 px-6 py-5">
+          <SummaryCards
+            repositories={repositories}
+            summaries={summaries}
+            on={narrowing}
+            draftsShown={filters.drafts}
+            onPick={(set) => filters.setOnly(set)}
+          />
           <div className="flex flex-wrap items-center gap-3">
             {searchBox}
             <ListFilterToggles />
@@ -175,11 +213,109 @@ export function HomeView({
                 shortcut: at < 9 ? at + 1 : null,
                 onCount: countSetters.get(repository.id),
                 onRefreshing: refreshingSetters.get(repository.id),
+                onSummary: summarySetters.get(repository.id),
               }}
             />
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+function sameSummary(a: ListSummary | null, b: ListSummary | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.myDrafts === b.myDrafts && a.myApproved === b.myApproved && a.awaitingMe === b.awaitingMe;
+}
+
+interface SummaryCard {
+  id: keyof ListSummary;
+  label: string;
+  hint: string;
+  /** The narrowing filters it sets (drafts shown). */
+  filters: readonly NarrowingFilter[];
+}
+
+const CARDS: readonly SummaryCard[] = [
+  {
+    id: "awaitingMe",
+    label: "Awaiting my review",
+    hint: "Assigned to you or your review requested by name, not approved yet",
+    filters: ["awaiting"],
+  },
+  {
+    id: "myApproved",
+    label: "My approved PRs",
+    hint: "PRs you opened that have an approval",
+    filters: ["mine", "approved"],
+  },
+  {
+    id: "myDrafts",
+    label: "My drafts",
+    hint: "Draft PRs you opened",
+    filters: ["mine", "draftsOnly"],
+  },
+];
+
+/** The summary cards: a count each, across every repository; clicking sets the filters. */
+function SummaryCards({
+  repositories,
+  summaries,
+  on,
+  draftsShown,
+  onPick,
+}: {
+  repositories: Repository[];
+  summaries: ReadonlyMap<RepositoryId, ListSummary | null>;
+  /** The narrowing filters on now. */
+  on: ReadonlySet<NarrowingFilter>;
+  draftsShown: boolean;
+  onPick: (filters: ReadonlySet<NarrowingFilter>) => void;
+}) {
+  const loaded = repositories.map((repository) => summaries.get(repository.id) ?? null);
+  const known = loaded.filter((summary): summary is ListSummary => summary !== null);
+  const total = (id: keyof ListSummary) =>
+    known.length === 0 ? null : known.reduce((sum, summary) => sum + summary[id], 0);
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      {CARDS.map((card) => {
+        const active =
+          draftsShown &&
+          card.filters.length === on.size &&
+          card.filters.every((filter) => on.has(filter));
+        const count = total(card.id);
+        return (
+          <button
+            key={card.id}
+            type="button"
+            aria-pressed={active}
+            title={
+              active
+                ? `${card.hint}\nClick to clear the filters`
+                : `${card.hint}\nClick to filter the lists to them`
+            }
+            onClick={() => onPick(active ? new Set() : new Set(card.filters))}
+            className={clsx(
+              "flex flex-col items-start gap-0.5 rounded-lg border px-4 py-3 text-left transition-colors",
+              active
+                ? "border-accent/60 bg-accent/10"
+                : "border-separator bg-raised hover:border-fg/20 hover:bg-fg/[0.03]",
+              focusRing,
+            )}
+          >
+            <span
+              className={clsx(
+                "text-2xl font-semibold tabular-nums",
+                active ? "text-accent" : count ? "text-fg" : "text-subtle",
+              )}
+            >
+              {count ?? "–"}
+            </span>
+            <span className="text-sm font-medium">{card.label}</span>
+            <span className="text-xs text-muted">{card.hint}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
