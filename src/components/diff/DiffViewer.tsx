@@ -70,6 +70,7 @@ import {
   useViewedFoldReport,
   type StreamItems,
   type ViewedFold,
+  type RevealRequest,
 } from "./ReviewStream";
 import { useReview, type ReviewProgressSummary, type ReviewTarget } from "./review";
 import type { RowContext } from "./rows";
@@ -110,6 +111,7 @@ export function DiffViewer({
   drafts,
   threads,
   links,
+  reveal = null,
 }: {
   repositoryId: RepositoryId;
   source: DiffSource;
@@ -129,6 +131,8 @@ export function DiffViewer({
   threads?: ThreadsSource;
   /** Where the code is on GitHub: the right-click menu's links. */
   links?: CodeLinks;
+  /** A place to show (⌘O's Jump to change). */
+  reveal?: RevealRequest | null;
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -213,6 +217,7 @@ export function DiffViewer({
           drafts={drafts}
           threads={threads}
           links={links}
+          reveal={reveal}
         />
       )}
     </div>
@@ -243,6 +248,7 @@ function LoadedDiff({
   drafts,
   threads,
   links,
+  reveal,
 }: {
   repositoryId: RepositoryId;
   view: DiffView;
@@ -256,6 +262,7 @@ function LoadedDiff({
   drafts?: DraftsSource;
   threads?: ThreadsSource;
   links?: CodeLinks;
+  reveal: RevealRequest | null;
 }) {
   const review = useReview(
     repositoryId,
@@ -282,6 +289,8 @@ function LoadedDiff({
     threads,
     onProgress,
     links,
+    revealLine: reveal?.at ?? null,
+    onLineRevealed: reveal?.onRevealed,
   });
   const { model, streamRef, context, focus, setFocus, walkVisits } = stream;
   useViewedFoldReport(stream.viewed, null, onViewedFold);

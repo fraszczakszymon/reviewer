@@ -29,7 +29,7 @@ import {
   useStackChain,
   type StackLinks,
 } from "./StackChain";
-import { isEditable } from "../diff/ReviewStream";
+import { isEditable, type LineReveal } from "../diff/ReviewStream";
 
 /**
  * A followed PR, laid out like GitHub's: a header shared by every tab (back, title, the stack's
@@ -128,8 +128,25 @@ export function FollowedPrView({
   );
 
   // ⌘O (story 197): find a symbol or text in the whole repository at the pinned head. While its
-  // box or viewer is open, the review underneath keeps its state but its keys pause.
-  const symbolSearch = useSymbolSearch({ type: "pr", pr }, active);
+  // box or viewer is open, the review underneath keeps its state but its keys pause. A file the
+  // PR changes has Jump to change (⌘J, story 224): Changes shows it at that line.
+  const [lineReveal, setLineReveal] = useState<LineReveal | null>(null);
+  const changedPaths = useMemo(
+    () => (diff ? new Set(diff.files.map((file) => file.path)) : null),
+    [diff],
+  );
+  const symbolSearch = useSymbolSearch({ type: "pr", pr }, active, {
+    changed: changedPaths,
+    onJump: (path, line) => {
+      selectTab("changes");
+      setLineReveal({ path, line });
+    },
+  });
+  const onLineRevealed = useCallback(() => setLineReveal(null), []);
+  const changesReveal = useMemo(
+    () => (lineReveal ? { at: lineReveal, onRevealed: onLineRevealed } : null),
+    [lineReveal, onLineRevealed],
+  );
   const reviewing = active && !symbolSearch.open;
 
   // Review threads (ticket 14): inline in Changes, placed on the pinned revision. Showing the PR
@@ -301,6 +318,7 @@ export function FollowedPrView({
               onViewChange={setDiff}
               drafts={draftsSource}
               threads={threadsSource}
+              reveal={changesReveal}
             />
           </PrTabBarSlot.Provider>
         );

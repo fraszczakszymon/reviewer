@@ -70,6 +70,7 @@ import {
   useViewedFoldReport,
   type ViewedFold,
   type StreamItems,
+  type RevealRequest,
 } from "../diff/ReviewStream";
 import {
   useReview,
@@ -183,6 +184,7 @@ export function GuidedView({
   onViewChange,
   drafts,
   threads,
+  reveal = null,
 }: {
   pr: FollowedPr;
   /** `owner/name`, for the PR's LLM cost in the Regenerate dropdown; null while unknown. */
@@ -196,6 +198,8 @@ export function GuidedView({
   drafts?: DraftsSource;
   /** The PR's review threads, placed on the revision shown. */
   threads?: ThreadsSource;
+  /** A place to show (⌘O's Jump to change). */
+  reveal?: RevealRequest | null;
 }) {
   const { repositoryId, number } = pr;
   const pinned = pr.pinnedRevision;
@@ -409,6 +413,7 @@ export function GuidedView({
           overlay={overlay}
           drafts={drafts}
           threads={threads}
+          reveal={reveal}
           links={codeLinksOf(pr)}
         />
       )}
@@ -444,6 +449,7 @@ function LoadedStructure({
   drafts,
   threads,
   links,
+  reveal,
 }: {
   repositoryId: RepositoryId;
   number: number;
@@ -459,6 +465,7 @@ function LoadedStructure({
   drafts?: DraftsSource;
   threads?: ThreadsSource;
   links?: CodeLinks;
+  reveal: RevealRequest | null;
 }) {
   const sections = built.structure.sections;
   const layout = useMemo(() => buildStream(view, built), [view, built]);
@@ -672,6 +679,8 @@ function LoadedStructure({
     unfold,
     onProgress,
     links,
+    revealLine: reveal?.at ?? null,
+    onLineRevealed: reveal?.onRevealed,
   });
   const { model, streamRef, context, progress, states, setFocus, toggleCollapsed } = stream;
   // "Expand viewed files" also opens the sections that collapsed once fully applied.

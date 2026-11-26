@@ -144,6 +144,19 @@ export interface ArrangedModel extends StreamLayout {
 
 export type Focus = { file: number; hunk: number | null };
 
+/** A place in the PR's code to show (story 224, ⌘O's Jump to change): a file at the head, and a
+ * line of it (null: its first change). */
+export interface LineReveal {
+  path: string;
+  line: number | null;
+}
+
+/** A host's ask to show a `LineReveal`, and what to tell once it's shown. */
+export interface RevealRequest {
+  at: LineReveal;
+  onRevealed: () => void;
+}
+
 /** The toolbar's "expand / collapse viewed files" (not one hunk at a time: nothing collapses). */
 export interface ViewedFold {
   /** Fully applied ("viewed") files (and, in the Guided view, sections). */
@@ -185,6 +198,10 @@ export interface ReviewStreamOptions<M extends ArrangedModel> {
   onProgress: (progress: ReviewProgressSummary | null) => void;
   /** Where the code is on GitHub, for the right-click menu's links. */
   links?: CodeLinks | null;
+  /** A place to show once the stream is on screen (⌘O's Jump to change); `onLineRevealed` is
+   * told when it's done. */
+  revealLine?: LineReveal | null;
+  onLineRevealed?: () => void;
 }
 
 export interface ReviewStream<M extends ArrangedModel> {
@@ -305,6 +322,8 @@ export function useReviewStream<M extends ArrangedModel>({
   unfold,
   onProgress,
   links = null,
+  revealLine = null,
+  onLineRevealed,
 }: ReviewStreamOptions<M>): ReviewStream<M> {
   const [fullByDefault] = usePreference(FULL_FILES_BY_DEFAULT, false);
   const [oneHunk] = usePreference(ONE_HUNK_AT_A_TIME, false);
@@ -1015,6 +1034,56 @@ export function useReviewStream<M extends ArrangedModel>({
     if (item >= 0 && model.fileRows[item] !== undefined) stream.scrollToFile(item);
     onThreadRevealed();
   }, [threadReveal, onThreadRevealed, threadData, model, files, expandItem, active]);
+
+  // ⌘O's Jump to change: the hunk of the file holding the line, else the nearest one (its first
+  // without a line), focused and scrolled to, the line itself when it's a row. A viewed (collapsed)
+  // item opens first. In the Guided view the file's cards are all looked through.
+  const expandedForLine = useRef<LineReveal | null>(null);
+  useEffect(() => {
+    if (!revealLine || !onLineRevealed || !active) return;
+    const stream = streamRef.current;
+    const arranged = arrangedRef.current;
+    if (!stream || !arranged) return;
+    const { path, line } = revealLine;
+    let best: { item: number; hunk: number; distance: number } | null = null;
+    files.forEach((file, item) => {
+      if (file.path !== path) return;
+      file.hunks.forEach((hunk, index) => {
+        const start = hunk.newStart;
+        const end = hunk.newStart + Math.max(hunk.newLines, 1) - 1;
+        const distance =
+          line === null ? 0 : line < start ? start - line : line > end ? line - end : 0;
+        if (!best || distance < best.distance) best = { item, hunk: index, distance };
+      });
+    });
+    const found = best as { item: number; hunk: number; distance: number } | null;
+    if (!found) {
+      // Shown as a single item (binary, noise), or not in this view: its header.
+      const item = files.findIndex((file) => file.path === path);
+      if (item >= 0 && arranged.fileRows[item] !== undefined) stream.scrollToFile(item);
+      onLineRevealed();
+      return;
+    }
+    if (shownStatesRef.current[found.item]?.collapsed && expandedForLine.current !== revealLine) {
+      expandedForLine.current = revealLine;
+      expandItem(found.item);
+      return;
+    }
+    const rows = arranged.rows;
+    const lineRow =
+      line !== null && found.distance === 0
+        ? rows.findIndex((row) => {
+            if (row.type !== "line") return false;
+            const { file, line: shown } = row as Extract<Row, { type: "line" }>;
+            return file === found.item && shown.newLine === line;
+          })
+        : -1;
+    const stop = arranged.stops.find((s) => s.file === found.item && s.hunk === found.hunk);
+    setFocus({ file: found.item, hunk: found.hunk });
+    if (lineRow >= 0) stream.scrollToRow(lineRow);
+    else if (stop) stream.scrollToRow(stop.row);
+    onLineRevealed();
+  }, [revealLine, onLineRevealed, files, model, active, expandItem]);
 
   // An item was expanded: put its header at the top, on the rebuilt rows (`scrollToFile` settles
   // again once the rows around it are measured).

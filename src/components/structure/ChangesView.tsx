@@ -7,7 +7,7 @@
 import { WorkflowIcon } from "@primer/octicons-react";
 import { useEffect, useRef } from "react";
 import { ONE_HUNK_AT_A_TIME, togglePreference } from "../diff/preferences";
-import { isEditable } from "../diff/ReviewStream";
+import { isEditable, type RevealRequest } from "../diff/ReviewStream";
 import type { DiffView, FollowedPr } from "../../lib/core";
 import { codeLinksOf } from "../diff/codeLinks";
 import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
@@ -40,6 +40,7 @@ export function ChangesView({
   onViewChange,
   drafts,
   threads,
+  reveal = null,
 }: {
   pr: FollowedPr;
   /** `owner/name`, for the PR's LLM cost; null while unknown. */
@@ -50,6 +51,8 @@ export function ChangesView({
   onViewChange: (view: DiffView | null) => void;
   drafts: DraftsSource;
   threads: ThreadsSource;
+  /** A place to show (⌘O's Jump to change), in whichever view shows. */
+  reveal?: RevealRequest | null;
 }) {
   const [mode, setMode] = useChangesMode();
   const [direction, setDirection] = useReadingDirection();
@@ -88,6 +91,7 @@ export function ChangesView({
         onViewChange={onViewChange}
         drafts={drafts}
         threads={threads}
+        reveal={reveal}
       />
     );
   }
@@ -105,6 +109,7 @@ export function ChangesView({
       onViewChange={onViewChange}
       drafts={drafts}
       threads={threads}
+      reveal={reveal}
       toolbarExtras={extras}
       links={codeLinksOf(pr)}
     />

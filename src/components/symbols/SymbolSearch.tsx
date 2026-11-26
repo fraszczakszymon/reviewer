@@ -19,6 +19,10 @@
  * narrow by directory (`emp/handlers`), and a `:line` at the end opens the file at that line.
  * The other shortcut switches an open box or viewer between the two, keeping the query.
  *
+ * In a PR, when the file shown is one the PR changes, the viewer's top bar has **Jump to change**
+ * (⌘J, story 224): the viewer closes and Changes shows the file's hunk holding the line shown
+ * (the symbol's first line, the match's line), else the nearest one.
+ *
  * In the viewer, ⌘F finds text in the file shown, as the diff's ⌘F does (the same bar: ↵ or ⌘G
  * next, ⇧↵ or ⌘⇧G previous, match case; every match marked, the current one stronger); it stays
  * open on the next file picked, and Esc closes it before the viewer.
@@ -28,7 +32,7 @@
  * as soon as it shows, so the first search is quick; it all works offline.
  */
 import clsx from "clsx";
-import { FileIcon, SearchIcon, XIcon } from "@primer/octicons-react";
+import { DiffIcon, FileIcon, SearchIcon, XIcon } from "@primer/octicons-react";
 import {
   useCallback,
   useEffect,
@@ -119,7 +123,32 @@ export interface SymbolSearchHandle {
   element: ReactNode;
 }
 
-export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSearchHandle {
+/** In a PR: the files it changes, and how to show a place in Changes (⌘J). */
+export interface JumpToChange {
+  /** Paths the PR changes, as its diff keys them; null while the diff loads. */
+  changed: ReadonlySet<string> | null;
+  /** Closes nothing itself: shows `path` (at `line`, or its first change) in Changes. */
+  onJump: (path: string, line: number | null) => void;
+}
+
+/** The file and line an item opens the viewer at. */
+function placeOf(item: Item | null): { path: string; line: number | null } | null {
+  if (!item) return null;
+  switch (item.type) {
+    case "symbol":
+      return { path: item.symbol.path, line: item.symbol.startLine };
+    case "text":
+      return { path: item.match.path, line: item.match.line };
+    case "file":
+      return { path: item.file.path, line: item.line };
+  }
+}
+
+export function useSymbolSearch(
+  source: CodeSource,
+  active: boolean,
+  jump: JumpToChange | null = null,
+): SymbolSearchHandle {
   const repositoryId = source.type === "pr" ? source.pr.repositoryId : source.repository.id;
   /** The PR, or null for the main clone (the core's commands take it so). */
   const number = source.type === "pr" ? source.pr.number : null;
@@ -234,6 +263,16 @@ export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSear
   const at = Math.min(selected, items.length - 1);
   const current = items[at] ?? null;
   const shown = (preview !== null ? items[preview] : undefined) ?? current;
+  // Jump to change: the file shown is one the PR changes.
+  const place = placeOf(shown);
+  const canJump = !!jump && !!place && !!jump.changed?.has(place.path);
+  const jumpNow = () => {
+    if (!jump || !place || !canJump) return;
+    setMode("closed");
+    jump.onJump(place.path, place.line);
+  };
+  const latestJump = useRef(jumpNow);
+  latestJump.current = jumpNow;
 
   // The box selects the query to type over it; the viewer keeps it as it is.
   useEffect(() => {
@@ -277,6 +316,11 @@ export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSear
         return;
       }
       if (mode === "closed") return;
+      if (command && !event.shiftKey && event.key.toLowerCase() === "j" && mode === "viewer") {
+        take();
+        latestJump.current();
+        return;
+      }
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
       if (event.key === "Escape") {
         take();
@@ -394,10 +438,25 @@ export function useSymbolSearch(source: CodeSource, active: boolean): SymbolSear
               ? `#${number} at ${head?.slice(0, 7) ?? ""}`
               : `${where}: main clone${mainBranch ? ` on ${mainBranch}` : ""}${head ? ` at ${head.slice(0, 7)}` : ""}`}
           </span>
+          {canJump && (
+            <button
+              type="button"
+              onClick={jumpNow}
+              className="ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-accent hover:bg-accent/10"
+              title={`This file is changed in #${number}: show its change in Changes (⌘J)`}
+            >
+              <DiffIcon size={14} />
+              Jump to change
+              <Kbd>⌘J</Kbd>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setMode("closed")}
-            className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:bg-fg/10 hover:text-fg"
+            className={clsx(
+              "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:bg-fg/10 hover:text-fg",
+              !canJump && "ml-auto",
+            )}
             title="Back to the review (Esc)"
           >
             <XIcon size={14} />
