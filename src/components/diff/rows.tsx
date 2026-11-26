@@ -43,8 +43,8 @@ import { markRanges, occurrences, type FindQuery } from "./find";
 import { emphasisOf, markChanged } from "./intraline";
 import { EXPAND_STEP, type FileState, type GapEdge, type NoticeKind, type Row } from "./model";
 import { OpenInEditorButton, type RowEditor } from "./openInEditor";
-import { DiffOfDiffsLineRow, ReopenedLabelRow, type ReopenedRowContext } from "./reopened";
 import { isSingleItem, stateOf, type AppliedFlags, type PerBlock, type Progress } from "./review";
+import { isSinceHunk } from "./since";
 
 /** Fixed heights (px) per row type; code lines are the minimum and grow when they wrap. */
 export const ROW_HEIGHT = {
@@ -60,8 +60,6 @@ export const ROW_HEIGHT = {
   draft: 80,
   /** An estimate: threads are measured. */
   thread: 72,
-  reopened: 28,
-  diffOfDiffs: 20,
 } as const satisfies Record<Row["type"], number>;
 
 export type ExpandDirection = "up" | "down" | "all";
@@ -109,8 +107,6 @@ export interface RowContext {
   fileActions?: (file: DiffFile, fileIndex: number) => ReactNode;
   /** Drafts and the comment box (ticket 12); null when the diff isn't a followed PR's review. */
   comments?: RowComments | null;
-  /** Reopened blocks after a revision move (ticket 11). */
-  reopened?: ReopenedRowContext;
   /** "Open in <editor>" in file headers (ticket 13); null when the diff isn't a followed PR's. */
   editor?: RowEditor | null;
   /** Existing review threads (ticket 14); null when the diff isn't a followed PR's review. */
@@ -171,10 +167,6 @@ export const RowView = memo(function RowView({
       );
     case "loading":
       return <LoadingRow file={row.file} lines={row.lines} context={context} />;
-    case "reopened":
-      return <ReopenedLabelRow row={row} context={context.reopened} />;
-    case "diffOfDiffs":
-      return <DiffOfDiffsLineRow row={row} />;
     case "end":
       // A collapsed file is just its (fully rounded) header: no card bottom under it.
       if (context.states[row.file]?.collapsed) return <div className="h-1" />;
@@ -585,6 +577,14 @@ function HunkHeaderRow({
         </span>
         <span className="shrink-0">{hunk.header}</span>
         {hunk.section && <span className="truncate text-subtle">{hunk.section}</span>}
+        {isSinceHunk(hunk) && (
+          <span
+            className="shrink-0 font-sans text-2xs text-subtle"
+            title={"A change you viewed was reworked since: red is how you viewed it, green how it is now.\nHold ⌥ for the diff against the base."}
+          >
+            since you viewed it
+          </span>
+        )}
         {/* Right edge: the source badge, then the eye, in the same column as the file's eye so a
             hunk or the whole file is one click from the same spot. */}
         <span className="ml-auto flex shrink-0 items-center gap-1 pl-2">
@@ -652,7 +652,10 @@ function LineRow({ row, context }: { row: Extract<Row, { type: "line" }>; contex
               : undefined
         }
       >
-        {context.comments && <CommentGutter row={row} comments={context.comments} />}
+        {/* A line only in the version you viewed (`since.ts`) has no number to comment on. */}
+        {context.comments && (line.oldLine !== null || line.newLine !== null) && (
+          <CommentGutter row={row} comments={context.comments} />
+        )}
         <span className={clsx("w-11 shrink-0 select-none pr-2 text-right", tone.gutter)}>
           {line.oldLine ?? ""}
         </span>

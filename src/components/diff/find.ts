@@ -214,7 +214,7 @@ export interface FoundMatches {
 /**
  * Every match in `rows` (or only rows `indexes` of them, ascending), in stream order: lines, and
  * lines still loading from what the core found (`foundIn`: per item, its lines found, ascending).
- * Other rows (headers, a reopened block's diff of diffs, comments) aren't searched.
+ * Other rows (headers, comments) aren't searched.
  */
 export function collectMatches(
   rows: readonly StreamRow[],

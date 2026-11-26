@@ -17,8 +17,8 @@
 //!
 //! A binary change, a pure rename (or other content-less change such as a
 //! mode change or an empty new file) and a noise file each count as a single
-//! block. The normalized text is kept on every block so a diff of diffs can
-//! be shown when a block reopens.
+//! block. The normalized text is kept on every block so what changed since it
+//! was viewed can be shown when a block reopens (`since`).
 //!
 //! Display hunks (3-line context, as GitHub shows them) are groupings of
 //! blocks: every removed/added line points at its block, every hunk lists its
@@ -128,46 +128,6 @@ impl AppliedState {
 /// Hex SHA-256 of a normalized block.
 pub fn block_hash(normalized: &str) -> String {
     hex::encode(Sha256::digest(normalized.as_bytes()))
-}
-
-/// How a line of the diff of diffs relates the previously applied version of
-/// a block to its current version.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum DiffOfDiffsChange {
-    /// In both versions.
-    Unchanged,
-    /// Only in the previous (applied) version.
-    Removed,
-    /// Only in the current version.
-    Added,
-}
-
-/// One line of a diff of diffs: a normalized block line (with its own
-/// `-`/`+` prefix) and how it changed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DiffOfDiffsLine {
-    pub change: DiffOfDiffsChange,
-    pub text: String,
-}
-
-/// Diff two normalized block texts line by line, to show what changed in a
-/// block since it was applied.
-pub fn diff_of_diffs(previous: &str, current: &str) -> Vec<DiffOfDiffsLine> {
-    let diff = similar::TextDiff::from_lines(previous, current);
-    diff.iter_all_changes()
-        .map(|change| {
-            let change_kind = match change.tag() {
-                similar::ChangeTag::Equal => DiffOfDiffsChange::Unchanged,
-                similar::ChangeTag::Delete => DiffOfDiffsChange::Removed,
-                similar::ChangeTag::Insert => DiffOfDiffsChange::Added,
-            };
-            let text = change.value();
-            DiffOfDiffsLine {
-                change: change_kind,
-                text: text.strip_suffix('\n').unwrap_or(text).to_owned(),
-            }
-        })
-        .collect()
 }
 
 /// Normalize the removed/added lines of one run.
@@ -373,24 +333,6 @@ mod tests {
         assert_eq!(
             block_hash(""),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
-    }
-
-    #[test]
-    fn diff_of_diffs_shows_what_changed_since_applying() {
-        let previous = "-old\n+new\n+extra\n";
-        let current = "-old\n+newer\n+extra\n";
-        let lines = diff_of_diffs(previous, current);
-        let rendered: Vec<(DiffOfDiffsChange, &str)> =
-            lines.iter().map(|l| (l.change, l.text.as_str())).collect();
-        assert_eq!(
-            rendered,
-            vec![
-                (DiffOfDiffsChange::Unchanged, "-old"),
-                (DiffOfDiffsChange::Removed, "+new"),
-                (DiffOfDiffsChange::Added, "+newer"),
-                (DiffOfDiffsChange::Unchanged, "+extra"),
-            ]
         );
     }
 

@@ -1,6 +1,6 @@
 /**
  * Existing review threads in the diff viewer (ticket 14). `LoadedDiff` calls `useThreads` with
- * the stream model it built (after reopened blocks, before drafts); the hook returns that model
+ * the stream model it built (reopened blocks swapped in, before drafts); the hook returns that model
  * with the thread rows inserted (see `layout.ts`) and what rows need to draw them
  * (`RowThreads`). What the reviewer opens or folds is kept here, outside the virtualized rows.
  */

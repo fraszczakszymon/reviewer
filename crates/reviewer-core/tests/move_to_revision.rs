@@ -1,16 +1,16 @@
 //! Moving a review to a newer revision (ticket 11), driven through the core service API against
 //! real fixture repositories (rebases, squash-merges, retargets and force-pushes scripted with
 //! git) and the fake GitHub. Each scenario checks which blocks stay applied, which reopen (with
-//! the diff of the diffs) and which are new.
+//! what changed since they were viewed) and which are new.
 
 mod support;
 
-use reviewer_core::{Core, CoreError, DiffOfDiffsChange, MoveReport, ReopenedBlock, RepositoryId};
+use reviewer_core::{Core, CoreError, MoveReport, ReopenedBlock, RepositoryId, SinceChange};
 use reviewer_testkit::{numbered_lines, rename, write};
 use support::review::{self, Text, applied, reopened, set, sync_new_revision, text, view};
 use support::scenario::Scenario;
 
-use DiffOfDiffsChange::{Added, Removed, Unchanged};
+use SinceChange::{Added, Removed, Unchanged};
 
 /// `prefix 1..=60` with some lines replaced.
 fn edited(prefix: &str, replace: &[(usize, &str)]) -> String {
@@ -115,11 +115,12 @@ fn counts(report: &MoveReport) -> (u32, u32, u32, u32) {
     (report.carried, report.reopened, report.new, report.total)
 }
 
-fn diff_of_diffs(block: &ReopenedBlock) -> Vec<(DiffOfDiffsChange, &str)> {
+/// What changed in a reopened block since it was viewed: `(change, code, line now)`.
+fn since(block: &ReopenedBlock) -> Vec<(SinceChange, &str, Option<u32>)> {
     block
-        .diff_of_diffs
+        .since
         .iter()
-        .map(|line| (line.change, line.text.as_str()))
+        .map(|line| (line.change, line.text.as_str(), line.new_line))
         .collect()
 }
 
@@ -276,12 +277,12 @@ fn a_retarget_to_the_default_branch_reopens_the_block_that_grew_into_the_lower_c
     assert_eq!(block.previous, "-line 11\n+line eleven\n");
     assert_eq!(block.current, combined.1);
     assert_eq!(
-        diff_of_diffs(block),
+        since(block),
         [
-            (Added, "-line 10"),
-            (Unchanged, "-line 11"),
-            (Added, "+line ten"),
-            (Unchanged, "+line eleven"),
+            // Line 10 was the lower PR's base then; now this block changes it too.
+            (Removed, "line 10", None),
+            (Added, "line ten", Some(10)),
+            (Unchanged, "line eleven", Some(11)),
         ]
     );
     assert_eq!(block.source.number, upper);
@@ -341,11 +342,10 @@ fn a_force_push_that_edits_one_block_reopens_only_that_block_until_it_is_applied
     );
     assert_eq!(reopened(&after, &state), set(&[&forty]));
     let expected = [
-        (Unchanged, "-line 40"),
-        (Removed, "+line forty"),
-        (Added, "+line FORTY"),
+        (Removed, "line forty", None),
+        (Added, "line FORTY", Some(40)),
     ];
-    assert_eq!(diff_of_diffs(&state.reopened[0]), expected);
+    assert_eq!(since(&state.reopened[0]), expected);
 
     // Another push that leaves line 40 alone: it stays reopened against what was applied, and
     // the new change is new.
@@ -364,7 +364,7 @@ fn a_force_push_that_edits_one_block_reopens_only_that_block_until_it_is_applied
     let state = core.review_state(id, upper).unwrap();
     assert_eq!(state.reopened.len(), 1);
     assert_eq!(state.reopened[0].previous, "-line 40\n+line forty\n");
-    assert_eq!(diff_of_diffs(&state.reopened[0]), expected);
+    assert_eq!(since(&state.reopened[0]), expected);
 
     // The author edits it once more: still reopened against what was applied, not against the
     // version in between.
@@ -385,12 +385,8 @@ fn a_force_push_that_edits_one_block_reopens_only_that_block_until_it_is_applied
     assert_eq!(counts(&report), (2, 1, 0, 4));
     let state = core.review_state(id, upper).unwrap();
     assert_eq!(
-        diff_of_diffs(&state.reopened[0]),
-        [
-            (Unchanged, "-line 40"),
-            (Removed, "+line forty"),
-            (Added, "+line 4-0"),
-        ]
+        since(&state.reopened[0]),
+        [(Removed, "line forty", None), (Added, "line 4-0", Some(40))]
     );
 }
 
@@ -432,11 +428,11 @@ fn a_whitespace_only_edit_reopens_the_block() {
 
     let state = core.review_state(id, pr).unwrap();
     assert_eq!(
-        diff_of_diffs(&state.reopened[0]),
+        since(&state.reopened[0]),
         [
-            (Unchanged, "+    if ready:"),
-            (Removed, "+        return 2"),
-            (Added, "+      return 2"),
+            (Unchanged, "    if ready:", Some(2)),
+            (Removed, "        return 2", None),
+            (Added, "      return 2", Some(3)),
         ]
     );
 }

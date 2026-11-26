@@ -12,7 +12,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 
 - Per change block, not per file; a viewed hunk reads as the resulting code (faint tint), so the file turns into final code as you go; ⌥ peeks at the diff (36–42).
 - Keyed on content, so it survives rebases, retargets and squash-merges, and carries across PRs in the repository with an "applied in #N" badge (43–48).
-- A block that changed since you viewed it shows a diff of the diffs: only what changed since then (25, 174); one that only moved to a renamed file stays viewed (195).
+- A block reworked since you viewed it reads as a plain diff of code: how you viewed it (red) against how it is now (green), the base out of the way (⌥ shows the diff against it) (25, 210); one that only moved to a renamed file stays viewed (195).
 - Progress as a percentage, a ring, hunks and lines left; viewed files collapse, and expand or collapse together (42, 142, 173).
 - `v`: view the hunk and jump to the next unviewed one (40).
 - A generated or lock file counts as one change, viewed in one go ("N hunks, viewed as one"), so a regenerated lockfile doesn't outweigh the real changes.

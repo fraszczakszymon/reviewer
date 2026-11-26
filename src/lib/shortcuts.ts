@@ -74,7 +74,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["h"], description: "One hunk at a time / every hunk" },
   { section: "Diff", keys: ["s"], description: "Guided: flip the reading direction" },
   { section: "Diff", keys: ["x"], description: "Expand / collapse the viewed files" },
-  { section: "Diff", keys: ["⌥"], description: "Hold to peek: applied and reopened blocks as plain diffs" },
+  { section: "Diff", keys: ["⌥"], description: "Hold to peek: applied and reopened blocks as the diff against the base" },
   { section: "Diff", keys: ["c"], description: "Comment on selection, hovered line or focus" },
   { section: "Diff", keys: ["o"], description: "Open selection, hovered line or focus in editor" },
   { section: "Diff", keys: ["r"], description: "Reply to the hovered or focused thread" },

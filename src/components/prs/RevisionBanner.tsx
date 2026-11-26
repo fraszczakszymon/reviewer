@@ -182,7 +182,7 @@ export function MovedNotice({ report, onDismiss }: { report: MoveReport; onDismi
           className="truncate"
           title={
             report.reopened > 0
-              ? "Reopened changes were applied before and changed since: they show what changed as a diff of diffs."
+              ? "Reopened changes were viewed before and reworked since: they show how you viewed them (red) against how they are now (green). Hold ⌥ for the diff against the base."
               : undefined
           }
         >

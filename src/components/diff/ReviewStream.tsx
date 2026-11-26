@@ -7,8 +7,8 @@
  * works in both:
  *
  * - expanding context, full files, noise files, collapsing (fully applied items collapse);
- * - applied state (the eyes, `v`, ⌥ peek), inherited-source badges, reopened blocks as a diff of
- *   diffs, progress and lines left for the toolbar;
+ * - applied state (the eyes, `v`, ⌥ peek), inherited-source badges, reopened blocks as what
+ *   changed since you viewed them (`since.ts`), progress and lines left for the toolbar;
  * - review threads and outdated ones, drafts and the comment box (`c`), open in editor (`o`);
  * - `j`/`k` (hunks), `v` (apply and move on) and `f` (the current hunk's file in full, or back).
  *   `j`/`k` walk the visits first (`visits.ts`: back to where `v` or a jump came from, and
@@ -84,10 +84,9 @@ import {
 } from "./model";
 import { useOpenInEditor, type RowEditor } from "./openInEditor";
 import { usePreference, FULL_FILES_BY_DEFAULT, ONE_HUNK_AT_A_TIME } from "./preferences";
-import { foldsLines, withReopened, type ReopenedRowContext } from "./reopened";
+import { withSince } from "./since";
 import { NO_VISITS, replaceVisit, sameFocus, visit, walk, type Visits } from "./visits";
 import {
-  blockKey,
   fileProgress,
   isSingleItem,
   fileState,
@@ -417,77 +416,34 @@ export function useReviewStream<M extends ArrangedModel>({
     return next;
   }, [shownStates, folded, findShown]);
 
-  const files = useMemo(
-    () => laidOut.map((file, index) => shownFile(file, states[index])),
-    [laidOut, states],
-  );
-
-  // Reopened blocks show as a diff of diffs unless switched to their normal diff, or while ⌥
-  // peeks at the change as it is now.
-  const [plainDiff, setPlainDiff] = useState<ReadonlySet<string>>(() => new Set());
-  const choseDiffOfDiffs = useCallback(
-    (item: number, block: number) => {
-      const id = view.files[fileOf(item)]?.blocks[block]?.id;
-      return !id || !plainDiff.has(blockKey(id));
-    },
-    [view, plainDiff, fileOf],
-  );
-  const showsDiffOfDiffs = useCallback(
-    (item: number, block: number) => !peek && choseDiffOfDiffs(item, block),
-    [peek, choseDiffOfDiffs],
-  );
-  // A diff of diffs folds its long unchanged runs; the item's Full file unfolds them (so a new
-  // file, whose diff is already whole, still has a Full file to press).
-  const foldsDiffOfDiffs = useMemo(
-    () =>
-      items.files.map((_, item) =>
-        (itemReopened?.[item] ?? []).some(
-          (reopened, block) =>
-            !!reopened && choseDiffOfDiffs(item, block) && foldsLines(reopened.diffOfDiffs),
-        ),
-      ),
-    [items.files, itemReopened, choseDiffOfDiffs],
-  );
-  const foldsRef = useRef(foldsDiffOfDiffs);
-  foldsRef.current = foldsDiffOfDiffs;
-  const unfolded = useCallback(
-    (item: number) => shownStates[item]?.fullFile ?? fullByDefault,
-    [shownStates, fullByDefault],
-  );
-
   // An item holding part of its file (a Guided card) shows only its own blocks as changes.
   const ownBlocks = useMemo(
     () =>
       itemBlocks?.map((blocks) => (blocks.length > 0 ? new Set(blocks) : null)) ?? null,
     [itemBlocks],
   );
+  // Reopened blocks read as what changed since you viewed them, unless ⌥ peeks at the PR's own
+  // diff (`since.ts`). What the model and the rows are built from.
+  const shownLayout = useMemo(
+    () => (peek ? laidOut : withSince(laidOut, itemReopened, ownBlocks)),
+    [peek, laidOut, itemReopened, ownBlocks],
+  );
+  const files = useMemo(
+    () => shownLayout.map((file, index) => shownFile(file, states[index])),
+    [shownLayout, states],
+  );
+
   const baseModel = useMemo(
     () =>
-      withReopened(
-        buildModel(
-          laidOut,
-          modelStates,
-          fullByDefault,
-          // ⌥ only changes something when blocks are applied or another card's show.
-          { flags: itemFlags ?? [], peek: peek && (anyApplied || ownBlocks !== null) },
-          ownBlocks,
-        ),
-        itemReopened,
-        showsDiffOfDiffs,
-        unfolded,
+      buildModel(
+        shownLayout,
+        modelStates,
+        fullByDefault,
+        // ⌥ only changes something when blocks are applied or another card's show.
+        { flags: itemFlags ?? [], peek: peek && (anyApplied || ownBlocks !== null) },
+        ownBlocks,
       ),
-    [
-      laidOut,
-      modelStates,
-      fullByDefault,
-      itemFlags,
-      peek,
-      anyApplied,
-      ownBlocks,
-      itemReopened,
-      showsDiffOfDiffs,
-      unfolded,
-    ],
+    [shownLayout, modelStates, fullByDefault, itemFlags, peek, anyApplied, ownBlocks],
   );
   // Review threads (ticket 14) go in as rows of their own, after reopened blocks; drafts and the
   // comment box (ticket 12) after them, below the threads of their line.
@@ -588,20 +544,16 @@ export function useReviewStream<M extends ArrangedModel>({
             file,
             findShown?.has(index) ? { fullFile: true } : states[index],
             fullByDefault,
-          ) ||
-          (foldsDiffOfDiffs[index] && unfolded(index)),
+          ),
       ),
-    [files, laidOut, items.files, states, fullByDefault, findShown, foldsDiffOfDiffs, unfolded],
+    [files, laidOut, items.files, states, fullByDefault, findShown],
   );
   const fullFileAvailable = useMemo(
     () =>
       files.map(
-        (file, index) =>
-          !!items.whole?.[index] ||
-          file.gaps.some((gap) => gap.lines > 0) ||
-          foldsDiffOfDiffs[index],
+        (file, index) => !!items.whole?.[index] || file.gaps.some((gap) => gap.lines > 0),
       ),
-    [files, items.whole, foldsDiffOfDiffs],
+    [files, items.whole],
   );
 
   /** Run one read for an item, flagging it busy and recording a failure on it. */
@@ -740,10 +692,7 @@ export function useReviewStream<M extends ArrangedModel>({
       const state = states[item];
       const file = laidOut[item];
       const swapped = file !== items.files[item];
-      const full =
-        swapped ||
-        isFullFile(shownFile(file, state), state, fullByDefault) ||
-        (foldsRef.current[item] && (state?.fullFile ?? fullByDefault));
+      const full = swapped || isFullFile(shownFile(file, state), state, fullByDefault);
       update(item, (current) => ({ ...current, fullFile: !full, error: undefined }));
 
       const stream = streamRef.current;
@@ -912,31 +861,6 @@ export function useReviewStream<M extends ArrangedModel>({
     [itemFlags, fileStates, progress, onToggleApplied, itemInherited, reviewNumber],
   );
 
-  const reopenedContext: ReopenedRowContext | undefined = useMemo(
-    () =>
-      itemReopened && reviewNumber !== undefined
-        ? {
-            blocks: itemReopened,
-            number: reviewNumber,
-            showsDiffOfDiffs,
-            onToggleMode: (item, block) => {
-              const { view } = latest.current;
-              const id = view.files[fileOf(item)]?.blocks[block]?.id;
-              if (!id) return;
-              setPlainDiff((current) => {
-                const next = new Set(current);
-                if (next.has(blockKey(id))) next.delete(blockKey(id));
-                else next.add(blockKey(id));
-                return next;
-              });
-            },
-            onApply: (item, block) =>
-              latest.current.review?.setApplied(fileOf(item), [block], true),
-          }
-        : undefined,
-    [itemReopened, reviewNumber, showsDiffOfDiffs, fileOf],
-  );
-
   // The PR's progress and the lines left, for the toolbar: the whole PR, in either view.
   const lineCounts = useMemo(() => blockLineCounts(view.files), [view]);
   const reopenedCount = useMemo(
@@ -974,7 +898,6 @@ export function useReviewStream<M extends ArrangedModel>({
       hunkActions,
       fileActions,
       comments,
-      reopened: reopenedContext,
       editor,
       threads,
       find: rowFind,
@@ -997,7 +920,6 @@ export function useReviewStream<M extends ArrangedModel>({
       hunkActions,
       fileActions,
       comments,
-      reopenedContext,
       editor,
       threads,
       rowFind,

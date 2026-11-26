@@ -1,8 +1,9 @@
 /**
  * Where existing review threads (ticket 14) go in the diff stream.
  *
- * The stream model is built first (`diff/model.ts`, then reopened blocks); `withThreads` inserts a
- * `thread` row after the row each thread belongs to and shifts the model's row indexes, before
+ * The stream model is built first (`diff/model.ts`, reopened blocks already swapped in by
+ * `diff/since.ts`); `withThreads` inserts a `thread` row after the row each thread belongs to and
+ * shifts the model's row indexes, before
  * drafts go in (`drafts/layout.ts` puts drafts and the comment box after the threads of a line):
  *
  * - a line or range thread goes right below its last line, on its side (an old, LEFT, line is a

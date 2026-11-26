@@ -605,8 +605,6 @@ function inHunkRow(row: Row): boolean {
   switch (row.type) {
     case "line":
       return row.hunk !== null;
-    case "reopened":
-    case "diffOfDiffs":
     case "draft":
     case "thread":
       return true;

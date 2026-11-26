@@ -134,8 +134,9 @@ function isCompactHunk(row: StreamRow | undefined): boolean {
 
 interface Anchor {
   key: string;
-  /** A diff-of-diffs row's line in the normal diff (see `reopened.tsx`). */
-  alias?: string;
+  /** A code line's number in the file now: the same line when ⌥ swaps a hunk's lines for the
+   * PR's diff or back (`since.ts`), under another key. */
+  newLine?: number;
   file: number;
   /** Row start relative to the top of the viewport. */
   offset: number;
@@ -156,8 +157,8 @@ function isTransient(row: StreamRow | undefined): boolean {
   return isRemovedLine(row) || row?.type === "draft" || row?.type === "thread";
 }
 
-function aliasesOf(row: StreamRow | undefined): string[] | undefined {
-  return row?.type === "diffOfDiffs" ? (row as Row & { type: "diffOfDiffs" }).aliases : undefined;
+function newLineOf(row: StreamRow | undefined): number | undefined {
+  return row?.type === "line" ? ((row as Row & { type: "line" }).line.newLine ?? undefined) : undefined;
 }
 
 /** Rows that end a display hunk: nothing after them belongs to the hunk above. */
@@ -669,13 +670,11 @@ const StreamView = forwardRef<
       if (anchor) {
         let index = rows.findIndex((row) => row.key === anchor.key);
         let offset = anchor.offset;
-        // A reopened block swapped its diff of diffs for its normal diff, or back (⌥): the same
-        // line in the other one.
-        if (index < 0) {
+        // A hunk swapped what changed since you viewed it for the PR's diff, or back (⌥): the
+        // same line in the other one.
+        if (index < 0 && anchor.newLine !== undefined) {
           index = rows.findIndex(
-            (row) =>
-              (anchor.alias !== undefined && row.key === anchor.alias) ||
-              !!aliasesOf(row)?.includes(anchor.key),
+            (row) => row.file === anchor.file && newLineOf(row) === anchor.newLine,
           );
         }
         // Loaded context replaces its placeholder, starting with the same line.
@@ -715,7 +714,7 @@ const StreamView = forwardRef<
       item && row
         ? {
             key: row.key,
-            alias: aliasesOf(row)?.[0],
+            newLine: newLineOf(row),
             file: row.file,
             offset: item.start - offsetNow,
           }

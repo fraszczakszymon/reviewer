@@ -18,8 +18,8 @@
 //! - **Reopened blocks** (ticket 11): moving the review to another revision
 //!   ([`Core::move_to_revision`]) re-checks applied state (see `recheck`). A block whose identity
 //!   is new but which reworks a block applied in the previous pinned revision **reopens**: it is
-//!   listed in [`ReviewState::reopened`] with the text applied back then and the diff of the
-//!   diffs, until it is applied again.
+//!   listed in [`ReviewState::reopened`] with the text applied back then and what changed since
+//!   (as code: the region as viewed against the region now), until it is applied again.
 //! - **Derived upwards.** Display hunks and files are applied when all their blocks are, and
 //!   partially applied when some are. A file shown as a single item (binary change, pure rename,
 //!   noise file, other content-less change) has exactly one block and counts as one hunk.
@@ -118,25 +118,29 @@ pub struct AppliedBlock {
     pub source: AppliedSource,
 }
 
-/// How a line of a diff of diffs relates what was applied to what the block says now.
+/// How a line of a reopened block relates the version you viewed to the version now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub enum DiffOfDiffsChange {
-    /// In both.
+pub enum SinceChange {
+    /// In both: unchanged since you viewed it.
     Unchanged,
-    /// Only in what was applied.
+    /// Only in the version you viewed.
     Removed,
-    /// Only in the block now.
+    /// Only in the version now.
     Added,
 }
 
-/// One line of a diff of diffs: a line of a normalized block (with its own `-`/`+`, or git's
-/// `\ No newline at end of file`) and how it changed since the block was applied.
+/// One line of what changed in a reopened block since you viewed it (story 210): code as a
+/// plain diff, the block's region as you viewed it against the region now (see
+/// `reviewer_git::since_viewed`). The base never shows here: that's the PR's own diff (⌥).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DiffOfDiffsLine {
-    pub change: DiffOfDiffsChange,
+pub struct SinceLine {
+    pub change: SinceChange,
     pub text: String,
+    /// The line's number in the file now (head side); `None` for a line only in the version you
+    /// viewed.
+    pub new_line: Option<u32>,
 }
 
 /// A block of the revision being reviewed that **reopened**: applied before the review moved to
@@ -150,8 +154,8 @@ pub struct ReopenedBlock {
     pub previous: String,
     /// The block's normalized text now.
     pub current: String,
-    /// `previous` → `current`, line by line: what changed since it was applied.
-    pub diff_of_diffs: Vec<DiffOfDiffsLine>,
+    /// What changed since it was applied, as code: the region as viewed, then as it is now.
+    pub since: Vec<SinceLine>,
     /// Where `previous` had been applied.
     pub source: AppliedSource,
 }
@@ -415,15 +419,16 @@ fn reopened_block(block: &git::ChangeBlock, stored: &store::Reopened) -> Reopene
         id: block.id.clone(),
         previous: stored.previous.clone(),
         current: block.normalized.clone(),
-        diff_of_diffs: git::diff_of_diffs(&stored.previous, &block.normalized)
+        since: git::since_viewed(&stored.previous, &block.normalized)
             .into_iter()
-            .map(|line| DiffOfDiffsLine {
+            .map(|line| SinceLine {
                 change: match line.change {
-                    git::DiffOfDiffsChange::Unchanged => DiffOfDiffsChange::Unchanged,
-                    git::DiffOfDiffsChange::Removed => DiffOfDiffsChange::Removed,
-                    git::DiffOfDiffsChange::Added => DiffOfDiffsChange::Added,
+                    git::SinceChange::Unchanged => SinceChange::Unchanged,
+                    git::SinceChange::Removed => SinceChange::Removed,
+                    git::SinceChange::Added => SinceChange::Added,
                 },
                 text: line.text,
+                new_line: line.index.map(|index| block.new_start + index),
             })
             .collect(),
         source: stored.source.clone(),

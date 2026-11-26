@@ -4,7 +4,7 @@
 //! The pinned revision only changes here, when the reviewer asks. Moving re-checks applied state
 //! against the new revision (see `review_state::recheck`): blocks whose identity still exists
 //! stay applied whatever happened to their line numbers or context, blocks that reworked an
-//! applied block **reopen** with the text applied back then (for a diff of the diffs), and the
+//! applied block **reopen** with the text applied back then (to show what changed since), and the
 //! rest are new. It also re-anchors the PR's drafts (see `drafts::triage`): carried drafts move
 //! with the review, the rest wait for triage. Everything comes from the clone, so moving works
 //! offline.

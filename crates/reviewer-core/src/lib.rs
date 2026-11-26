@@ -127,8 +127,8 @@ pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFold
 pub use repo_settings::{NoiseFile, NoiseSettings, NoiseSource};
 pub use review_data::ReviewData;
 pub use review_state::{
-    AppliedBlock, AppliedSource, AppliedState, BlockId, DiffOfDiffsChange, DiffOfDiffsLine,
-    FileProgress, MatchScope, ReopenedBlock, ReviewProgress, ReviewState,
+    AppliedBlock, AppliedSource, AppliedState, BlockId, FileProgress, MatchScope, ReopenedBlock,
+    ReviewProgress, ReviewState, SinceChange, SinceLine,
 };
 pub use reviewer_github::ReactionContent;
 pub use reviewer_github::catalog::{Access, OperationId};

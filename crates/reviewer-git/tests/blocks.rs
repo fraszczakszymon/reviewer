@@ -3,7 +3,7 @@
 mod common;
 
 use common::{assert_blocks_cover_hunks, diff, file, follow, ids, open, texts};
-use reviewer_git::{AppliedState, BlockKind, DiffOfDiffsChange, NoiseRules, diff_of_diffs};
+use reviewer_git::{AppliedState, BlockKind, NoiseRules, SinceChange, since_viewed};
 use reviewer_testkit::{Fixture, binary_content, numbered_lines, rename, write, write_executable};
 
 /// `n` numbered lines with some lines replaced.
@@ -316,7 +316,7 @@ fn display_hunks_group_blocks_and_derive_their_state() {
 }
 
 #[test]
-fn a_reopened_block_shows_a_diff_of_diffs() {
+fn a_reopened_block_shows_what_changed_since_it_was_viewed() {
     let (fx, pr) = pr_fixture();
     let repo = open(&fx);
     let before = diff(&repo, &follow(&fx, &repo, pr));
@@ -332,15 +332,14 @@ fn a_reopened_block_shows_a_diff_of_diffs() {
     let previous = &file(&before, "app/models.py").blocks[0];
     let current = &file(&after, "app/models.py").blocks[0];
     assert_ne!(previous.id, current.id);
-    let dod = diff_of_diffs(&previous.normalized, &current.normalized);
-    let shown: Vec<(DiffOfDiffsChange, &str)> =
-        dod.iter().map(|l| (l.change, l.text.as_str())).collect();
+    let since = since_viewed(&previous.normalized, &current.normalized);
+    let shown: Vec<(SinceChange, &str)> =
+        since.iter().map(|l| (l.change, l.text.as_str())).collect();
     assert_eq!(
         shown,
         [
-            (DiffOfDiffsChange::Unchanged, "-line 20"),
-            (DiffOfDiffsChange::Removed, "+line twenty"),
-            (DiffOfDiffsChange::Added, "+line 20, revised"),
+            (SinceChange::Removed, "line twenty"),
+            (SinceChange::Added, "line 20, revised"),
         ]
     );
 }

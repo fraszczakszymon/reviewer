@@ -14,7 +14,7 @@
 //!   tab.
 //! - **Change block engine** ([`ChangeBlock`], [`BlockId`]): zero-context
 //!   blocks with content-based identities, mapped onto display hunks, plus
-//!   [`diff_of_diffs`].
+//!   what changed in a reopened block since it was viewed ([`since_viewed`]).
 //! - **Blob reads** ([`Repo::read_file`], [`Repo::read_lines`]) with gix,
 //!   offline, and a commit's file list ([`Repo::list_files`]).
 //! - **Finding a phrase** in a commit's files ([`Repo::grep`]), with
@@ -36,15 +36,13 @@ mod grep;
 mod noise;
 mod oid;
 mod repo;
+mod since;
 mod tree;
 mod whitespace;
 mod worktree;
 
 pub use blob::{LineSlice, looks_binary, split_lines};
-pub use blocks::{
-    AppliedState, BlockId, BlockKind, ChangeBlock, DiffOfDiffsChange, DiffOfDiffsLine, block_hash,
-    diff_of_diffs,
-};
+pub use blocks::{AppliedState, BlockId, BlockKind, ChangeBlock, block_hash};
 pub use command::{Git, GitVersion, MIN_GIT_VERSION};
 pub use commits::CommitInfo;
 pub use diff::{
@@ -60,5 +58,6 @@ pub use noise::{
 };
 pub use oid::Oid;
 pub use repo::{Repo, ReviewerStorage, Revision, refs};
+pub use since::{SinceChange, SinceLine, since_viewed};
 pub use tree::TreeBlob;
 pub use worktree::Worktree;

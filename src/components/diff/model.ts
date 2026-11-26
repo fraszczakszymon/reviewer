@@ -11,11 +11,12 @@
  * added lines read as plain code, unless ⌥ is held (peek). Line rows keep their keys either way,
  * so the virtualized stream keeps measured heights and the row at the top stays put.
  */
-import type { DiffFile, DiffHunk, DiffLine, DiffOfDiffsLine } from "../../lib/core";
+import type { DiffFile, DiffHunk, DiffLine } from "../../lib/core";
 import type { CommentItem } from "../drafts/layout";
 import type { ThreadItem } from "../threads/layout";
 import type { LineRef, Segment } from "./highlight";
 import type { AppliedFlags } from "./review";
+import { isSinceHunk } from "./since";
 
 /** Lines revealed by one click on an expander. */
 export const EXPAND_STEP = 20;
@@ -58,22 +59,6 @@ export type Row =
   /** `compact`: in a file shown in full, where the `@@` line would cut the code: no height, only
    * the hunk's eye over the right end of its first line. */
   | { type: "hunk"; key: string; file: number; hunk: number; compact?: boolean }
-  /** A reopened block's label (ticket 11; added by `withReopened` in `reopened.tsx`). */
-  | { type: "reopened"; key: string; file: number; hunk: number | null; block: number }
-  /** A line of a reopened block's diff of diffs; `line` null folds `skipped` unchanged lines. */
-  | {
-      type: "diffOfDiffs";
-      key: string;
-      file: number;
-      hunk: number | null;
-      block: number;
-      line: DiffOfDiffsLine | null;
-      skipped: number;
-      /** The keys of the block's line rows it stands for in the normal diff (the same line, or
-       * for a line gone since applying, the next one; every line of a folded run), so the scroll
-       * position holds when ⌥ swaps one for the other. */
-      aliases?: string[];
-    }
   | {
       type: "line";
       key: string;
@@ -167,10 +152,11 @@ interface HunkLayout {
 /**
  * A hunk's id in keys: where it starts. Not its index: the same file can be laid out with other
  * hunks (a Guided card's own, or its whole file in full), and keys must not name another hunk's
- * rows there (the highlighter caches by them; the stream keeps its place by them).
+ * rows there (the highlighter caches by them; the stream keeps its place by them). A hunk showing
+ * what changed since you viewed it (`since.ts`) has other lines than the PR's: `s` sets it apart.
  */
 function hunkId(hunk: DiffHunk): string {
-  return `${hunk.oldStart}.${hunk.newStart}`;
+  return `${hunk.oldStart}.${hunk.newStart}${isSinceHunk(hunk) ? "s" : ""}`;
 }
 
 /** Hunk lines grouped per side for highlighting: context and added lines read as the new file,

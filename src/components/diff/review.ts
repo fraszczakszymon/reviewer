@@ -11,7 +11,7 @@
  *
  * Alongside the applied set it keeps where each applied block came from (another PR or revision:
  * the "applied in #4 · a1b2c3d" badge) and the blocks that reopened after a revision move (shown
- * with a diff of the diffs until applied again). Applying a block clears its reopened state at
+ * with what changed since they were viewed until applied again). Applying a block clears its reopened state at
  * once; the core's answer settles both.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

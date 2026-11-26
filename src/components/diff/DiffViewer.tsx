@@ -16,7 +16,7 @@
  * shows them as diffs again (peek), and progress shows per file and for the PR. Applied state is
  * loaded with the diff and changed optimistically (see `review.ts`). Fully applied files collapse
  * to their header (`appliedCollapse.ts`), inherited blocks name their source, blocks that changed
- * since they were applied show a diff of the diffs (`reopened.tsx`), and the toolbar counts the
+ * since they were applied show what changed since, as code (`since.ts`), and the toolbar counts the
  * lines left to apply (`linesLeft.tsx`).
  *
  * Keyboard: `j`/`k` move between hunks, `n`/`p` between files, `v` applies the current hunk and

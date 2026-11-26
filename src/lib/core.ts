@@ -1336,13 +1336,15 @@ export interface TestSettings {
   defaultGlobs: string[];
 }
 
-/** How a line of a diff of diffs relates what was applied to what the block says now. */
-export type DiffOfDiffsChange = "unchanged" | "removed" | "added";
+/** How a line of a reopened block relates the version you viewed to the version now. */
+export type SinceChange = "unchanged" | "removed" | "added";
 
-/** A line of a normalized block (with its own `-`/`+`) and how it changed since applied. */
-export interface DiffOfDiffsLine {
-  change: DiffOfDiffsChange;
+/** A line of code of a reopened block: as you viewed it (removed), as it is now (added), or both. */
+export interface SinceLine {
+  change: SinceChange;
   text: string;
+  /** Its number in the file now; null for a line only in the version you viewed. */
+  newLine: number | null;
 }
 
 /**
@@ -1355,8 +1357,8 @@ export interface ReopenedBlock {
   previous: string;
   /** The block's normalized text now. */
   current: string;
-  /** `previous` → `current`, line by line. */
-  diffOfDiffs: DiffOfDiffsLine[];
+  /** What changed since it was applied, as code (story 210; `components/diff/since.ts`). */
+  since: SinceLine[];
   /** Where `previous` had been applied. */
   source: AppliedSource;
 }
