@@ -9,8 +9,9 @@
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
  *
- * Above everything, summary cards (stories 217, 222): Awaiting my review, Unassigned and awaiting
- * review, My approved PRs, My drafts, each with how many open PRs of every repository it holds. Clicking one sets the list filters to
+ * Above everything, summary cards (stories 217, 222): Awaiting my review, Needs review (assigned
+ * to nobody), My approved PRs, My drafts, each with how many open PRs of every repository it
+ * holds. Clicking one sets the list filters to
  * its own (they show as the blue toggles, each one switched off on its own); clicking it again
  * clears them.
  */
@@ -260,8 +261,8 @@ const CARDS: readonly SummaryCard[] = [
   },
   {
     id: "unassignedWaiting",
-    label: "Unassigned, awaiting review",
-    hint: "Assigned to nobody, not approved and no changes requested (not yours): nobody has picked them up",
+    label: "Needs review",
+    hint: "Assigned to nobody, ready for review (not a draft), not approved and no changes requested (not yours): nobody has picked them up",
     filters: ["unassigned", "needsReview"],
     icon: <InboxIcon size={16} />,
     tone: { bar: "bg-accent", on: "border-accent/60 bg-accent/10" },

@@ -234,9 +234,13 @@ function rowFacts(row: PullRequestRow, viewer: string | null) {
     // Assigned to you or your review requested by name, not approved yet, and not yours.
     awaitingViewer:
       !row.byViewer && (assignedToViewer || row.reviewRequested) && row.reviewStatus !== "approved",
-    // No verdict to act on yet (not approved, no changes requested), and not yours.
+    // Ready for review (not a draft) with no verdict to act on yet (not approved, no changes
+    // requested), and not yours.
     needsReview:
-      !row.byViewer && row.reviewStatus !== "approved" && row.reviewStatus !== "changesRequested",
+      !row.byViewer &&
+      !row.isDraft &&
+      row.reviewStatus !== "approved" &&
+      row.reviewStatus !== "changesRequested",
   };
 }
 
@@ -245,16 +249,16 @@ export interface ListSummary {
   myDrafts: number;
   myApproved: number;
   awaitingMe: number;
-  /** Assigned to nobody and needing a review (`needsReview`). */
+  /** Assigned to nobody and needing a review (`needsReview`: no drafts). */
   unassignedWaiting: number;
 }
 
 /**
  * The filters as toolbar toggles, blue while on: Show drafts, Only drafts, Awaiting my review
  * (assigned to me or my review requested, not approved yet, not mine: it took Assigned to me's
- * place), Needs review (not approved, no changes requested, not mine), Unassigned, Opened by me,
- * Approved (stories 217, 219, 222). They apply to every repository;
- * a PR other PRs are stacked on still shows, dimmed.
+ * place), Needs review (not a draft, not approved, no changes requested, not mine), Unassigned,
+ * Opened by me, Approved (stories 217, 219, 222). They apply to every repository; a PR other PRs
+ * are stacked on still shows, dimmed.
  */
 export function ListFilterToggles() {
   const filters = useListFilters();
@@ -285,7 +289,7 @@ export function ListFilterToggles() {
         <CodeReviewIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
-        label="Needs review: not approved, no changes requested (not mine)"
+        label="Needs review: not a draft, not approved, no changes requested (not mine)"
         aria-pressed={filters.needsReview}
         active={filters.needsReview}
         onClick={() => filters.setNeedsReview(!filters.needsReview)}
