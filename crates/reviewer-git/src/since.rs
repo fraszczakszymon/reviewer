@@ -4,12 +4,16 @@
 //! A block reopens when the author reworked a change the reviewer had viewed. Both versions are
 //! kept as normalized texts (removed lines `-…`, then added lines `+…`). The region **as seen** is
 //! the block's removed lines now (what it replaces in the current base) with the viewed change
-//! applied: the previously removed lines, found as a run among them, give way to the previously
-//! added ones. When they can't be found (the base around the change moved too), the region as
-//! seen is the previously added lines alone. The region **now** is the block's added lines. The
-//! diff from one to the other is what changed since: lines only in the version seen are removed,
-//! lines only in the current one added, the rest unchanged. The base itself never shows: it is
-//! what ⌥ shows, the PR's own diff.
+//! applied: the block's removed lines that the viewed change removed too (matched line by line)
+//! give way to the previously added lines, and the others stay. When none match (the base around
+//! the change moved too), the region as seen is the previously added lines alone. The region
+//! **now** is the block's added lines. The diff from one to the other is what changed since: lines
+//! only in the version seen are removed, lines only in the current one added, the rest unchanged.
+//! The base itself never shows: it is what ⌥ shows, the PR's own diff.
+//!
+//! **Nothing to re-read** ([`nothing_to_reread`], story 212): when the only lines that changed are
+//! blank, the block reads as it did. That's typically a deletion between blank lines whose blank
+//! line git attributes to the other side after a rebase: another text, the same code.
 
 use serde::{Deserialize, Serialize};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
@@ -51,30 +55,43 @@ fn sides(normalized: &str) -> (Vec<&str>, Vec<&str>) {
 }
 
 /// The block's region as seen: `now_removed` with the `before_removed` → `before_added` change
-/// applied where `before_removed` is a run of it, else `before_added` alone.
+/// applied: the lines of `now_removed` matching `before_removed` (line by line, in order) give way
+/// to `before_added`, placed where the first of them was; with no line matching, `before_added`
+/// alone.
 fn as_seen<'a>(
     now_removed: &[&'a str],
     before_removed: &[&'a str],
     before_added: &[&'a str],
 ) -> Vec<&'a str> {
-    let at = if before_removed.is_empty() {
+    if before_removed.is_empty() {
         // An insertion: where it went among the lines the block removes now isn't known; before
         // them reads naturally.
-        Some(0)
-    } else {
-        now_removed
-            .windows(before_removed.len())
-            .position(|window| window == before_removed)
-    };
-    match at {
-        Some(at) => {
-            let mut seen = now_removed[..at].to_vec();
-            seen.extend_from_slice(before_added);
-            seen.extend_from_slice(&now_removed[at + before_removed.len()..]);
-            seen
-        }
-        None => before_added.to_vec(),
+        let mut seen = before_added.to_vec();
+        seen.extend_from_slice(now_removed);
+        return seen;
     }
+    let mut matched = vec![false; now_removed.len()];
+    for op in capture_diff_slices(Algorithm::Myers, before_removed, now_removed) {
+        let (tag, _, news) = op.as_tag_tuple();
+        if tag == DiffTag::Equal {
+            for index in news {
+                matched[index] = true;
+            }
+        }
+    }
+    let Some(first) = matched.iter().position(|&m| m) else {
+        return before_added.to_vec();
+    };
+    let mut seen = Vec::with_capacity(now_removed.len() + before_added.len());
+    for (index, line) in now_removed.iter().enumerate() {
+        if index == first {
+            seen.extend_from_slice(before_added);
+        }
+        if !matched[index] {
+            seen.push(*line);
+        }
+    }
+    seen
 }
 
 /// What changed in a block since it was viewed: `previous` is the normalized text viewed,
@@ -119,6 +136,15 @@ pub fn since_viewed(previous: &str, current: &str) -> Vec<SinceLine> {
     out
 }
 
+/// Whether a reopened block reads as it did when it was viewed: the same text, or only blank lines
+/// changed (see the module docs). Such a block counts as viewed.
+pub fn nothing_to_reread(previous: &str, current: &str) -> bool {
+    previous == current
+        || since_viewed(previous, current)
+            .iter()
+            .all(|line| line.change == SinceChange::Unchanged || line.text.trim().is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +186,35 @@ mod tests {
                 (Unchanged, "line eleven", Some(1)),
             ]
         );
+    }
+
+    #[test]
+    fn a_deletion_whose_blank_line_slid_to_the_other_side_has_nothing_to_reread() {
+        // The same function deleted, with git putting the blank line between it and its
+        // neighbour above it, then (after a rebase) below it.
+        let before = "-\n-def due():\n-    return None\n-\n";
+        let after = "-def due():\n-    return None\n-\n-\n";
+        assert!(nothing_to_reread(before, after));
+        assert!(nothing_to_reread(after, after));
+        // A line the base changed inside the deleted code is new to the reviewer: it shows.
+        let changed = "-def due():\n-    return 0\n-\n";
+        assert!(!nothing_to_reread(
+            "-def due():\n-    return None\n-\n",
+            changed
+        ));
+        assert_eq!(
+            shown(&since_viewed("-def due():\n-    return None\n-\n", changed)),
+            [(Removed, "    return 0", None)]
+        );
+        // Re-indenting a line is a change, a blank line isn't.
+        assert!(!nothing_to_reread(
+            "+    if ready:\n+        go()\n",
+            "+    if ready:\n+      go()\n"
+        ));
+        assert!(nothing_to_reread(
+            "+def f():\n+    pass\n",
+            "+def f():\n+    pass\n+\n"
+        ));
     }
 
     #[test]

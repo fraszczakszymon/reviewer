@@ -393,9 +393,10 @@ fn review_state(
     }
 }
 
-/// What counts as applied in `diff`: the applied records, plus the reopened blocks whose text is
-/// exactly what was applied (their file was renamed, or an identical block above them came or
-/// went: only their identity changed, so there is nothing to re-read), with where that was.
+/// What counts as applied in `diff`: the applied records, plus the reopened blocks that read as
+/// what was applied, with where that was: their text is exactly that (their file was renamed, or
+/// an identical block above them came or went: only their identity changed), or only blank lines
+/// changed (story 212). There is nothing to re-read.
 fn counted(
     diff: &git::Diff,
     applied: &HashMap<BlockId, AppliedSource>,
@@ -404,7 +405,7 @@ fn counted(
     let mut counted = applied.clone();
     for block in diff.blocks() {
         if let Some(stored) = reopened.get(&block.id)
-            && stored.previous == block.normalized
+            && git::nothing_to_reread(&stored.previous, &block.normalized)
         {
             counted
                 .entry(block.id.clone())

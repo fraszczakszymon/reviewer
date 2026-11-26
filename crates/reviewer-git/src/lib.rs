@@ -58,6 +58,6 @@ pub use noise::{
 };
 pub use oid::Oid;
 pub use repo::{Repo, ReviewerStorage, Revision, refs};
-pub use since::{SinceChange, SinceLine, since_viewed};
+pub use since::{SinceChange, SinceLine, nothing_to_reread, since_viewed};
 pub use tree::TreeBlob;
 pub use worktree::Worktree;

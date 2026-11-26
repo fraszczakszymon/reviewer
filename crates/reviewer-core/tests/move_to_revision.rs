@@ -438,6 +438,50 @@ fn a_whitespace_only_edit_reopens_the_block() {
 }
 
 #[test]
+fn a_rework_that_only_changes_blank_lines_stays_viewed() {
+    let s = Scenario::new();
+    s.fx.commit(
+        "main",
+        "service",
+        vec![write("svc.py", "def run():\n    return 1\n")],
+    );
+    s.fx.create_branch("feature", "main");
+    s.fx.commit(
+        "feature",
+        "feature",
+        vec![write(
+            "svc.py",
+            "def run():\n    return 1\n\ndef go():\n    pass\n",
+        )],
+    );
+    let pr = s.fx.open_pr("feature", "main");
+    s.publish(pr);
+    let (core, id) = s.core_with_repository();
+    core.follow_pull_request(id, pr).unwrap();
+    let before = view(&core, id, pr);
+    core.apply_blocks(id, pr, &review::all(&before)).unwrap();
+
+    // Another text (a trailing blank line), the same code to read.
+    let amended = s.fx.amend_pr(
+        pr,
+        vec![write(
+            "svc.py",
+            "def run():\n    return 1\n\ndef go():\n    pass\n\n",
+        )],
+    );
+    s.github.push(&s.repo.pr(pr), &amended);
+    sync_new_revision(&core, pr);
+    let report = move_to_latest(&s, &core, id, pr);
+    assert_eq!(counts(&report), (1, 0, 0, 1));
+    let state = core.review_state(id, pr).unwrap();
+    assert!(state.reopened.is_empty());
+    assert_eq!(
+        (state.progress.applied_blocks, state.progress.total_blocks),
+        (1, 1)
+    );
+}
+
+#[test]
 fn a_rename_in_the_base_keeps_the_blocks_of_the_renamed_file_applied() {
     let s = Scenario::new();
     base_files(&s);

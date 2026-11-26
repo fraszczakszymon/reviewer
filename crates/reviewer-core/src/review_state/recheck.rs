@@ -8,9 +8,11 @@
 //!   it), and it overlaps the region of a block that was applied in the previous pinned revision
 //!   and whose identity is gone. A block that was reopened before and still hasn't been applied
 //!   counts as applied here, with the text applied back then, so a block stays reopened until the
-//!   reviewer applies it again. A reopened block whose text is exactly what had been applied (its
-//!   file was renamed, or an identical block above it came or went: only its identity changed)
-//!   counts as carried: there is nothing to re-read (see `super::counted`);
+//!   reviewer applies it again. A reopened block that reads as what had been applied counts as
+//!   carried: its text is exactly that (its file was renamed, or an identical block above it came
+//!   or went: only its identity changed), or only blank lines changed (a deleted function's blank
+//!   line that git put on its other side after a rebase; story 212). There is nothing to re-read
+//!   (see `super::counted`);
 //! - **new**: not applied, not reopened, and its identity is new;
 //! - the rest: unapplied blocks that the previous revision had too.
 //!
@@ -48,9 +50,10 @@ pub(crate) struct Recheck {
 }
 
 impl Recheck {
-    /// Records `block` as reopened against `read`: carried if its text is what was applied.
+    /// Records `block` as reopened against `read`: carried if it reads as what was applied (the
+    /// same text, or only blank lines changed: `reviewer_git::nothing_to_reread`).
     fn reopen(&mut self, block: &git::ChangeBlock, read: Reopened) {
-        if read.previous == block.normalized {
+        if git::nothing_to_reread(&read.previous, &block.normalized) {
             self.carried += 1;
         } else {
             self.reopened += 1;
