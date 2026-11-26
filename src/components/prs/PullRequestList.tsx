@@ -840,8 +840,10 @@ function PrRow({
   const { base, head } = branches(pr);
   // Resting on the title or the line under it shows everything about the PR (story 205).
   const card = useHoverCard();
-  // Right-click: the stack, GitHub, following, and clearing your review when there's one (a quick
-  // local lookup; the menu shows without it if that fails).
+  // Right-click: the stack, GitHub, following, and clearing your review. A followed PR always
+  // offers it (whether there's anything to clear needs its diff; clearing says so when there
+  // isn't); one not followed only when something was viewed in it (a quick local lookup; the menu
+  // shows without it if that fails).
   const onContextMenu = async (event: ReactMouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
@@ -849,10 +851,11 @@ function PrRow({
     const at = { x: event.clientX, y: event.clientY };
     const reviewed =
       onClearReview &&
-      (await core
-        .reviewData(repositoryId, pr.number)
-        .then((data) => Object.values(data).some((n) => n > 0))
-        .catch(() => false));
+      (followed ||
+        (await core
+          .reviewData(repositoryId, pr.number)
+          .then((data) => Object.values(data).some((n) => n > 0))
+          .catch(() => false)));
     const entries: (MenuEntry | null)[] = [];
     if (followed) entries.push({ text: `Open #${pr.number}`, action: onOpen }, null);
     if (fold) {

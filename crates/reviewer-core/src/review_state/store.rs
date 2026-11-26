@@ -93,26 +93,36 @@ pub(super) fn delete(
     let ids: Vec<&BlockId> = blocks.iter().collect();
     forget(&tx, "applied_blocks", repository_id, number, &ids)?;
     forget(&tx, "reopened_blocks", repository_id, number, &ids)?;
-    {
-        let mut override_stmt = tx.prepare(
-            "INSERT INTO applied_overrides (repository_id, pr_number, path, hash, occurrence)
-             SELECT ?1, ?2, ?3, ?4, ?5
-              WHERE EXISTS (SELECT 1 FROM applied_blocks
-                             WHERE repository_id = ?1 AND pr_number <> ?2
-                               AND path = ?3 AND hash = ?4 AND occurrence = ?5)
-             ON CONFLICT (repository_id, pr_number, path, hash, occurrence) DO NOTHING",
-        )?;
-        for id in blocks {
-            override_stmt.execute(params![
-                repository_id.0,
-                number as i64,
-                id.path,
-                id.hash,
-                id.occurrence
-            ])?;
-        }
-    }
+    add_overrides(&tx, repository_id, number, &ids)?;
     tx.commit()?;
+    Ok(())
+}
+
+/// Records a local override in PR `number` for each of `ids` that another PR of the repository
+/// applied, so it stops matching here (that PR keeps its state).
+pub(crate) fn add_overrides(
+    conn: &Connection,
+    repository_id: RepositoryId,
+    number: u64,
+    ids: &[&BlockId],
+) -> Result<()> {
+    let mut stmt = conn.prepare(
+        "INSERT INTO applied_overrides (repository_id, pr_number, path, hash, occurrence)
+         SELECT ?1, ?2, ?3, ?4, ?5
+          WHERE EXISTS (SELECT 1 FROM applied_blocks
+                         WHERE repository_id = ?1 AND pr_number <> ?2
+                           AND path = ?3 AND hash = ?4 AND occurrence = ?5)
+         ON CONFLICT (repository_id, pr_number, path, hash, occurrence) DO NOTHING",
+    )?;
+    for id in ids {
+        stmt.execute(params![
+            repository_id.0,
+            number as i64,
+            id.path,
+            id.hash,
+            id.occurrence
+        ])?;
+    }
     Ok(())
 }
 

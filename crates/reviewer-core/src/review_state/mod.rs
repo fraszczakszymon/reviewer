@@ -28,7 +28,29 @@ mod recheck;
 mod store;
 
 pub(crate) use recheck::recheck;
-pub(crate) use store::replace_reopened;
+pub(crate) use store::{add_overrides, replace_reopened};
+
+/// The blocks of `diff` that count as viewed in PR `number` only through another PR's record
+/// (under the repository's scope, minus this PR's overrides): "viewed in #4" in the PR.
+pub(crate) fn viewed_through_other_prs(
+    conn: &rusqlite::Connection,
+    repository_id: RepositoryId,
+    number: u64,
+    diff: &git::Diff,
+) -> Result<Vec<BlockId>> {
+    let paths: BTreeSet<&str> = diff.blocks().map(|block| block.id.path.as_str()).collect();
+    let scope = store::scope(conn, repository_id)?;
+    let applied = store::applied(conn, repository_id, number, scope, &paths)?;
+    Ok(diff
+        .blocks()
+        .filter(|block| {
+            applied
+                .get(&block.id)
+                .is_some_and(|source| source.number != number)
+        })
+        .map(|block| block.id.clone())
+        .collect())
+}
 
 use std::collections::{BTreeSet, HashMap};
 

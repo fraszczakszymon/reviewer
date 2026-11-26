@@ -152,19 +152,25 @@ function count(n: number, one: string, many: string): string {
 
 /** Asks before clearing what you did while reviewing PR `number` (`data`: what there is). */
 export function confirmClearReview(number: number, data: ReviewData): Promise<boolean> {
-  const marks = data.unviewed + data.reopened;
   const parts = [
-    data.viewed > 0 && count(data.viewed, "viewed block", "viewed blocks"),
-    marks > 0 && count(marks, "block marked unviewed or reopened", "blocks marked unviewed or reopened"),
+    data.viewed > 0 && count(data.viewed, "block you viewed", "blocks you viewed"),
+    data.inherited > 0 &&
+      count(data.inherited, "block viewed through another PR", "blocks viewed through other PRs"),
+    data.reopened > 0 && count(data.reopened, "reopened block", "reopened blocks"),
     data.drafts > 0 && count(data.drafts, "unpublished draft", "unpublished drafts"),
     data.outbox > 0 && count(data.outbox, "item waiting in the outbox", "items waiting in the outbox"),
   ].filter((part): part is string => !!part);
   const list =
     parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
-  const shared =
-    data.viewed > 0
-      ? " Other PRs that share those blocks (a stack's bottom PR) stop counting them as viewed."
-      : "";
+  const shared = [
+    data.viewed > 0 &&
+      "Other PRs that share the blocks you viewed here (a stack's bottom PR) stop counting them as viewed.",
+    data.inherited > 0 &&
+      `Blocks viewed through other PRs read as unviewed in #${number} only; those PRs keep them.`,
+  ]
+    .filter((part): part is string => !!part)
+    .map((part) => ` ${part}`)
+    .join("");
   return confirmDialog({
     title: `Clear your review of #${number}?`,
     message: `Reviewer forgets what you did on #${number}: ${list}.${shared} The PR itself stays as it is (followed, with its commits and conversation), and nothing changes on GitHub.`,

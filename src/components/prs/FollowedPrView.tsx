@@ -25,7 +25,7 @@ import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
 
 /**
  * A followed PR, laid out like GitHub's: a header shared by every tab (back, title, state, branch
- * chips, pinned revision, Unfollow), the sync banners and stack breadcrumb, then the tabs
+ * chips, pinned revision, the PR's "⋯" menu), the sync banners and stack breadcrumb, then the tabs
  * Overview · Commits · Discussions · Changes. Everything is read locally: the diff and commits of
  * the pinned revision from the clone, the description and conversation from the cache. Drafts are
  * written in Changes; the header's "Drafts (N)" opens the drafts panel at this PR. Replies and
@@ -47,6 +47,7 @@ export function FollowedPrView({
   active = true,
   onBack,
   onUnfollow,
+  onClearReview,
   stackLinks,
   onRevisionMoved,
   onSeen,
@@ -60,6 +61,8 @@ export function FollowedPrView({
   /** Back to the repository's PR list. */
   onBack: () => void;
   onUnfollow: () => void;
+  /** Clears your review of the PR, after asking (the header's "⋯"). */
+  onClearReview: () => void;
   /** Makes the stack breadcrumb clickable (open / follow). */
   stackLinks?: StackLinks;
   /** The review moved to another revision (ticket 11): reload the followed PRs. */
@@ -254,6 +257,7 @@ export function FollowedPrView({
         pr={pr}
         onBack={onBack}
         onUnfollow={onUnfollow}
+        onClearReview={onClearReview}
         refresh={refresh}
         actions={
           <>

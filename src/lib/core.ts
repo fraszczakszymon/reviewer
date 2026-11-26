@@ -436,8 +436,9 @@ export interface SyncProblem extends FollowedPrId {
 export interface ReviewData {
   /** Blocks marked viewed in the PR (other PRs sharing them count them as viewed too). */
   viewed: number;
-  /** Blocks viewed through another PR, marked unviewed in this one. */
-  unviewed: number;
+  /** Blocks of a followed PR's pinned revision that show as viewed only through another PR
+   * ("viewed in #4"): clearing marks them unviewed here, and that PR keeps them. */
+  inherited: number;
   /** Blocks that reopened when the review moved to another revision. */
   reopened: number;
   drafts: number;

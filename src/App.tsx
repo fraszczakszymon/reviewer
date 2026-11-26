@@ -92,6 +92,9 @@ export default function App() {
   const [mounted, setMounted] = useState<PrKey[]>(() =>
     restored ? touchRecent([], restored) : [],
   );
+  // Bumped per repository when a review in it is cleared: part of its PR views' keys, so the open
+  // one starts over too (the hidden ones are simply unmounted).
+  const [reviewResets, setReviewResets] = useState<Record<number, number>>({});
 
   // Where leaving a PR (Back, Esc, the back swipe) returns: the view it was opened from, with its
   // repository. A PR opened from another PR keeps the first one's; a PR reopened at launch goes
@@ -325,17 +328,25 @@ export default function App() {
   );
 
   /**
-   * Clears what you did while reviewing a PR (from a PR list's right-click menu), after asking.
-   * The repository's PR views that stay mounted reload when shown again: blocks viewed in this PR
-   * may have counted in them.
+   * Clears what you did while reviewing a PR (a PR list's right-click menu, the PR's "⋯"), after
+   * asking. The repository's PR views start over: blocks viewed in this PR may have counted in
+   * them. The hidden ones are unmounted (they reload when shown again), the open one remounts.
    */
   const clearReview = useCallback(
     async (repositoryId: RepositoryId, number: number) => {
       try {
         const data = await core.reviewData(repositoryId, number);
+        if (Object.values(data).every((n) => n === 0)) {
+          showNotice("info", `Nothing to clear: you haven't reviewed #${number} in Reviewer.`);
+          return;
+        }
         if (!(await confirmClearReview(number, data))) return;
         await core.clearReviewData(repositoryId, number);
         setMounted((current) => current.filter((pr) => pr.repositoryId !== repositoryId));
+        setReviewResets((current) => ({
+          ...current,
+          [repositoryId]: (current[repositoryId] ?? 0) + 1,
+        }));
         notifyDraftsChanged();
         notifyOutboxChanged();
         await reloadFollowed();
@@ -525,7 +536,7 @@ export default function App() {
             const shown = view === "repositories" && samePr(pr, selectedPr);
             return (
               <div
-                key={`${pr.repositoryId}#${pr.number}`}
+                key={`${pr.repositoryId}#${pr.number}@${reviewResets[pr.repositoryId] ?? 0}`}
                 className={
                   shown ? "absolute inset-0" : "pointer-events-none invisible absolute inset-0"
                 }
@@ -538,6 +549,7 @@ export default function App() {
                   active={shown}
                   onBack={leavePr}
                   onUnfollow={() => void unfollowPr(pr)}
+                  onClearReview={() => void clearReview(pr.repositoryId, pr.number)}
                   onRevisionMoved={reloadFollowedQuietly}
                   onSeen={reloadFollowedQuietly}
                   onSynced={reloadFollowedQuietly}

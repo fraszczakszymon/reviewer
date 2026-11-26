@@ -1,12 +1,16 @@
-//! Clearing your review of a PR (spec: user story 193): what Reviewer recorded while you reviewed
-//! it, never the PR itself.
+//! Clearing your review of a PR (spec: user stories 193, 206): what Reviewer recorded while you
+//! reviewed it, never the PR itself. Afterwards the PR reads as not reviewed at all.
 //!
-//! [`Core::review_data`] counts it and [`Core::clear_review_data`] deletes it, in one transaction:
+//! [`Core::review_data`] counts it and [`Core::clear_review_data`] clears it, in one transaction:
 //!
 //! - the blocks marked viewed in the PR (`applied_blocks` recorded there). They're the
 //!   repository's, so a PR that shares a block (a stack's bottom PR collecting its upper PRs) no
 //!   longer finds it viewed through this one;
-//! - the PR's local overrides (inherited blocks marked unviewed here) and reopened blocks;
+//! - the blocks of a followed PR's pinned revision that show as viewed only through another PR
+//!   (a stack's upper PRs merged into this one, the same change in an earlier PR): each gets a
+//!   local override, so it reads unviewed here while that PR keeps it (story 206). Overrides
+//!   already there stay: they are part of "not viewed here";
+//! - its reopened blocks;
 //! - its unpublished drafts (and the summary of their last re-anchoring) and its outbox items
 //!   (queued replies, resolve actions and comments).
 //!
@@ -15,12 +19,16 @@
 //! imported comments that were cleared aren't imported again), and LLM runs, whose usage is
 //! history. Works for a PR that isn't followed: what it has left is the blocks viewed in it.
 
+use std::sync::Arc;
+
+use reviewer_git as git;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use crate::Core;
 use crate::error::Result;
 use crate::registry::RepositoryId;
+use crate::review_state::{add_overrides, viewed_through_other_prs};
 
 /// What Reviewer recorded while you reviewed a PR, by kind.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -28,8 +36,8 @@ use crate::registry::RepositoryId;
 pub struct ReviewData {
     /// Blocks marked viewed in the PR.
     pub viewed: u32,
-    /// Blocks viewed through another PR, marked unviewed in this one.
-    pub unviewed: u32,
+    /// Blocks of a followed PR's pinned revision that show as viewed only through another PR.
+    pub inherited: u32,
     /// Blocks that reopened when the review moved to another revision.
     pub reopened: u32,
     /// Unpublished drafts.
@@ -48,10 +56,18 @@ impl Core {
     /// What Reviewer recorded while you reviewed PR `number` (followed or not). See the module
     /// docs.
     pub fn review_data(&self, repository_id: RepositoryId, number: u64) -> Result<ReviewData> {
-        self.store.with(|conn| count(conn, repository_id, number))
+        let diff = self.pinned_diff(repository_id, number);
+        self.store.with(|conn| {
+            let mut data = count(conn, repository_id, number)?;
+            if let Some(diff) = &diff {
+                data.inherited =
+                    viewed_through_other_prs(conn, repository_id, number, diff)?.len() as u32;
+            }
+            Ok(data)
+        })
     }
 
-    /// Deletes what Reviewer recorded while you reviewed PR `number`, and returns what it was.
+    /// Clears what Reviewer recorded while you reviewed PR `number`, and returns what it was.
     /// The PR stays followed (when it is). See the module docs.
     pub fn clear_review_data(
         &self,
@@ -63,15 +79,27 @@ impl Core {
             .publish_lock
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let diff = self.pinned_diff(repository_id, number);
         self.store.with(|conn| {
             let tx = conn.transaction()?;
-            let cleared = count(&tx, repository_id, number)?;
+            let mut cleared = count(&tx, repository_id, number)?;
+            if let Some(diff) = &diff {
+                cleared.inherited =
+                    viewed_through_other_prs(&tx, repository_id, number, diff)?.len() as u32;
+            }
             let pr = params![repository_id.0, number as i64];
-            for table in ["applied_blocks", "applied_overrides", "reopened_blocks"] {
+            for table in ["applied_blocks", "reopened_blocks"] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE repository_id = ?1 AND pr_number = ?2"),
                     pr,
                 )?;
+            }
+            // With this PR's own records gone, whatever still shows as viewed comes from other
+            // PRs (including blocks both had viewed): unviewed here only.
+            if let Some(diff) = &diff {
+                let shown = viewed_through_other_prs(&tx, repository_id, number, diff)?;
+                let ids: Vec<&git::BlockId> = shown.iter().collect();
+                add_overrides(&tx, repository_id, number, &ids)?;
             }
             for table in ["drafts", "draft_reanchorings", "outbox_items"] {
                 tx.execute(
@@ -86,6 +114,14 @@ impl Core {
             tx.commit()?;
             Ok(cleared)
         })
+    }
+
+    /// The diff of a followed PR's pinned revision, or `None` for a PR that isn't followed or
+    /// whose commits are gone (a merged PR held by its drafts): then nothing shows as viewed
+    /// through other PRs, and clearing deals with its own records only.
+    fn pinned_diff(&self, repository_id: RepositoryId, number: u64) -> Option<Arc<git::Diff>> {
+        let revision = self.pinned_revision(repository_id, number).ok()?;
+        self.revision_diff(repository_id, &revision).ok()
     }
 }
 
@@ -111,7 +147,7 @@ fn count(conn: &Connection, repository_id: RepositoryId, number: u64) -> Result<
     };
     Ok(ReviewData {
         viewed: by_pr("applied_blocks")?,
-        unviewed: by_pr("applied_overrides")?,
+        inherited: 0,
         reopened: by_pr("reopened_blocks")?,
         drafts: by_followed("drafts")?,
         outbox: by_followed("outbox_items")?,

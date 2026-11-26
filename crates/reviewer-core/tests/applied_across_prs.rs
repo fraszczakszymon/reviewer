@@ -381,7 +381,7 @@ fn clearing_a_prs_review_forgets_what_was_done_in_it_but_keeps_the_pr() {
         .unwrap();
     let recorded = ReviewData {
         viewed: 2,
-        unviewed: 0,
+        inherited: 0,
         reopened: 0,
         drafts: 1,
         outbox: 1,
@@ -430,4 +430,60 @@ fn clearing_a_prs_review_forgets_what_was_done_in_it_but_keeps_the_pr() {
     let middle = view(&st.core, st.id, st.middle);
     let state = st.core.review_state(st.id, st.middle).unwrap();
     assert!(applied(&middle, &state).is_empty());
+}
+
+#[test]
+fn clearing_a_bottom_pr_unviews_what_it_inherited_from_its_upper_prs_here_only() {
+    let st = Stack::new();
+    for pr in [st.bottom, st.middle, st.top] {
+        st.apply_all(pr);
+    }
+    st.merge_into_parents();
+    let after = view(&st.core, st.id, st.bottom);
+    // #1 viewed line ten itself; line fifty and the forms show as viewed through #3 and #2.
+    let recorded = ReviewData {
+        viewed: 1,
+        inherited: 2,
+        ..ReviewData::default()
+    };
+    assert_eq!(st.core.review_data(st.id, st.bottom).unwrap(), recorded);
+
+    assert_eq!(
+        st.core.clear_review_data(st.id, st.bottom).unwrap(),
+        recorded
+    );
+
+    let state = st.core.review_state(st.id, st.bottom).unwrap();
+    assert!(
+        applied(&after, &state).is_empty(),
+        "nothing reads as viewed in #1 any more"
+    );
+    assert_eq!(state.progress.applied_blocks, 0);
+    assert!(
+        st.core.review_data(st.id, st.bottom).unwrap().is_empty(),
+        "nothing left to clear"
+    );
+    // The upper PRs keep what was viewed in them.
+    let middle_view = view(&st.core, st.id, st.middle);
+    let middle = st.core.review_state(st.id, st.middle).unwrap();
+    assert_eq!(
+        applied(&middle_view, &middle),
+        set(&[&forms(), &view_thirty()])
+    );
+    let top_view = view(&st.core, st.id, st.top);
+    let top = st.core.review_state(st.id, st.top).unwrap();
+    assert_eq!(
+        applied(&top_view, &top),
+        set(&[&line_fifty(), &view_thirty_reworked()])
+    );
+
+    // Viewing an inherited block in #1 again records it there.
+    let form = id(&after, &forms());
+    let state = st
+        .core
+        .apply_blocks(st.id, st.bottom, std::slice::from_ref(&form))
+        .unwrap();
+    assert_eq!(applied(&after, &state), set(&[&forms()]));
+    assert_eq!(st.core.review_data(st.id, st.bottom).unwrap().viewed, 1);
+    assert!(st.s.github.writes().is_empty(), "applied state stays local");
 }

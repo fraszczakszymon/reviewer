@@ -14,6 +14,8 @@ export interface MenuEntry {
   /** Destructive (unfollow, remove): in red. */
   danger?: boolean;
   disabled?: boolean;
+  /** The key that does the same outside the menu (`⌘R`), shown on the right. */
+  shortcut?: string;
 }
 
 /** `null` entries are separators. */
@@ -170,6 +172,16 @@ function MenuPanel({ menu, onClose }: { menu: OpenMenu; onClose: () => void }) {
             )}
           >
             <span className="min-w-0 truncate">{entry.text}</span>
+            {entry.shortcut && (
+              <span
+                className={clsx(
+                  "ml-auto shrink-0 pl-6",
+                  index === active && !entry.disabled ? "text-on-accent/80" : "text-subtle",
+                )}
+              >
+                {entry.shortcut}
+              </span>
+            )}
           </button>
         ) : (
           <div key={index} role="separator" className="mx-2 my-1 h-px bg-separator" />
