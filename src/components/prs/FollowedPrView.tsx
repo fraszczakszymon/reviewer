@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSwipeBack } from "./swipeBack";
-import type { DiffView, FollowedPr, Repository } from "../../lib/core";
+import { core, type DiffView, type FollowedPr, type Repository } from "../../lib/core";
 import { conversationCount, useConversation } from "../conversation/ConversationPanel";
 import { DraftsHeaderButton } from "../drafts/DraftsButtons";
 import { useDraftReveal, usePrDrafts } from "../drafts/store";
@@ -22,11 +22,12 @@ import type { ThreadsSource } from "../threads/useThreads";
 import { usePrOutbox } from "../outbox/store";
 import { DEFAULT_PR_TAB, PR_TABS, tabForShortcut, usePrTab, type PrTab } from "../pr/prTabs";
 import { PrSyncBanners } from "./RevisionBanner";
-import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
+import { StackButton, followedNeighbour, useStackChain, type StackLinks } from "./StackChain";
+import { isEditable } from "../diff/ReviewStream";
 
 /**
- * A followed PR, laid out like GitHub's: a header shared by every tab (back, title, state, branch
- * chips, pinned revision, the PR's "⋯" menu), the sync banners and stack breadcrumb, then the tabs
+ * A followed PR, laid out like GitHub's: a header shared by every tab (back, title, the stack's
+ * dropdown, state, branch, pinned revision, the PR's "⋯" menu), the sync banners, then the tabs
  * Overview · Commits · Discussions · Changes. Everything is read locally: the diff and commits of
  * the pinned revision from the clone, the description and conversation from the cache. Drafts are
  * written in Changes; the header's "Drafts (N)" opens the drafts panel at this PR. Replies and
@@ -35,6 +36,9 @@ import { StackBreadcrumb, type StackLinks } from "./StackBreadcrumb";
  *
  * ⌘O finds a symbol or text in the whole repository at the pinned head, over the review
  * (`../symbols/SymbolSearch.tsx`).
+ *
+ * `⌘T` opens the PR on GitHub; `⌘↑` / `⌘↓` open the previous / next followed PR of its stack
+ * (story 214).
  *
  * Tabs: click, `⌥⌘1`–`⌥⌘4`, or `⌘⇧C` for Discussions (again to go back). The active tab is
  * remembered per PR for the session; Changes is the default. A tab mounts on first visit and then
@@ -64,7 +68,7 @@ export function FollowedPrView({
   onUnfollow: () => void;
   /** Clears your review of the PR, after asking (the header's "⋯"). */
   onClearReview: () => void;
-  /** Makes the stack breadcrumb clickable (open / follow). */
+  /** Makes the stack dropdown's PRs open or follow, and ⌘↑ / ⌘↓ move between them. */
   stackLinks?: StackLinks;
   /** The review moved to another revision (ticket 11): reload the followed PRs. */
   onRevisionMoved?: () => void;
@@ -175,11 +179,16 @@ export function FollowedPrView({
     onSynced,
   });
   const refresh = usePrRefresh(pr, onSynced);
+  // The PR's stack: the header's dropdown, and ⌘↑ / ⌘↓.
+  const chain = useStackChain(pr, stackLinks);
   // The trackpad's back swipe leaves the PR, like Back.
   useSwipeBack(reviewing, onBack);
 
-  // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR.
+  // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR; ⌘T opens it on GitHub;
+  // ⌘↑ / ⌘↓ the previous / next followed PR of its stack.
   const refreshNow = refresh.refresh;
+  const latestChain = useRef({ chain, stackLinks, pr });
+  latestChain.current = { chain, stackLinks, pr };
   useEffect(() => {
     if (!reviewing) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -206,6 +215,29 @@ export function FollowedPrView({
       ) {
         event.preventDefault();
         refreshNow();
+      } else if (
+        event.metaKey &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "t"
+      ) {
+        event.preventDefault();
+        const { pr } = latestChain.current;
+        if (/^https?:\/\//i.test(pr.url)) void core.openUrl(pr.url).catch(() => {});
+      } else if (
+        event.metaKey &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+        !isEditable(event.target)
+      ) {
+        const { chain, stackLinks, pr } = latestChain.current;
+        const next = followedNeighbour(chain, pr.number, event.key === "ArrowUp" ? -1 : 1);
+        if (next === null || !stackLinks) return;
+        event.preventDefault();
+        stackLinks.onOpen(next);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -265,6 +297,7 @@ export function FollowedPrView({
         onUnfollow={onUnfollow}
         onClearReview={onClearReview}
         refresh={refresh}
+        stack={<StackButton pr={pr} chain={chain} links={stackLinks} />}
         actions={
           <>
             {/* Ticket 16: drafts left on a merged or closed PR, and drafts waiting for triage. */}
@@ -287,9 +320,6 @@ export function FollowedPrView({
           onRevisionMoved?.();
         }}
       />
-      <div className="flex border-b border-separator px-4 py-1">
-        <StackBreadcrumb pr={pr} links={stackLinks} />
-      </div>
       <PrTabStrip
         prKey={prKey}
         tab={tab}

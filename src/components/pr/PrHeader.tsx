@@ -8,7 +8,7 @@ import { branches, revisionName } from "../prs/format";
 import { PinIcon, RefreshIcon } from "../prs/icons";
 import { KebabHorizontalIcon } from "@primer/octicons-react";
 import { popUpMenu, type MenuEntries } from "../menu";
-import { Badge, Button, IconButton, focusRing } from "../ui";
+import { Badge, Button, IconButton } from "../ui";
 import { CopyChip, copyText } from "./CopyChip";
 
 /** Header width from which the branches and the pinned revision show. */
@@ -56,10 +56,10 @@ export function usePrRefresh(pr: FollowedPr, onSynced?: () => void): PrRefresh {
 }
 
 /**
- * The header of a followed PR, shared by all its tabs: back, title and number (a link to the PR
- * on GitHub), state, the branches, the pinned revision, then the PR's own buttons and "⋯" (the
- * PR's menu: Refresh, Open on GitHub, Copy Link, Clear My Review, Unfollow; story 206). Also the
- * window's drag region.
+ * The header of a followed PR, shared by all its tabs (story 214): back, the title, the stack
+ * button (`stack`: the chain's dropdown), state, the PR's branch, the pinned revision, then the
+ * PR's own buttons and "⋯" (the PR's menu: Refresh, Open on GitHub ⌘T, Copy Link, Clear My
+ * Review, Unfollow; story 206). Also the window's drag region.
  */
 export function PrHeader({
   pr,
@@ -68,8 +68,11 @@ export function PrHeader({
   onClearReview,
   refresh,
   actions,
+  stack,
 }: {
   pr: FollowedPr;
+  /** After the title: the stack's button and dropdown. */
+  stack?: ReactNode;
   onBack: () => void;
   onUnfollow: () => void;
   /** Clears your review of the PR (asks first). */
@@ -92,11 +95,15 @@ export function PrHeader({
       <IconButton label="Back (Esc)" onClick={onBack} className="-ml-1">
         <BackIcon />
       </IconButton>
-      <h1 className="min-w-[6rem] shrink truncate text-base font-semibold">
-        <PrTitleLink pr={pr} />
+      <h1
+        className="min-w-[6rem] shrink cursor-default truncate text-base font-semibold"
+        title={`${pr.title} #${pr.number}`}
+      >
+        {pr.title}
       </h1>
+      {stack}
       <PrStateBadge pr={pr} />
-      {roomy && <BranchChips pr={pr} />}
+      {roomy && <HeadBranchChip pr={pr} />}
       {roomy && <PinnedRevisionChip pr={pr} />}
       <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
         {actions}
@@ -152,7 +159,13 @@ function PrMenuButton({
       },
       null,
       ...(web
-        ? [{ text: "Open on GitHub", action: () => void core.openUrl(pr.url).catch(() => {}) }]
+        ? [
+            {
+              text: "Open on GitHub",
+              action: () => void core.openUrl(pr.url).catch(() => {}),
+              shortcut: "⌘T",
+            },
+          ]
         : []),
       { text: "Copy Link", action: () => void copyText(pr.url) },
       null,
@@ -207,36 +220,25 @@ function PrMenuButton({
   );
 }
 
-/**
- * The title and number, opening the PR in the default browser (`core.openUrl`, web links only).
- * The webview itself never navigates. A real link, so it takes focus and Enter opens it.
- */
-function PrTitleLink({ pr }: { pr: FollowedPr }) {
-  const web = /^https?:\/\//i.test(pr.url);
-  return (
-    <a
-      href={web ? pr.url : undefined}
-      title={`Open on GitHub\n${pr.title} #${pr.number}`}
-      onClick={(event) => {
-        event.preventDefault();
-        if (web) void core.openUrl(pr.url).catch(() => {});
-      }}
-      className={clsx(
-        "rounded-sm underline-offset-2",
-        web && "cursor-pointer hover:underline",
-        focusRing,
-      )}
-    >
-      {pr.title} <span className="font-normal text-muted">#{pr.number}</span>
-    </a>
-  );
-}
-
 export function PrStateBadge({ pr }: { pr: FollowedPr }) {
   if (pr.state === "merged") return <Badge tone="done">Merged</Badge>;
   if (pr.state === "closed") return <Badge tone="warning">Closed</Badge>;
   if (pr.isDraft) return <Badge>Draft</Badge>;
   return <Badge tone="success">Open</Badge>;
+}
+
+/** The PR's branch, copying its name (a fork's shows `owner:branch` but copies the branch). */
+export function HeadBranchChip({ pr }: { pr: FollowedPr }) {
+  const { head } = branches(pr);
+  return (
+    <CopyChip
+      text={pr.headRefName}
+      title={head === pr.headRefName ? `${head}\nClick to copy` : `${head}\nClick to copy ${pr.headRefName}`}
+      className="max-w-[16rem] shrink-[2] bg-accent/10 text-accent hover:bg-accent/20"
+    >
+      {head}
+    </CopyChip>
+  );
 }
 
 /**

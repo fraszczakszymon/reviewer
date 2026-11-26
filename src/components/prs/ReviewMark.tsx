@@ -1,7 +1,7 @@
 /**
  * Where a PR stands with its reviewers, as a small mark: an orange dot while waiting, a red cross
- * for changes requested, a green tick once approved. The sidebar's followed PRs and the stack
- * breadcrumb show it.
+ * for changes requested, a green tick once approved. The sidebar's followed PRs, the PR lists and
+ * a PR's stack dropdown show it.
  */
 import clsx from "clsx";
 import type { ReviewStatus } from "../../lib/core";
