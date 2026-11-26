@@ -238,9 +238,9 @@ interface SummaryCard {
   filters: readonly NarrowingFilter[];
   /** The filter's own toggle icon, so card and toggle read as one. */
   icon: ReactNode;
-  /** Its colour: the bottom bar and icon, and its tint while on (static class names for
+  /** Its colour: the band along the bottom, and its tint while on (static class names for
    * Tailwind). */
-  tone: { bar: string; text: string; on: string };
+  tone: { bar: string; on: string };
 }
 
 const CARDS: readonly SummaryCard[] = [
@@ -249,26 +249,26 @@ const CARDS: readonly SummaryCard[] = [
     label: "Awaiting my review",
     hint: "Assigned to you or your review requested by name, not approved yet (not yours)",
     filters: ["awaiting"],
-    icon: <CodeReviewIcon size={14} />,
+    icon: <CodeReviewIcon size={16} />,
     // The "waiting for review" dot's orange.
-    tone: { bar: "bg-warning", text: "text-warning", on: "border-warning/60 bg-warning/10" },
+    tone: { bar: "bg-warning", on: "border-warning/60 bg-warning/10" },
   },
   {
     id: "myApproved",
     label: "My approved PRs",
     hint: "PRs you opened that have an approval",
     filters: ["mine", "approved"],
-    icon: <CheckCircleIcon size={14} />,
-    tone: { bar: "bg-success", text: "text-success", on: "border-success/60 bg-success/10" },
+    icon: <CheckCircleIcon size={16} />,
+    tone: { bar: "bg-success", on: "border-success/60 bg-success/10" },
   },
   {
     id: "myDrafts",
     label: "My drafts",
     hint: "Draft PRs you opened",
     filters: ["mine", "draftsOnly"],
-    icon: <IssueDraftIcon size={14} />,
+    icon: <IssueDraftIcon size={16} />,
     // Drafts are grey, as GitHub shows them.
-    tone: { bar: "bg-fg/35", text: "text-muted", on: "border-fg/30 bg-fg/[0.06]" },
+    tone: { bar: "bg-fg/35", on: "border-fg/30 bg-fg/[0.06]" },
   },
 ];
 
@@ -312,33 +312,29 @@ function SummaryCards({
             }
             onClick={() => onPick(active ? new Set() : new Set(card.filters))}
             className={clsx(
-              "relative flex flex-col items-start overflow-hidden rounded-lg border px-4 pb-3.5 pt-3 text-left transition-colors",
+              "relative flex flex-col items-start overflow-hidden rounded-xl border px-5 pb-8 pt-5 text-left transition-colors",
               active
                 ? card.tone.on
                 : "border-separator bg-raised hover:border-fg/20 hover:bg-fg/[0.03]",
               focusRing,
             )}
           >
-            <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
-              <span className={card.tone.text}>{card.icon}</span>
+            <span className="flex items-center gap-2 text-[13px] font-medium text-muted">
+              <span className="text-fg/80">{card.icon}</span>
               {card.label}
             </span>
             <span
               className={clsx(
-                "mt-1 text-3xl font-semibold leading-none tabular-nums",
+                "mt-7 text-[28px] font-semibold leading-none tabular-nums",
                 count ? "text-fg" : "text-subtle",
               )}
             >
               {count ?? "–"}
             </span>
-            {/* Its colour along the bottom, full while on. */}
+            {/* Its colour, a band along the bottom. */}
             <span
               aria-hidden="true"
-              className={clsx(
-                "absolute inset-x-0 bottom-0 h-[3px] transition-opacity",
-                card.tone.bar,
-                active ? "opacity-100" : "opacity-60",
-              )}
+              className={clsx("absolute inset-x-0 bottom-0 h-2.5", card.tone.bar)}
             />
           </button>
         );
