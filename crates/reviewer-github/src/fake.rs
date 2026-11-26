@@ -300,6 +300,7 @@ fn summary_of(p: &Pr) -> PullRequestSummary {
     PullRequestSummary {
         // As GitHub without required reviews (`reviewDecision` null).
         review_status: ReviewStatus::from_github(None, latest.iter().map(|(_, state)| *state)),
+        review_required: false,
         latest_reviews: latest
             .into_iter()
             .filter_map(|(author, state)| {
@@ -874,6 +875,7 @@ impl FakeGitHub {
             assignees: new.assignees.iter().map(|login| assignee(login)).collect(),
             // Worked out from its reviews when read (`summary_of`).
             review_status: ReviewStatus::Waiting,
+            review_required: false,
             latest_reviews: Vec::new(),
             additions: 0,
             deletions: 0,

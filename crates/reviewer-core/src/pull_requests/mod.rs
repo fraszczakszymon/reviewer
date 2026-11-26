@@ -135,6 +135,10 @@ pub struct PullRequestRow {
     /// next refresh fills it in.
     #[serde(default)]
     pub review_status: Option<ReviewStatus>,
+    /// GitHub still requires a review before it can be merged (another approval, a code owner's,
+    /// or one after the latest push), approved or not (story 221). False in lists cached before.
+    #[serde(default)]
+    pub review_required: bool,
     /// Each reviewer's latest approval or change request (story 205's hover card). Empty in
     /// lists cached before they were loaded.
     #[serde(default)]
@@ -493,6 +497,7 @@ impl PullRequestRow {
                 .collect(),
             ci,
             review_status: Some(pr.review_status),
+            review_required: pr.review_required,
             latest_reviews: pr
                 .latest_reviews
                 .into_iter()

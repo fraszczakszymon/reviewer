@@ -266,6 +266,7 @@ impl From<PrSummary> for PullRequestSummary {
             p.review_decision.as_deref(),
             reviews.iter().map(|review| review.state),
         );
+        let review_required = p.review_decision.as_deref() == Some("REVIEW_REQUIRED");
         // A review by a deleted account counts for the status but names nobody.
         let latest_reviews = reviews
             .into_iter()
@@ -315,6 +316,7 @@ impl From<PrSummary> for PullRequestSummary {
                 .map(Assignee::from)
                 .collect(),
             review_status,
+            review_required,
             latest_reviews,
             additions: p.additions.unwrap_or_default(),
             deletions: p.deletions.unwrap_or_default(),

@@ -246,6 +246,10 @@ pub struct PullRequestSummary {
     /// Where it stands with its reviewers.
     #[serde(default)]
     pub review_status: ReviewStatus,
+    /// GitHub still requires a review before it can be merged (`reviewDecision` REVIEW_REQUIRED:
+    /// another approval, a code owner's, or one after the latest push), approved or not.
+    #[serde(default)]
+    pub review_required: bool,
     /// Each reviewer's latest approval or change request, in GitHub's order (up to 20).
     #[serde(default)]
     pub latest_reviews: Vec<ReviewVerdict>,
@@ -331,7 +335,7 @@ pub struct Label {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ReviewStatus {
-    /// No approval yet, or not enough of them.
+    /// No approval yet.
     #[default]
     Waiting,
     ChangesRequested,
@@ -339,9 +343,12 @@ pub enum ReviewStatus {
 }
 
 impl ReviewStatus {
-    /// GitHub's `reviewDecision`, which is null when the base branch requires no reviews; then
-    /// the latest approval or change request of each reviewer (`latestOpinionatedReviews`):
-    /// any change request wins, then any approval.
+    /// GitHub's `reviewDecision` when it is APPROVED or CHANGES_REQUESTED. Otherwise (null when
+    /// the base branch requires no reviews, REVIEW_REQUIRED when its protection wants more than
+    /// it has: another approval, a code owner's, or one after the latest push) the latest
+    /// approval or change request of each reviewer (`latestOpinionatedReviews`): any change
+    /// request wins, then any approval (story 221: approved by a reviewer reads as approved;
+    /// what GitHub still requires is [`PullRequestSummary::review_required`]).
     pub fn from_github(
         decision: Option<&str>,
         latest: impl IntoIterator<Item = ReviewState>,
@@ -349,8 +356,7 @@ impl ReviewStatus {
         match decision {
             Some("APPROVED") => ReviewStatus::Approved,
             Some("CHANGES_REQUESTED") => ReviewStatus::ChangesRequested,
-            Some(_) => ReviewStatus::Waiting,
-            None => {
+            _ => {
                 let mut status = ReviewStatus::Waiting;
                 for state in latest {
                     match state {

@@ -300,12 +300,17 @@ fn r3_follows_cursors_and_feeds_stack_trees() {
         query.contains("additions deletions changedFiles mergeable"),
         "{query}"
     );
+    let first = &prs[0];
+    // GitHub wants more reviews (REVIEW_REQUIRED) and a reviewer asked for changes: what the
+    // reviewers said shows, and that more is required is kept apart (story 221).
+    assert_eq!(first.review_status, ReviewStatus::ChangesRequested);
+    assert!(first.review_required);
     assert!(
-        prs.iter()
-            .all(|pr| pr.review_status == ReviewStatus::Waiting)
+        prs[1..]
+            .iter()
+            .all(|pr| pr.review_status == ReviewStatus::Waiting && !pr.review_required)
     );
 
-    let first = &prs[0];
     assert_eq!(first.state, PrState::Open);
     assert_eq!(first.head_ref_oid.len(), 40);
     assert!(first.author.is_some());
@@ -585,11 +590,17 @@ fn review_status_follows_the_decision_else_the_latest_reviews() {
         status(Some("CHANGES_REQUESTED"), &[]),
         ReviewStatus::ChangesRequested
     );
-    // Required reviews not met yet, approvals or not.
+    // Branch protection wants more (another approval, a code owner's, one after the latest
+    // push): what the reviewers said still shows (story 221).
     assert_eq!(
         status(Some("REVIEW_REQUIRED"), &[Approved]),
-        ReviewStatus::Waiting
+        ReviewStatus::Approved
     );
+    assert_eq!(
+        status(Some("REVIEW_REQUIRED"), &[Approved, ChangesRequested]),
+        ReviewStatus::ChangesRequested
+    );
+    assert_eq!(status(Some("REVIEW_REQUIRED"), &[]), ReviewStatus::Waiting);
     assert_eq!(status(None, &[]), ReviewStatus::Waiting);
     assert_eq!(status(None, &[Approved, Approved]), ReviewStatus::Approved);
     assert_eq!(

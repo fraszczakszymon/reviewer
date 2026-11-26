@@ -177,6 +177,9 @@ export interface PullRequestRow {
   ci: CiSummary | null;
   /** Where it stands with its reviewers; null in a list cached before it was loaded. */
   reviewStatus: ReviewStatus | null;
+  /** GitHub still requires a review before it can be merged (another approval, a code owner's,
+   * or one after the latest push), approved or not. */
+  reviewRequired?: boolean;
   /** Each reviewer's latest approval or change request. */
   latestReviews: PrVerdict[];
   /** Null in a list cached before it was loaded. */

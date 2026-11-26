@@ -260,6 +260,15 @@ function ReviewField({
       {status ? (
         <Line icon={<ReviewMark status={status} size={12} />}>
           <span className="font-medium">{REVIEW_LABEL[status]}</span>
+          {status === "approved" && pr.reviewRequired && (
+            <span
+              className="text-muted"
+              title="Its branch protection wants more before merging: another approval, a code owner's, or an approval after the latest push"
+            >
+              {" "}
+              · GitHub still requires a review
+            </span>
+          )}
         </Line>
       ) : (
         <span className="text-muted">Not known</span>
