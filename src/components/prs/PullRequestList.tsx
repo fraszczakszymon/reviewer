@@ -2,6 +2,7 @@ import {
   CheckCircleIcon,
   CodeReviewIcon,
   GitPullRequestDraftIcon,
+  HourglassIcon,
   InboxIcon,
   IssueDraftIcon,
   PencilIcon,
@@ -72,6 +73,7 @@ const MINE_KEY = "reviewer.prList.mine";
 const DRAFTS_ONLY_KEY = "reviewer.prList.draftsOnly";
 const APPROVED_KEY = "reviewer.prList.approved";
 const AWAITING_KEY = "reviewer.prList.awaitingMyReview";
+const NEEDS_REVIEW_KEY = "reviewer.prList.needsReview";
 const collapsedKey = (section: string) => `reviewer.prList.collapsed.${section}`;
 const PREFERENCE_EVENT = "reviewer:preference";
 
@@ -144,6 +146,7 @@ export function useListFilters() {
   const [mine, setMine] = useRememberedFlag(MINE_KEY, false);
   const [approved, setApprovedFlag] = useRememberedFlag(APPROVED_KEY, false);
   const [awaiting, setAwaitingFlag] = useRememberedFlag(AWAITING_KEY, false);
+  const [needsReview, setNeedsReviewFlag] = useRememberedFlag(NEEDS_REVIEW_KEY, false);
   // Only drafts shows drafts: hiding drafts turns it off, turning it on shows them.
   const setDrafts = (on: boolean) => {
     setDraftsFlag(on);
@@ -153,15 +156,22 @@ export function useListFilters() {
     setDraftsOnlyFlag(on);
     if (on) setDraftsFlag(true);
   };
-  // Approved and Awaiting my review (which is never approved) exclude each other: turning one on
-  // turns the other off. (Awaiting my review took Assigned to me's place, story 219.)
+  // Approved excludes Awaiting my review and Needs review (never approved): turning one on turns
+  // the other off. (Awaiting my review took Assigned to me's place, story 219.)
   const setUnassigned = setUnassignedFlag;
   const setApproved = (on: boolean) => {
     setApprovedFlag(on);
-    if (on) setAwaitingFlag(false);
+    if (on) {
+      setAwaitingFlag(false);
+      setNeedsReviewFlag(false);
+    }
   };
   const setAwaiting = (on: boolean) => {
     setAwaitingFlag(on);
+    if (on) setApprovedFlag(false);
+  };
+  const setNeedsReview = (on: boolean) => {
+    setNeedsReviewFlag(on);
     if (on) setApprovedFlag(false);
   };
   /** Sets every narrowing filter at once (a Home summary card): those in `on`, the rest off;
@@ -173,6 +183,7 @@ export function useListFilters() {
     setMine(on.has("mine"));
     setApprovedFlag(on.has("approved"));
     setAwaitingFlag(on.has("awaiting"));
+    setNeedsReviewFlag(on.has("needsReview"));
   };
   return {
     drafts,
@@ -187,6 +198,8 @@ export function useListFilters() {
     setApproved,
     awaiting,
     setAwaiting,
+    needsReview,
+    setNeedsReview,
     setOnly,
   };
 }
@@ -197,7 +210,8 @@ export type NarrowingFilter =
   | "unassigned"
   | "mine"
   | "approved"
-  | "awaiting";
+  | "awaiting"
+  | "needsReview";
 
 /** Which narrowing filters are on. */
 export function narrowingOn(filters: ReturnType<typeof useListFilters>): Set<NarrowingFilter> {
@@ -207,6 +221,7 @@ export function narrowingOn(filters: ReturnType<typeof useListFilters>): Set<Nar
   if (filters.mine) on.add("mine");
   if (filters.approved) on.add("approved");
   if (filters.awaiting) on.add("awaiting");
+  if (filters.needsReview) on.add("needsReview");
   return on;
 }
 
@@ -219,6 +234,9 @@ function rowFacts(row: PullRequestRow, viewer: string | null) {
     // Assigned to you or your review requested by name, not approved yet, and not yours.
     awaitingViewer:
       !row.byViewer && (assignedToViewer || row.reviewRequested) && row.reviewStatus !== "approved",
+    // No verdict to act on yet (not approved, no changes requested), and not yours.
+    needsReview:
+      !row.byViewer && row.reviewStatus !== "approved" && row.reviewStatus !== "changesRequested",
   };
 }
 
@@ -227,12 +245,15 @@ export interface ListSummary {
   myDrafts: number;
   myApproved: number;
   awaitingMe: number;
+  /** Assigned to nobody and needing a review (`needsReview`). */
+  unassignedWaiting: number;
 }
 
 /**
  * The filters as toolbar toggles, blue while on: Show drafts, Only drafts, Awaiting my review
  * (assigned to me or my review requested, not approved yet, not mine: it took Assigned to me's
- * place), Unassigned, Opened by me, Approved (stories 217, 219). They apply to every repository;
+ * place), Needs review (not approved, no changes requested, not mine), Unassigned, Opened by me,
+ * Approved (stories 217, 219, 222). They apply to every repository;
  * a PR other PRs are stacked on still shows, dimmed.
  */
 export function ListFilterToggles() {
@@ -262,6 +283,14 @@ export function ListFilterToggles() {
         onClick={() => filters.setAwaiting(!filters.awaiting)}
       >
         <CodeReviewIcon size={14} />
+      </ToolbarIconButton>
+      <ToolbarIconButton
+        label="Needs review: not approved, no changes requested (not mine)"
+        aria-pressed={filters.needsReview}
+        active={filters.needsReview}
+        onClick={() => filters.setNeedsReview(!filters.needsReview)}
+      >
+        <HourglassIcon size={14} />
       </ToolbarIconButton>
       <ToolbarIconButton
         label="Unassigned"
@@ -300,6 +329,7 @@ function emptyText(
     draftsOnly: boolean;
     approved: boolean;
     awaiting: boolean;
+    needsReview: boolean;
   },
   hiddenDrafts: number,
   viewerLogin: string | null,
@@ -314,6 +344,7 @@ function emptyText(
     filters.mine && "was opened by you",
     filters.approved && "is approved",
     filters.awaiting && "awaits your review",
+    filters.needsReview && "needs a review",
   ].filter(Boolean);
   if (narrowed.length > 0) return `No open PR here ${narrowed.join(" and ")}.`;
   return hiddenDrafts > 0 ? "Only drafts are open. Turn on Show drafts to see them." : "No open PRs.";
@@ -603,7 +634,8 @@ export function PullRequestList({
         (!filters.mine || row.byViewer) &&
         (!filters.unassigned || row.assignees.length === 0) &&
         (!filters.approved || row.reviewStatus === "approved") &&
-        (!filters.awaiting || facts.awaitingViewer)
+        (!filters.awaiting || facts.awaitingViewer) &&
+        (!filters.needsReview || facts.needsReview)
       );
     };
     return {
@@ -625,16 +657,19 @@ export function PullRequestList({
     filters.unassigned,
     filters.approved,
     filters.awaiting,
+    filters.needsReview,
   ]);
   // Home's summary cards: every open PR of the list in each card, whatever the filters.
   const summary = useMemo<ListSummary | null>(() => {
     if (!list?.loadedAt || !list.viewerLogin) return null;
     const viewer = list.viewerLogin.toLowerCase();
-    const out: ListSummary = { myDrafts: 0, myApproved: 0, awaitingMe: 0 };
+    const out: ListSummary = { myDrafts: 0, myApproved: 0, awaitingMe: 0, unassignedWaiting: 0 };
     for (const row of list.pullRequests) {
+      const facts = rowFacts(row, viewer);
       if (row.byViewer && row.isDraft) out.myDrafts++;
       if (row.byViewer && row.reviewStatus === "approved") out.myApproved++;
-      if (rowFacts(row, viewer).awaitingViewer) out.awaitingMe++;
+      if (facts.awaitingViewer) out.awaitingMe++;
+      if (row.assignees.length === 0 && facts.needsReview) out.unassignedWaiting++;
     }
     return out;
   }, [list]);

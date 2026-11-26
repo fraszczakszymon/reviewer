@@ -9,12 +9,12 @@
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
  *
- * Above everything, summary cards (story 217): My drafts, My approved PRs, Awaiting my review,
- * each with how many open PRs of every repository it holds. Clicking one sets the list filters to
+ * Above everything, summary cards (stories 217, 222): Awaiting my review, Unassigned and awaiting
+ * review, My approved PRs, My drafts, each with how many open PRs of every repository it holds. Clicking one sets the list filters to
  * its own (they show as the blue toggles, each one switched off on its own); clicking it again
  * clears them.
  */
-import { CheckCircleIcon, CodeReviewIcon, IssueDraftIcon } from "@primer/octicons-react";
+import { CheckCircleIcon, CodeReviewIcon, InboxIcon, IssueDraftIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { usePreference } from "./diff/preferences";
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -226,7 +226,12 @@ export function HomeView({
 
 function sameSummary(a: ListSummary | null, b: ListSummary | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.myDrafts === b.myDrafts && a.myApproved === b.myApproved && a.awaitingMe === b.awaitingMe;
+  return (
+    a.myDrafts === b.myDrafts &&
+    a.myApproved === b.myApproved &&
+    a.awaitingMe === b.awaitingMe &&
+    a.unassignedWaiting === b.unassignedWaiting
+  );
 }
 
 interface SummaryCard {
@@ -252,6 +257,14 @@ const CARDS: readonly SummaryCard[] = [
     icon: <CodeReviewIcon size={16} />,
     // The "waiting for review" dot's orange.
     tone: { bar: "bg-warning", on: "border-warning/60 bg-warning/10" },
+  },
+  {
+    id: "unassignedWaiting",
+    label: "Unassigned, awaiting review",
+    hint: "Assigned to nobody, not approved and no changes requested (not yours): nobody has picked them up",
+    filters: ["unassigned", "needsReview"],
+    icon: <InboxIcon size={16} />,
+    tone: { bar: "bg-accent", on: "border-accent/60 bg-accent/10" },
   },
   {
     id: "myApproved",
@@ -292,7 +305,7 @@ function SummaryCards({
   const total = (id: keyof ListSummary) =>
     known.length === 0 ? null : known.reduce((sum, summary) => sum + summary[id], 0);
   return (
-    <div className="grid grid-cols-3 gap-3">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {CARDS.map((card) => {
         const active =
           draftsShown &&
