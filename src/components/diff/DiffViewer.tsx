@@ -339,6 +339,17 @@ function LoadedDiff({
                 jumpToFile(file);
                 panel.picked();
               }}
+              onSetViewed={
+                stream.review && view
+                  ? (files, viewed) =>
+                      stream.review?.setBlocksApplied(
+                        files.flatMap((file) =>
+                          (view.files[file]?.blocks ?? []).map((_, block) => ({ file, block })),
+                        ),
+                        viewed,
+                      )
+                  : undefined
+              }
             />
           </div>
           <KeyHints second="files" stream={stream} />

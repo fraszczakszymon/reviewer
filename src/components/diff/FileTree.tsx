@@ -2,11 +2,16 @@
  * The changed files as a tree beside the stream: directories in the stream's order (git's path
  * order), single-child directory chains merged (`src/components`), ± counts per file. Clicking a
  * file jumps to it; the file at the top of the stream is highlighted and kept in view.
+ *
+ * Right-click (story 223): a folder marks every file under it viewed (or not viewed), a file
+ * itself, in one go (a folder of generated files); both copy their path.
  */
 import { EyeClosedIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { AppliedState, DiffFile } from "../../lib/core";
+import { popUpMenu, type MenuEntries } from "../menu";
+import { copyText } from "../pr/CopyChip";
 import { ChevronIcon } from "./icons";
 import { Counts, StatusLetter } from "./rows";
 
@@ -46,6 +51,11 @@ function buildTree(files: DiffFile[]): TreeNode[] {
   return root.children.map(compress);
 }
 
+/** Every file under `node`, in order. */
+function filesUnder(node: TreeNode): number[] {
+  return node.kind === "file" ? [node.file] : node.children.flatMap(filesUnder);
+}
+
 /** `a/` containing only `b/` becomes `a/b/`. */
 function compress(node: TreeNode): TreeNode {
   if (node.kind === "file") return node;
@@ -63,6 +73,7 @@ export const FileTree = memo(function FileTree({
   applied,
   only,
   onSelect,
+  onSetViewed,
 }: {
   files: DiffFile[];
   /** The file at the top of the stream. */
@@ -72,6 +83,8 @@ export const FileTree = memo(function FileTree({
   /** ⌘F across the PR: the files the stream shows (with a match); the others fade out. */
   only?: ReadonlySet<number> | null;
   onSelect: (file: number) => void;
+  /** Marks files viewed or not, all at once (right-click); absent when the diff isn't a review. */
+  onSetViewed?: (files: number[], viewed: boolean) => void;
 }) {
   const tree = useMemo(() => buildTree(files), [files]);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
@@ -80,6 +93,41 @@ export const FileTree = memo(function FileTree({
   useEffect(() => {
     listRef.current?.querySelector(`[data-file="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);
+
+  // Right-click: mark the folder's files (or the file) viewed or not, copy the path.
+  const menu = (event: React.MouseEvent, node: TreeNode) => {
+    event.preventDefault();
+    const under = filesUnder(node);
+    const viewed = under.filter((file) => applied?.[file] === "applied").length;
+    const path = node.kind === "dir" ? node.path : files[node.file].path;
+    const entries: MenuEntries = [];
+    if (onSetViewed && applied) {
+      if (node.kind === "file") {
+        entries.push(
+          viewed === 1
+            ? { text: "Mark as Not Viewed", action: () => onSetViewed(under, false) }
+            : { text: "Mark as Viewed", action: () => onSetViewed(under, true) },
+        );
+      } else {
+        const count = (n: number) => `${n} ${n === 1 ? "File" : "Files"}`;
+        if (viewed < under.length) {
+          entries.push({
+            text: `Mark ${count(under.length - viewed)} as Viewed`,
+            action: () => onSetViewed(under, true),
+          });
+        }
+        if (viewed > 0) {
+          entries.push({
+            text: `Mark ${count(viewed)} as Not Viewed`,
+            action: () => onSetViewed(under, false),
+          });
+        }
+      }
+      entries.push(null);
+    }
+    entries.push({ text: "Copy Path", action: () => void copyText(path) });
+    void popUpMenu({ x: event.clientX, y: event.clientY }, entries);
+  };
 
   const toggle = (path: string) =>
     setClosed((current) => {
@@ -97,6 +145,7 @@ export const FileTree = memo(function FileTree({
             className="flex h-6 w-full items-center gap-1 rounded pr-2 text-left text-muted hover:bg-fg/[0.06]"
             style={{ paddingLeft: depth * 12 + 4 }}
             onClick={() => toggle(node.path)}
+            onContextMenu={(event) => menu(event, node)}
             title={node.path}
           >
             <ChevronIcon
@@ -125,6 +174,7 @@ export const FileTree = memo(function FileTree({
             )}
             style={{ paddingLeft: depth * 12 + 6 }}
             onClick={() => onSelect(node.file)}
+            onContextMenu={(event) => menu(event, node)}
             title={
               only && !only.has(node.file)
                 ? `${files[node.file].path} (no match)`

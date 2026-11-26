@@ -15,6 +15,7 @@ What Reviewer does that GitHub's own PR review doesn't, coolest first. Kept curr
 - A block reworked since you viewed it is labelled "Reopened" and reads as a plain diff of code: how you viewed it (red) against how it is now (green), the base out of the way (⌥ shows the diff against it, and the label says so) (25, 210, 211); one that only moved to a renamed file stays viewed (195).
 - Progress as a percentage, a ring, hunks and lines left; viewed files collapse, and expand or collapse together (42, 142, 173).
 - `v`: view the hunk and jump to the next unviewed one (40).
+- Right-click a folder in the file tree to mark every file under it viewed at once (a folder of generated files), or a file on its own (223).
 - A generated or lock file counts as one change, viewed in one go ("N hunks, viewed as one"), so a regenerated lockfile doesn't outweigh the real changes.
 
 ## 3. Drafts and offline mode
