@@ -12,27 +12,21 @@ import { ApplyToggle } from "../diff/rows";
 import { LookClosely } from "../ordering/notes";
 import { focusRing } from "../ui";
 import { MODULE_ROW_HEIGHT, NODE_ROW_HEIGHT, SECTION_ROW_HEIGHT, type StreamNode } from "./model";
-import { CycleBadge, KindIcon, SECTION_KIND_LABEL, isDeleted, kindLabel, nodeName } from "./nodes";
+import {
+  CycleBadge,
+  KindIcon,
+  SECTION_HINT,
+  SECTION_KIND_LABEL,
+  isDeleted,
+  kindLabel,
+  nodeName,
+} from "./nodes";
 
 /** Where the reader is within a section: `payroll › ShiftCalculator.compute`. */
 export interface Crumb {
   module: string;
   node: string;
 }
-
-/** What each kind of section is, for its header's tooltip. */
-const SECTION_HINT: Record<StructureSection["kind"], string> = {
-  intro: "Docs that come with the change: read them first.",
-  concepts: "Changed code much of the rest of the PR uses, in dependency order.",
-  thread: "An entry point and the changed code it uses.",
-  adoption: "Changes in several places that pick up the same thing: review them as one batch.",
-  removal: "Deleted code that belonged together, then the places that dropped it.",
-  composition: "One step composing the threads before it (a page, a DI container).",
-  resources: "Whole files without code dependencies.",
-  file_level: "Files whose only change is module-level (imports, constants).",
-  tests: "Tests without one clear subject.",
-  noise: "Generated and noise files.",
-};
 
 /**
  * "Thread · get_employment_status", its files and hunks applied. Pinned while its files scroll

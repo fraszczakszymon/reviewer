@@ -26,6 +26,20 @@ export const SECTION_KIND_LABEL: Record<SectionKind, string> = {
   noise: "Noise",
 };
 
+/** What each kind of section is, for its header's and the outline's tooltips. */
+export const SECTION_HINT: Record<SectionKind, string> = {
+  intro: "Docs that come with the change: read them first.",
+  concepts: "Changed code much of the rest of the PR uses, in dependency order.",
+  thread: "An entry point and the changed code it uses.",
+  adoption: "Changes in several places that pick up the same thing: review them as one batch.",
+  removal: "Deleted code that belonged together, then the places that dropped it.",
+  composition: "One step composing the threads before it (a page, a DI container).",
+  resources: "Whole files without code dependencies.",
+  file_level: "Files whose only change is module-level (imports, constants).",
+  tests: "Tests without one clear subject.",
+  noise: "Generated and noise files.",
+};
+
 /** A deleted symbol (it only exists on the old side). */
 export function isDeleted(node: StructureNode): boolean {
   return node.span?.side === "old" && node.kind !== "module";
