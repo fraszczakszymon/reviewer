@@ -1,13 +1,15 @@
 /**
  * The home screen: every open PR of every added repository, one section per repository (the same
  * rows, stacks and actions as a repository's list), with a filter on titles, the lists' filter
- * toggles (Show drafts, Assigned to me, Unassigned, Mine) and Refresh. It opens from the sidebar's Home button
+ * toggles (Show drafts, Assigned to me, Unassigned, Mine) and Refresh (spinning while any list
+ * refreshes, story 208). It opens from the sidebar's Home button
  * and is where the app starts when no PR was open at the last quit. The repositories themselves
  * are managed from the sidebar's Repositories button.
  *
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
  * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
  */
+import clsx from "clsx";
 import { usePreference } from "./diff/preferences";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
@@ -53,6 +55,8 @@ export function HomeView({
   // Remembered on this Mac, like the filter toggles.
   const [query, setQuery] = usePreference("home.query", "");
   const [refreshKey, setRefreshKey] = useState(0);
+  /** Repositories whose list is refreshing from GitHub now: Refresh spins while there are any. */
+  const [refreshing, setRefreshing] = useState<ReadonlySet<RepositoryId>>(new Set());
   /** Per repository: how many PRs its list shows now (null while not loaded). */
   const [counts, setCounts] = useState<ReadonlyMap<RepositoryId, number | null>>(new Map());
   const input = useRef<HTMLInputElement>(null);
@@ -80,6 +84,25 @@ export function HomeView({
       ),
     [repositories],
   );
+  // Stable per repository too.
+  const refreshingSetters = useMemo(
+    () =>
+      new Map(
+        repositories.map((repository) => [
+          repository.id,
+          (busy: boolean) =>
+            setRefreshing((current) => {
+              if (current.has(repository.id) === busy) return current;
+              const next = new Set(current);
+              if (busy) next.add(repository.id);
+              else next.delete(repository.id);
+              return next;
+            }),
+        ]),
+      ),
+    [repositories],
+  );
+  const busy = refreshing.size > 0;
   const filtering =
     query.trim().length > 0 || filters.assigned || filters.unassigned || filters.mine;
   const loaded = repositories.map((repository) => counts.get(repository.id));
@@ -111,9 +134,13 @@ export function HomeView({
             <Button
               className="ml-auto"
               onClick={() => setRefreshKey((key) => key + 1)}
-              title="Refresh (⌘R)"
+              title={
+                busy
+                  ? `Refreshing ${refreshing.size} of ${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"}… (⌘R)`
+                  : "Refresh (⌘R)"
+              }
             >
-              <RefreshIcon width={14} height={14} />
+              <RefreshIcon width={14} height={14} className={clsx(busy && "animate-spin")} />
               Refresh
               <Kbd>⌘R</Kbd>
             </Button>
@@ -147,6 +174,7 @@ export function HomeView({
                 onOpenRepository: () => onOpenRepository(repository.id),
                 shortcut: at < 9 ? at + 1 : null,
                 onCount: countSetters.get(repository.id),
+                onRefreshing: refreshingSetters.get(repository.id),
               }}
             />
           ))}

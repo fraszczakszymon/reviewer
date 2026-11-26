@@ -233,6 +233,8 @@ export interface HomeListOptions {
   shortcut: number | null;
   /** How many PRs it lists now (after the filter and Show drafts); null while not loaded. */
   onCount?: (count: number | null) => void;
+  /** Whether it's refreshing from GitHub now (Home's Refresh spins while any list is). */
+  onRefreshing?: (refreshing: boolean) => void;
 }
 
 // ─── Sections ───────────────────────────────────────────────────────────────
@@ -410,7 +412,12 @@ export function PullRequestList({
     };
   }, [repository.id, refresh]);
 
-  // The home screen's Refresh.
+  // The home screen's Refresh, which spins while any list refreshes.
+  const onRefreshing = home?.onRefreshing;
+  useEffect(() => {
+    onRefreshing?.(refreshing);
+  }, [refreshing, onRefreshing]);
+  useEffect(() => () => onRefreshing?.(false), [onRefreshing]);
   const refreshKey = home?.refreshKey ?? 0;
   const firstRefreshKey = useRef(refreshKey);
   useEffect(() => {
@@ -605,9 +612,10 @@ export function PullRequestList({
         extra={
           <>
             <span
-              className="ml-auto text-xs font-normal text-subtle"
+              className="ml-auto flex items-center gap-1 text-xs font-normal text-subtle"
               title={loadedAt ? absoluteTime(loadedAt) : undefined}
             >
+              {refreshing && <RefreshIcon width={11} height={11} className="animate-spin" />}
               {status}
             </span>
             <span className="relative">
