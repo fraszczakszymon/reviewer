@@ -10,6 +10,7 @@ import { DiscussionsTab } from "../pr/DiscussionsTab";
 import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader, usePrRefresh } from "../pr/PrHeader";
 import { PrTabStrip, panelId, tabId } from "../pr/PrTabStrip";
+import { PrTabBarSlot } from "../pr/tabBarSlot";
 import { useReviewDialog } from "../publish/ReviewButton";
 import { CurrentPr } from "../pr/currentPr";
 import { useSymbolSearch } from "../symbols/SymbolSearch";
@@ -96,6 +97,9 @@ export function FollowedPrView({
     },
     [setTab],
   );
+
+  // The tab strip's right end, where the Changes toolbar's controls go while that tab shows.
+  const [tabBarSlot, setTabBarSlot] = useState<HTMLElement | null>(null);
 
   const conversation = useConversation(pr);
   const commits = useRevisionCommits(pr);
@@ -236,16 +240,18 @@ export function FollowedPrView({
           />
         );
       case "changes":
-        // Tree (the diff viewer) or Layers, toggled in the toolbar.
+        // Tree (the diff viewer) or Guided, toggled in the tab strip's right end.
         return (
-          <ChangesView
-            pr={pr}
-            repositoryName={repository?.fullName ?? null}
-            active={reviewing && tab === "changes"}
-            onViewChange={setDiff}
-            drafts={draftsSource}
-            threads={threadsSource}
-          />
+          <PrTabBarSlot.Provider value={tab === "changes" ? tabBarSlot : null}>
+            <ChangesView
+              pr={pr}
+              repositoryName={repository?.fullName ?? null}
+              active={reviewing && tab === "changes"}
+              onViewChange={setDiff}
+              drafts={draftsSource}
+              threads={threadsSource}
+            />
+          </PrTabBarSlot.Provider>
         );
     }
   };
@@ -288,6 +294,7 @@ export function FollowedPrView({
         prKey={prKey}
         tab={tab}
         onSelect={selectTab}
+        onSlot={setTabBarSlot}
         counts={{
           commits: commits.state === "ready" ? commits.commits.length : null,
           discussions: comments,

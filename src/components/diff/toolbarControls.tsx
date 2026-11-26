@@ -61,8 +61,9 @@ export function ProgressRing({ fraction, done }: { fraction: number; done: boole
 }
 
 /**
- * The PR's progress: a ring filling with viewed (applied) hunks. Hovering or focusing it shows
- * the details: viewed hunks, files left and the lines of the changes not applied yet.
+ * The PR's progress, "4 files left ◯ 86%": the files not fully viewed yet, then a ring filling
+ * with viewed (applied) hunks and their share. Hovering or focusing it shows the details: viewed
+ * hunks, files left and the lines of the changes not applied yet.
  */
 export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
   const { hunks, files, left } = progress;
@@ -81,11 +82,16 @@ export function ReviewMeter({ progress }: { progress: ReviewProgressSummary }) {
         onFocus={(event) => setAnchor(event.currentTarget)}
         onBlur={() => setAnchor(null)}
       >
+        <span className={clsx("tabular-nums", filesLeft === 0 ? "text-success" : "text-muted")}>
+          {filesLeft === 0
+            ? "No files left"
+            : `${filesLeft} ${filesLeft === 1 ? "file" : "files"} left`}
+        </span>
+        <ProgressRing fraction={hunks.total ? hunks.applied / hunks.total : 0} done={done} />
         {/* Rounded down: 100% only once every hunk is viewed. */}
         <span className={clsx("tabular-nums", done ? "text-success" : "text-muted")}>
           {hunks.total ? Math.floor((hunks.applied / hunks.total) * 100) : 0}%
         </span>
-        <ProgressRing fraction={hunks.total ? hunks.applied / hunks.total : 0} done={done} />
       </span>
       {anchor && (
         <AnchoredPopover

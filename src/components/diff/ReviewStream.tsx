@@ -28,8 +28,10 @@
  * put rows of its own between the items' rows (and maps the stream model's rows to its own with
  * `fromStream`).
  */
+import { createPortal } from "react-dom";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -55,6 +57,7 @@ import { FoldIcon, UnfoldIcon } from "@primer/octicons-react";
 import { Button, Kbd } from "../ui";
 import { Toast, type Notice } from "../Notices";
 import { copyText } from "../pr/CopyChip";
+import { PrTabBarSlot } from "../pr/tabBarSlot";
 import { useAppliedCollapse } from "./appliedCollapse";
 import {
   permalink,
@@ -1337,9 +1340,11 @@ function sameSlice(a: ShownSlice | null, b: ShownSlice | null): boolean {
 }
 
 /**
- * The Changes toolbar, the same in both views. Left: the counter (progress ring, files, +/−, and
- * reopened changes when there are any). Right: the view's controls as icons (`end`, then
- * `children`), one hunk at a time, the view options and the sidebar toggle.
+ * The Changes toolbar, the same in both views (story 213). Left: the diff, "18 files +21 −981
+ * (4 reopened)". Right: the review's progress, "4 files left ◯ 86%". The view's controls as icons
+ * (`end`, then `children`), one hunk at a time, the view options and the sidebar toggle go at the
+ * right end of the PR's tab strip while the Changes tab shows (`PrTabBarSlot`); outside a PR's
+ * Changes tab they stay at this toolbar's right end.
  */
 export function ViewerToolbar({
   view,
@@ -1378,11 +1383,40 @@ export function ViewerToolbar({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active]);
+  const slot = useContext(PrTabBarSlot);
+  const controls = (
+    <>
+      {end}
+      {children}
+      {viewedFold && viewedFold.count > 0 && (
+        <ToolbarIconButton
+          label={
+            viewedFold.expanded
+              ? "Collapse viewed files (x)"
+              : `Expand ${viewedFold.count} viewed ${viewedFold.count === 1 ? "file" : "files"} (x)`
+          }
+          pressed={viewedFold.expanded}
+          onClick={viewedFold.toggle}
+        >
+          {viewedFold.expanded ? <FoldIcon size={14} /> : <UnfoldIcon size={14} />}
+        </ToolbarIconButton>
+      )}
+      <OneHunkToggle />
+      <ViewOptions />
+      <ToolbarIconButton
+        data-viewer-panel-toggle
+        label={sidebar.label}
+        active={sidebar.open}
+        onClick={sidebar.onToggle}
+      >
+        <SidebarIcon />
+      </ToolbarIconButton>
+    </>
+  );
   return (
     <div className="no-scrollbar flex h-9 min-w-0 shrink-0 items-center gap-3 overflow-x-auto border-b border-separator px-4">
       {view && (
         <div className="flex shrink-0 select-none items-center gap-2 text-xs">
-          {progress && <ReviewMeter progress={progress} />}
           <span className="tabular-nums text-muted">
             {view.files.length} {view.files.length === 1 ? "file" : "files"}
           </span>
@@ -1390,40 +1424,18 @@ export function ViewerToolbar({
           {!!progress?.reopened && (
             <span
               className="text-warning"
-              title="Changes you applied before moving to this revision that changed since"
+              title="Changes you viewed before moving to this revision that were reworked since"
             >
-              {progress.reopened} reopened
+              ({progress.reopened} reopened)
             </span>
           )}
         </div>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        {end}
-        {children}
-        {viewedFold && viewedFold.count > 0 && (
-          <ToolbarIconButton
-            label={
-              viewedFold.expanded
-                ? "Collapse viewed files (x)"
-                : `Expand ${viewedFold.count} viewed ${viewedFold.count === 1 ? "file" : "files"} (x)`
-            }
-            pressed={viewedFold.expanded}
-            onClick={viewedFold.toggle}
-          >
-            {viewedFold.expanded ? <FoldIcon size={14} /> : <UnfoldIcon size={14} />}
-          </ToolbarIconButton>
-        )}
-        <OneHunkToggle />
-        <ViewOptions />
-        <ToolbarIconButton
-          data-viewer-panel-toggle
-          label={sidebar.label}
-          active={sidebar.open}
-          onClick={sidebar.onToggle}
-        >
-          <SidebarIcon />
-        </ToolbarIconButton>
+      <div className="ml-auto flex shrink-0 select-none items-center gap-2 text-xs">
+        {view && progress && <ReviewMeter progress={progress} />}
+        {slot === undefined && <div className="flex shrink-0 items-center gap-2">{controls}</div>}
       </div>
+      {slot && createPortal(controls, slot)}
     </div>
   );
 }
