@@ -38,7 +38,7 @@ import { isEditable } from "../diff/ReviewStream";
  * (`../symbols/SymbolSearch.tsx`).
  *
  * `⌘T` opens the PR on GitHub; `⌘↑` / `⌘↓` open the previous / next followed PR of its stack
- * (story 214).
+ * (story 214); `⌘⌫` goes back, like the back swipe and Esc (story 215).
  *
  * Tabs: click, `⌥⌘1`–`⌥⌘4`, or `⌘⇧C` for Discussions (again to go back). The active tab is
  * remembered per PR for the session; Changes is the default. A tab mounts on first visit and then
@@ -185,10 +185,10 @@ export function FollowedPrView({
   useSwipeBack(reviewing, onBack);
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR; ⌘T opens it on GitHub;
-  // ⌘↑ / ⌘↓ the previous / next followed PR of its stack.
+  // ⌘↑ / ⌘↓ the previous / next followed PR of its stack; ⌘⌫ goes back (as the back swipe).
   const refreshNow = refresh.refresh;
-  const latestChain = useRef({ chain, stackLinks, pr });
-  latestChain.current = { chain, stackLinks, pr };
+  const latestChain = useRef({ chain, stackLinks, pr, onBack });
+  latestChain.current = { chain, stackLinks, pr, onBack };
   useEffect(() => {
     if (!reviewing) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -238,6 +238,18 @@ export function FollowedPrView({
         if (next === null || !stackLinks) return;
         event.preventDefault();
         stackLinks.onOpen(next);
+      } else if (
+        event.metaKey &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.key === "Backspace" &&
+        !isEditable(event.target) &&
+        !document.querySelector('[aria-modal="true"]')
+      ) {
+        // Not while typing (there ⌘⌫ deletes to the start of the line), nor under a dialog.
+        event.preventDefault();
+        latestChain.current.onBack();
       }
     };
     window.addEventListener("keydown", onKeyDown);
