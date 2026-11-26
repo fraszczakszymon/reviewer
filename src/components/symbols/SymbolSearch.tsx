@@ -19,6 +19,9 @@
  * narrow by directory (`emp/handlers`), and a `:line` at the end opens the file at that line.
  * The other shortcut switches an open box or viewer between the two, keeping the query.
  *
+ * In the viewer, **⌘L** goes to a line (story 225): a small box over the code takes a line number,
+ * ↵ scrolls the file there and marks it (Esc closes the box first). Jump to change then uses it.
+ *
  * In a PR, when the file shown is one the PR changes, the viewer's top bar has **Jump to change**
  * (⌘J, story 224): the viewer closes and Changes shows the file's hunk holding the line shown
  * (the symbol's first line, the match's line), else the nearest one.
@@ -263,8 +266,18 @@ export function useSymbolSearch(
   const at = Math.min(selected, items.length - 1);
   const current = items[at] ?? null;
   const shown = (preview !== null ? items[preview] : undefined) ?? current;
-  // Jump to change: the file shown is one the PR changes.
-  const place = placeOf(shown);
+  // ⌘L: the line gone to in the file shown (forgotten when another file shows).
+  const [goTo, setGoTo] = useState<{ path: string; line: number } | null>(null);
+  const [goToBox, setGoToBox] = useState(false);
+  // Another result shows (even in the same file): its own line again.
+  useEffect(() => {
+    setGoTo(null);
+    setGoToBox(false);
+  }, [shown]);
+  const shownPlace = placeOf(shown);
+  const goneTo = goTo && shownPlace && goTo.path === shownPlace.path ? goTo.line : null;
+  // Jump to change: the file shown is one the PR changes (at the line gone to, if any).
+  const place = shownPlace && { path: shownPlace.path, line: goneTo ?? shownPlace.line };
   const canJump = !!jump && !!place && !!jump.changed?.has(place.path);
   const jumpNow = () => {
     if (!jump || !place || !canJump) return;
@@ -288,13 +301,34 @@ export function useSymbolSearch(
   // while open, Esc, ↑/↓ and ↵ are this box's (Esc closes the viewer's find bar first; ↑/↓ in
   // that bar's field are the field's). Capturing, so App's Esc (leave the PR) and its ⌘O (add a
   // repository) don't act too.
-  const latest = useRef({ mode, kind, items, current, at, findOpen: find.open, closeFind });
-  latest.current = { mode, kind, items, current, at, findOpen: find.open, closeFind };
+  const latest = useRef({
+    mode,
+    kind,
+    items,
+    current,
+    at,
+    findOpen: find.open,
+    closeFind,
+    goToBox,
+    canGoTo: !!shownPlace,
+  });
+  latest.current = {
+    mode,
+    kind,
+    items,
+    current,
+    at,
+    findOpen: find.open,
+    closeFind,
+    goToBox,
+    canGoTo: !!shownPlace,
+  };
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const { mode, kind, items, current, at, findOpen, closeFind } = latest.current;
+      const { mode, kind, items, current, at, findOpen, closeFind, goToBox, canGoTo } =
+        latest.current;
       const take = () => {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -321,10 +355,18 @@ export function useSymbolSearch(
         latestJump.current();
         return;
       }
+      if (command && !event.shiftKey && event.key.toLowerCase() === "l" && mode === "viewer") {
+        take();
+        if (canGoTo) setGoToBox(true);
+        return;
+      }
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
       if (event.key === "Escape") {
         take();
-        if (mode === "viewer" && findOpen) {
+        if (mode === "viewer" && goToBox) {
+          setGoToBox(false);
+          input.current?.focus();
+        } else if (mode === "viewer" && findOpen) {
           closeFind();
           input.current?.focus();
         } else {
@@ -468,7 +510,7 @@ export function useSymbolSearch(
           <aside className="w-[24rem] shrink-0 overflow-y-auto border-r border-separator bg-sidebar">
             {list}
           </aside>
-          <main className="flex min-w-0 flex-1 flex-col">
+          <main className="relative flex min-w-0 flex-1 flex-col">
             <CodePane
               repositoryId={repositoryId}
               number={number}
@@ -476,7 +518,21 @@ export function useSymbolSearch(
               query={results?.query ?? ""}
               text={results?.text}
               find={find}
+              goTo={goneTo}
             />
+            {goToBox && shownPlace && (
+              <GoToLine
+                onGo={(line) => {
+                  setGoTo({ path: shownPlace.path, line });
+                  setGoToBox(false);
+                  input.current?.focus();
+                }}
+                onCancel={() => {
+                  setGoToBox(false);
+                  input.current?.focus();
+                }}
+              />
+            )}
           </main>
         </div>
       </div>
@@ -488,6 +544,46 @@ export function useSymbolSearch(
     input.current?.focus();
   };
   return { open, show, element };
+}
+
+/** ⌘L's box: a line number, ↵ goes there; Esc (the viewer's key handler) or leaving closes it. */
+function GoToLine({
+  onGo,
+  onCancel,
+}: {
+  onGo: (line: number) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+  const line = Number.parseInt(value.trim(), 10);
+  return (
+    <div className="absolute left-1/2 top-12 z-10 w-[min(20rem,80%)] -translate-x-1/2 rounded-xl border border-separator bg-raised shadow-2xl">
+      <div className="flex h-11 items-center gap-2.5 px-3.5">
+        <span className="shrink-0 text-sm text-muted">Go to line</span>
+        <input
+          ref={field}
+          value={value}
+          inputMode="numeric"
+          onChange={(event) => setValue(event.target.value.replace(/[^\d]/g, ""))}
+          onBlur={onCancel}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              if (Number.isFinite(line) && line > 0) onGo(line);
+            }
+          }}
+          aria-label="Line number"
+          placeholder="Line number"
+          className="h-full min-w-0 flex-1 bg-transparent text-[15px] tabular-nums outline-none placeholder:text-subtle"
+        />
+        <Kbd>↵</Kbd>
+      </div>
+    </div>
+  );
 }
 
 /** Which of the two the box finds, as tabs (a click, or the other shortcut, switches). */
@@ -936,6 +1032,7 @@ function CodePane({
   query,
   text,
   find,
+  goTo,
 }: {
   repositoryId: RepositoryId;
   /** The PR, or null for the main clone. */
@@ -945,6 +1042,8 @@ function CodePane({
   text: TextSearch | null | undefined;
   /** ⌘F's bar, for the file shown. */
   find: FindState;
+  /** ⌘L: a line gone to in this file, shown and marked instead of the item's. */
+  goTo: number | null;
 }) {
   const path = item
     ? item.type === "symbol"
@@ -998,7 +1097,10 @@ function CodePane({
   }, [path, repositoryId, number]);
 
   const file = loaded?.state === "ready" && loaded.file.path === path ? loaded.file : null;
-  const target = !item
+  const goneTo = goTo !== null && file ? Math.max(1, Math.min(goTo, file.lines.length)) : null;
+  const target = goneTo !== null
+    ? { from: goneTo, to: goneTo }
+    : !item
     ? null
     : item.type === "symbol"
       ? { from: item.symbol.startLine, to: item.symbol.endLine }

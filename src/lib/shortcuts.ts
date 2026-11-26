@@ -65,6 +65,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Pull request", keys: ["⌘", "⇧", "O"], description: "Find a file by path (dir/name narrows, name:line opens at the line)" },
   { section: "Pull request", keys: ["⌘", "F"], description: "In ⌘O's viewer: find in the file shown (↵ / ⌘G next, ⇧↵ / ⌘⇧G previous)" },
   { section: "Pull request", keys: ["⌘", "J"], description: "In ⌘O's viewer: jump to the change (a file the PR changes)" },
+  { section: "Pull request", keys: ["⌘", "L"], description: "In ⌘O's viewer: go to a line" },
   { section: "Pull request", keys: ["←", "→"], description: "Move between PR view tabs" },
   { section: "Pull request", keys: ["⌘", "↵"], description: "Review: publish your drafts" },
   { section: "Pull request", keys: ["Esc"], description: "Back to the repository" },
