@@ -7,7 +7,8 @@
  * managed from the sidebar's Repositories button.
  *
  * Each repository's list shows its last loaded PRs at once (offline too) and refreshes from
- * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it.
+ * GitHub; Refresh (or ⌘R) refreshes them all. ⌘F focuses the filter; Esc clears it. ↑ and ↓
+ * move through the PRs of every section, ↵ opens one (story 226).
  *
  * Above everything, summary cards (stories 217, 222): Awaiting my review, Needs review (assigned
  * to nobody), My approved PRs, My drafts, each with how many open PRs of every repository it
@@ -30,6 +31,7 @@ import {
   type ListSummary,
   type NarrowingFilter,
 } from "./prs/PullRequestList";
+import { useRowNavigation } from "./prs/rowNavigation";
 import { useScrollAnchor } from "./scrollAnchor";
 import { FilterBox, useFilterShortcut } from "./FilterBox";
 import { Button, Kbd, focusRing } from "./ui";
@@ -85,6 +87,8 @@ export function HomeView({
 
   // ⌘F: the filter.
   useFilterShortcut(input, active);
+  // ↑↓ through every repository's PRs, ↵ opens one.
+  useRowNavigation(content, "home", active);
 
   // Stable per repository, so the lists' count effects don't run on every render.
   const countSetters = useMemo(

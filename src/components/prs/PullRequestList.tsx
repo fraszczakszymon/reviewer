@@ -1084,9 +1084,11 @@ function PrRow({
       : (followedPr?.reviewStatus ?? pr.reviewStatus);
   return (
     <div
-      role={followed ? "button" : undefined}
-      tabIndex={followed ? 0 : undefined}
-      aria-label={followed ? `Open #${pr.number}` : undefined}
+      // ↑↓ move through the rows, ↵ opens (`rowNavigation.ts`); Tab stops only on followed ones.
+      data-pr-row={`${repositoryId}#${pr.number}`}
+      role="button"
+      tabIndex={followed ? 0 : -1}
+      aria-label={followed ? `Open #${pr.number}` : `Follow and open #${pr.number}`}
       onClick={
         followed
           ? onOpen
@@ -1098,20 +1100,21 @@ function PrRow({
             }
       }
       onContextMenu={onContextMenu}
-      onKeyDown={
-        followed
-          ? (event) => {
-              if (event.target !== event.currentTarget) return;
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onOpen();
-              }
-            }
-          : undefined
-      }
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (followed && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          onOpen();
+        } else if (!followed && event.key === "Enter") {
+          // As ⌘-click: follow it, then open it.
+          event.preventDefault();
+          if (!busy) onFollowAndOpen();
+        }
+      }}
       className={clsx(
-        "group flex items-center gap-2 py-2 pr-3",
-        followed && "cursor-pointer hover:bg-fg/[0.03] focus-visible:bg-accent/10 focus-visible:outline-none",
+        "group flex scroll-my-3 items-center gap-2 py-2 pr-3 focus:outline-none",
+        "focus-visible:bg-accent/10 data-[nav-focus]:bg-accent/10",
+        followed && "cursor-pointer hover:bg-fg/[0.03]",
         // ⌘ held: one not followed highlights too (⌘-click follows and opens it).
         !followed && !busy && "[[data-command]_&]:cursor-pointer [[data-command]_&]:hover:bg-fg/[0.03]",
         dimmed && "opacity-55",

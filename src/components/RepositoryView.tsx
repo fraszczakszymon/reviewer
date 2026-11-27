@@ -15,6 +15,7 @@ import {
 import type { FollowMany } from "./prs/followStack";
 import { RepositorySettings } from "./repo/RepositorySettings";
 import { PullRequestList } from "./prs/PullRequestList";
+import { useRowNavigation } from "./prs/rowNavigation";
 import { useSymbolSearch } from "./symbols/SymbolSearch";
 import { useScrollAnchor } from "./scrollAnchor";
 import { Badge, Button, Kbd, focusRing } from "./ui";
@@ -74,6 +75,8 @@ export function RepositoryView({
   useScrollAnchor(scroller, listPanel);
   // Mounted only while it shows (App), so always active.
   const search = useSymbolSearch({ type: "mainClone", repository }, true);
+  // ↑↓ through the PRs, ↵ opens one.
+  useRowNavigation(listPanel, `repository:${repository.id}`, tab === "pullRequests" && !search.open);
   return (
     <div className="flex h-full flex-col">
       {search.element}

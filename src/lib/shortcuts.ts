@@ -52,6 +52,8 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Repository", keys: ["⌘", "F"], description: "In ⌘O's viewer: find in the file shown" },
   { section: "Repository", keys: ["⌘", "R"], description: "Refresh pull request lists (also Home)" },
   { section: "Repository", keys: ["⌘", "F"], description: "Filter PRs by title or #number" },
+  { section: "Repository", keys: ["↑", "↓"], description: "Move through the PR list (also Home; ↓ from the filter)" },
+  { section: "Repository", keys: ["↵"], description: "Open the PR focused in the list (not followed: follow it, then open it)" },
   { section: "Repository", keys: ["⌘", "click"], description: "A PR not followed: follow it and open it" },
   { section: "Repository", keys: ["⌘", "⌫"], description: "Remove repository" },
 
