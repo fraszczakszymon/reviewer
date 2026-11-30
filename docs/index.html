@@ -406,7 +406,8 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
 .faq details:last-child { border-bottom: 1px solid var(--line); }
 .faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 2px; font-size: 16px; font-weight: 600; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; flex: none; font-size: 22px; font-weight: 400; line-height: 1; color: var(--muted); transition: transform .2s; }
+/* A plus of two bars centred in a square, so it turns about its own centre into an ×. */
+.faq summary::after { content: ""; flex: none; width: 13px; height: 13px; color: var(--muted); background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 100% no-repeat; transition: transform .2s; }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq summary:hover { color: #fff; }
 .faq .a { padding: 0 2px 20px; color: var(--muted); font-size: 15px; line-height: 1.65; }
