@@ -6,7 +6,6 @@ mod apps;
 mod commands;
 mod editors;
 mod github_token;
-mod llm_key;
 mod shell_path;
 mod state;
 mod sync;
@@ -125,25 +124,6 @@ pub fn run() {
             commands::list_outbox,
             commands::send_now,
             commands::send_outbox_item_now,
-            commands::llm_key_status,
-            commands::set_llm_key,
-            commands::delete_llm_key,
-            commands::test_llm_key,
-            commands::llm_settings,
-            commands::set_llm_settings,
-            commands::llm_pricing,
-            commands::set_llm_pricing,
-            commands::reset_llm_pricing,
-            commands::pr_llm_cost,
-            commands::usage_report,
-            commands::usage_runs,
-            commands::ordering,
-            commands::estimate_ordering,
-            commands::run_ordering,
-            commands::set_explanation_dismissed,
-            commands::estimate_followup,
-            commands::ask_followup,
-            commands::delete_followup,
             commands::find_in_revision,
         ])
         .run(tauri::generate_context!())

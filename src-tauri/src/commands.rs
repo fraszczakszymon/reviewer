@@ -22,21 +22,15 @@ use reviewer_core::{
 use reviewer_core::{Draft, DraftId, NewDraft, PullRequestDrafts};
 use reviewer_core::{DraftTriage, TriageAction};
 use reviewer_core::{
-    FollowUp, FollowUpCostEstimate, FollowUpTarget, OrderingCostEstimate, PrOrdering,
-};
-use reviewer_core::{LlmSettings, PrLlmCost, UsageReport, UsageRun, llm::PricingView};
-use reviewer_core::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, PullRequestOutbox, SentNow,
 };
 use reviewer_core::{PrStructure, ReadingDirection};
 use reviewer_core::{PublishRequest, PublishedReview};
-use reviewer_llm::PricingTable;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::editors::{self, Editors};
 use crate::github_token::{self, AccessStatus};
-use crate::llm_key::{self, KeyStatus, KeyTest};
 use crate::shell_path;
 use crate::state::AppState;
 use crate::sync::{SyncProgress, SyncWorker};
@@ -1137,7 +1131,7 @@ pub async fn send_outbox_item_now(
     with_core(app, move |core| core.send_outbox_item_now(id)).await
 }
 
-// ─── LLM settings, the Anthropic key and the cost ledger (tickets 26 and 30) ────
+// ─── GitHub access (ticket 31) ──────────────────────────────────────────────
 
 /// Runs a blocking Keychain call off the main thread.
 async fn blocking<T, F>(f: F) -> Result<T, ErrorMessage>
@@ -1153,138 +1147,6 @@ where
                 format!("The operation stopped unexpectedly: {error}"),
             )
         })?
-}
-
-/// Whether a key is saved in the Keychain, and its last four characters, as recorded: never
-/// reads the key, so it never prompts (story 203).
-#[tauri::command]
-pub async fn llm_key_status(app: AppHandle) -> Result<KeyStatus, ErrorMessage> {
-    blocking(move || {
-        let core = app.state::<AppState>().core()?;
-        llm_key::status(&core)
-    })
-    .await
-}
-
-/// Saves the key in the Keychain and rebuilds the LLM provider with it.
-#[tauri::command]
-pub async fn set_llm_key(app: AppHandle, key: String) -> Result<KeyStatus, ErrorMessage> {
-    blocking(move || {
-        let core = app.state::<AppState>().core()?;
-        llm_key::save(&core, &key)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn delete_llm_key(app: AppHandle) -> Result<KeyStatus, ErrorMessage> {
-    blocking(move || {
-        let core = app.state::<AppState>().core()?;
-        llm_key::delete(&core)
-    })
-    .await
-}
-
-/// "Test key": one token-counting request, only when the user clicks it.
-#[tauri::command]
-pub async fn test_llm_key(app: AppHandle) -> Result<KeyTest, ErrorMessage> {
-    blocking(move || {
-        let model = app
-            .state::<AppState>()
-            .core()?
-            .llm_settings()
-            .map_err(ErrorMessage::from)?
-            .model;
-        llm_key::test(model.id())
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn llm_settings(app: AppHandle) -> Result<LlmSettings, ErrorMessage> {
-    with_core(app, |core| core.llm_settings()).await
-}
-
-#[tauri::command]
-pub async fn set_llm_settings(
-    app: AppHandle,
-    settings: LlmSettings,
-) -> Result<LlmSettings, ErrorMessage> {
-    with_core(app, move |core| {
-        core.set_llm_settings(settings)?;
-        core.llm_settings()
-    })
-    .await
-}
-
-/// The pricing table in effect, with whether it is the user's override.
-#[tauri::command]
-pub async fn llm_pricing(app: AppHandle) -> Result<PricingView, ErrorMessage> {
-    with_core(app, |core| core.pricing()).await
-}
-
-/// Saves edited prices; they apply to later runs only.
-#[tauri::command]
-pub async fn set_llm_pricing(
-    app: AppHandle,
-    table: PricingTable,
-) -> Result<PricingView, ErrorMessage> {
-    blocking(move || {
-        let core = app.state::<AppState>().core()?;
-        let view = core.set_pricing(table).map_err(ErrorMessage::from)?;
-        llm_key::apply_to_core(&core)?;
-        Ok(view)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn reset_llm_pricing(app: AppHandle) -> Result<PricingView, ErrorMessage> {
-    blocking(move || {
-        let core = app.state::<AppState>().core()?;
-        let view = core.reset_pricing().map_err(ErrorMessage::from)?;
-        llm_key::apply_to_core(&core)?;
-        Ok(view)
-    })
-    .await
-}
-
-/// What a PR has cost so far (the PR header).
-#[tauri::command]
-pub async fn pr_llm_cost(
-    app: AppHandle,
-    repository: String,
-    number: u64,
-) -> Result<PrLlmCost, ErrorMessage> {
-    with_core(app, move |core| core.pr_llm_cost(&repository, number)).await
-}
-
-/// Totals and breakdowns for `from_unix <= created < to_unix`; days in the viewer's time zone.
-#[tauri::command]
-pub async fn usage_report(
-    app: AppHandle,
-    from_unix: i64,
-    to_unix: i64,
-    utc_offset_minutes: i32,
-) -> Result<UsageReport, ErrorMessage> {
-    with_core(app, move |core| {
-        core.usage_report(from_unix, to_unix, utc_offset_minutes)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn usage_runs(
-    app: AppHandle,
-    limit: u32,
-    repository: Option<String>,
-    number: Option<u64>,
-) -> Result<Vec<UsageRun>, ErrorMessage> {
-    with_core(app, move |core| {
-        let pr = repository.as_deref().zip(number);
-        core.usage_runs(limit, pr)
-    })
-    .await
 }
 
 /// Settings › GitHub access: the mode (`gh` or token), read-only state and the token's last
@@ -1371,101 +1233,6 @@ pub async fn test_github_connection(
 ) -> Result<ConnectionTest, ErrorMessage> {
     with_core(app, move |core| {
         core.test_github_connection(repository_id, number)
-    })
-    .await
-}
-
-// ─── Ordering runs and follow-up questions (tickets 26–29) ──────────────────────
-// Only `run_ordering` and `ask_followup` spend money, and only when the reviewer clicks.
-
-/// The stored ordering for the pinned revision (or the latest one, marked stale). No LLM call.
-#[tauri::command]
-pub async fn ordering(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-) -> Result<Option<PrOrdering>, ErrorMessage> {
-    with_core(app, move |core| core.ordering(repository_id, number)).await
-}
-
-/// Token count and estimated cost of an ordering run (token-counting endpoint, free).
-#[tauri::command]
-pub async fn estimate_ordering(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-) -> Result<OrderingCostEstimate, ErrorMessage> {
-    with_core(app, move |core| {
-        core.estimate_ordering(repository_id, number)
-    })
-    .await
-}
-
-/// One ordering run of the pinned revision: the reviewer confirmed the estimate.
-#[tauri::command]
-pub async fn run_ordering(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-) -> Result<PrOrdering, ErrorMessage> {
-    with_core(app, move |core| core.run_ordering(repository_id, number)).await
-}
-
-#[tauri::command]
-pub async fn set_explanation_dismissed(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-    ordering_id: i64,
-    node_id: String,
-    dismissed: bool,
-) -> Result<(), ErrorMessage> {
-    with_core(app, move |core| {
-        core.set_explanation_dismissed(repository_id, number, ordering_id, &node_id, dismissed)
-    })
-    .await
-}
-
-/// What a follow-up would cost (higher when the cached conversation has expired).
-#[tauri::command]
-pub async fn estimate_followup(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-    target: FollowUpTarget,
-    question: String,
-) -> Result<FollowUpCostEstimate, ErrorMessage> {
-    with_core(app, move |core| {
-        core.estimate_followup(repository_id, number, &target, &question)
-    })
-    .await
-}
-
-/// A follow-up question, continuing the ordering run's cached conversation.
-#[tauri::command]
-pub async fn ask_followup(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-    target: FollowUpTarget,
-    question: String,
-) -> Result<FollowUp, ErrorMessage> {
-    with_core(app, move |core| {
-        core.ask_followup(repository_id, number, &target, &question)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn delete_followup(
-    app: AppHandle,
-    repository_id: RepositoryId,
-    number: u64,
-    ordering_id: i64,
-    followup_id: i64,
-) -> Result<(), ErrorMessage> {
-    with_core(app, move |core| {
-        core.delete_followup(repository_id, number, ordering_id, followup_id)
     })
     .await
 }

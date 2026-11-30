@@ -3,8 +3,8 @@
 //! `gh` CLI login.
 //!
 //! The token never leaves Rust except as [`TokenStatus`] ("set" plus its last four characters),
-//! and it is never logged or stored in SQLite. Like `llm_key`, this module is deliberately thin
-//! and untested: it needs the real Keychain. The mode and read-only flag live in the core.
+//! and it is never logged or stored in SQLite. This module is deliberately thin and untested: it
+//! needs the real Keychain. The mode and read-only flag live in the core.
 
 use std::sync::Arc;
 
