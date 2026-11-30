@@ -138,20 +138,54 @@ fn finds(path: &str, text: &str, expected: &[(DefinitionKind, &str)]) {
 }
 
 #[test]
-fn java_kotlin_scala() {
-    finds(
-        "src/Invoice.java",
-        "package billing;\n\npublic class Invoice {\n  private final int total;\n  public int total() { return total; }\n}\n\nenum Status { DRAFT, SENT }\n\nrecord Line(int cents) {}\n\ninterface Payable { void pay(); }\n",
-        &[
-            (Class, "Invoice"),
-            (Field, "Invoice.total"),
-            (Method, "Invoice.total"),
-            (Enum, "Status"),
-            (Class, "Line"),
-            (Interface, "Payable"),
-            (Method, "Payable.pay"),
-        ],
+fn java_types_members_and_fields() {
+    let text = r#"package billing;
+
+/** A bill. */
+@Entity
+public class Invoice {
+  private final int total, tax;
+
+  public Invoice(int total) { this.total = total; }
+
+  public int total() { return total; }
+
+  static class Line {}
+}
+
+enum Status { DRAFT, SENT; String label() { return ""; } }
+
+record Line(int cents) {}
+
+interface Payable { int LIMIT = 3; void pay(); }
+
+@interface Audited { String value(); }
+"#;
+    assert_eq!(
+        listed("src/Invoice.java", text),
+        [
+            (Class, "Invoice".into(), 4, 13),
+            (Field, "Invoice.total".into(), 6, 6),
+            (Field, "Invoice.tax".into(), 6, 6),
+            (Method, "Invoice.Invoice".into(), 8, 8),
+            (Method, "Invoice.total".into(), 10, 10),
+            (Class, "Invoice.Line".into(), 12, 12),
+            (Enum, "Status".into(), 15, 15),
+            (Method, "Status.label".into(), 15, 15),
+            (Field, "Status.DRAFT".into(), 15, 15),
+            (Field, "Status.SENT".into(), 15, 15),
+            (Class, "Line".into(), 17, 17),
+            (Interface, "Payable".into(), 19, 19),
+            (Method, "Payable.pay".into(), 19, 19),
+            (Field, "Payable.LIMIT".into(), 19, 19),
+            (Interface, "Audited".into(), 21, 21),
+            (Method, "Audited.value".into(), 21, 21),
+        ]
     );
+}
+
+#[test]
+fn kotlin_scala() {
     finds(
         "app/Invoice.kt",
         "class Invoice(val total: Int) {\n    fun pay() {}\n    companion object Factory { fun empty() = Invoice(0) }\n}\n\nobject Registry\n\nval LIMIT = 3\n\nfun issue() = Invoice(1)\n",

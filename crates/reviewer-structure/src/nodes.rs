@@ -415,7 +415,7 @@ fn node_kind(kind: SymbolKind) -> NodeKind {
     match kind {
         SymbolKind::Function => NodeKind::Function,
         SymbolKind::Method => NodeKind::Method,
-        SymbolKind::Class | SymbolKind::Interface => NodeKind::Class,
+        SymbolKind::Class | SymbolKind::Interface | SymbolKind::Enum => NodeKind::Class,
         SymbolKind::Component => NodeKind::Component,
         SymbolKind::Hook => NodeKind::Hook,
     }

@@ -7,6 +7,7 @@ pub(crate) enum Lang {
     /// TSX; also used for plain JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`).
     Tsx,
     Go,
+    Java,
 }
 
 impl Lang {
@@ -18,6 +19,7 @@ impl Lang {
             "ts" | "mts" | "cts" => Some(Lang::TypeScript),
             "tsx" | "js" | "jsx" | "mjs" | "cjs" => Some(Lang::Tsx),
             "go" => Some(Lang::Go),
+            "java" => Some(Lang::Java),
             _ => None,
         }
     }
@@ -26,12 +28,18 @@ impl Lang {
         self == Lang::Python
     }
 
+    /// Whether a bare name in a class's code can be one of its members (an implicit `this`).
+    pub(crate) fn implicit_this(self) -> bool {
+        matches!(self, Lang::Java)
+    }
+
     pub(crate) fn grammar(self) -> tree_sitter::Language {
         match self {
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::Go => tree_sitter_go::LANGUAGE.into(),
+            Lang::Java => tree_sitter_java::LANGUAGE.into(),
         }
     }
 }

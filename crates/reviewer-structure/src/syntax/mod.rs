@@ -3,6 +3,7 @@
 //! stages need, without keeping trees around.
 
 mod go;
+mod java;
 mod python;
 mod typescript;
 
@@ -21,6 +22,8 @@ pub(crate) enum SymbolKind {
     /// An interface with members (Go, Java, Kotlin, C#, PHP; also a PHP trait). TS interfaces
     /// are names.
     Interface,
+    /// An enum with a body (Java, Kotlin, C#, PHP). TS enums are names.
+    Enum,
     Component,
     Hook,
 }
@@ -242,6 +245,7 @@ fn parse_with(lang: Lang, source: &str, tolerant: bool) -> Option<FileSyntax> {
         Lang::Python => python::extract(root, source),
         Lang::TypeScript | Lang::Tsx => typescript::extract(root, source, lang),
         Lang::Go => go::extract(root, source),
+        Lang::Java => java::extract(root, source),
     })
 }
 

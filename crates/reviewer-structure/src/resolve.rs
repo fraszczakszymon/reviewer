@@ -13,8 +13,16 @@
 //!   resolves into that directory's files (test files left out); dot imports likewise. Names of
 //!   the same package resolve across its files without an import, and so does a method of the
 //!   receiver's type in another file. Calls through interfaces and other values aren't seen.
+//! - **Java:** a package is the directories whose path ends with it (`com/acme/billing` under
+//!   any source root, `src/main/java` and `src/test/java` alike), files checked against their
+//!   `package`. Imports name a type or a static member by its fully qualified name, resolved by
+//!   trying the longest package first (`com.acme.Invoice.Line` is the nested `Invoice.Line`);
+//!   `.*` imports (static too) and fully qualified names in code resolve the same way. Names of
+//!   the same package need no import, and a bare name in a class can be a member of it or of a
+//!   class around it (an implicit `this`). Inherited members called without `this`, and calls
+//!   through instances, aren't seen.
 //!
-//! A Go package is a [`Scope`]: the files of a package, and what they define at the top.
+//! A Go or Java package is a [`Scope`]: the files of a package, and what they define at the top.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -115,6 +123,16 @@ impl PathIndex {
 
     fn is_dir(&self, dir: &str) -> bool {
         dir.is_empty() || self.dirs.contains(dir)
+    }
+
+    /// The directories whose path is `suffix` or ends with `/suffix`.
+    fn dirs_ending_with(&self, suffix: &str) -> Vec<String> {
+        let nested = format!("/{suffix}");
+        self.dirs
+            .iter()
+            .filter(|d| *d == suffix || d.ends_with(&nested))
+            .cloned()
+            .collect()
     }
 
     // --- Python ---
@@ -225,6 +243,8 @@ enum ScopeKey {
         dir: String,
         package: Option<String>,
     },
+    /// A Java package (dotted).
+    Jvm(String),
 }
 
 /// The files of a package or namespace, and what they define at the top.
@@ -372,6 +392,17 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 Target::Module { .. } => false,
             }));
         }
+        if syn.lang.implicit_this() {
+            // A member of the class (or of a class around it), or a nested class.
+            let mut class = self_class;
+            while let Some(c) = class {
+                let qualified = format!("{c}.{head}");
+                if syn.has_symbol(&qualified) {
+                    return Ok(Some(refine(path, syn, qualified, rest)));
+                }
+                class = c.rsplit_once('.').map(|(outer, _)| outer);
+            }
+        }
         if syn.top_level_symbol(head).is_some() {
             return Ok(Some(refine(path, syn, head.clone(), rest)));
         }
@@ -418,6 +449,15 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             };
             let package = ScopeKey::Go { dir, package: None };
             return Ok(self.scope(package)?.lookup(name, rest));
+        }
+        if lang == Lang::Java {
+            let qualified: Vec<String> = binding
+                .spec
+                .split('.')
+                .map(str::to_string)
+                .chain(rest.iter().cloned())
+                .collect();
+            return self.resolve_qualified(&qualified, 1, ScopeKey::Jvm);
         }
         if lang.is_python() {
             if binding.implicit_package {
@@ -650,7 +690,47 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 }
                 Ok(None)
             }
+            Lang::Java => {
+                let own = ScopeKey::Jvm(syn.package.clone().unwrap_or_default());
+                if let Some(found) = self.scope(own)?.lookup(head, rest) {
+                    return Ok(Some(found));
+                }
+                let chain: Vec<String> = std::iter::once(head.to_string())
+                    .chain(rest.iter().cloned())
+                    .collect();
+                for wildcard in &syn.wildcard_imports {
+                    let qualified: Vec<String> = wildcard
+                        .split('.')
+                        .map(str::to_string)
+                        .chain(chain.iter().cloned())
+                        .collect();
+                    if let Some(found) = self.resolve_qualified(&qualified, 1, ScopeKey::Jvm)? {
+                        return Ok(Some(found));
+                    }
+                }
+                if rest.is_empty() {
+                    return Ok(None);
+                }
+                self.resolve_qualified(&chain, 1, ScopeKey::Jvm)
+            }
         }
+    }
+
+    /// A fully qualified name (`com.acme.Invoice.total`): a package or namespace of at least
+    /// `min` segments, a name in it and members of that, the longest package first.
+    fn resolve_qualified(
+        &self,
+        segments: &[String],
+        min: usize,
+        key: fn(String) -> ScopeKey,
+    ) -> Result<Option<Target>, StructureError> {
+        for k in (min..segments.len()).rev() {
+            let scope = self.scope(key(segments[..k].join(".")))?;
+            if let Some(found) = scope.lookup(&segments[k], &segments[k + 1..]) {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
     }
 
     /// The [`Scope`] of a package or namespace, built on first use.
@@ -664,6 +744,14 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 .files_in(dir)
                 .into_iter()
                 .filter(|f| f.ends_with(".go"))
+                .collect(),
+            ScopeKey::Jvm(package) if package.is_empty() => Vec::new(),
+            ScopeKey::Jvm(package) => self
+                .index
+                .dirs_ending_with(&package.replace('.', "/"))
+                .iter()
+                .flat_map(|dir| self.index.files_in(dir))
+                .filter(|f| f.ends_with(".java"))
                 .collect(),
         };
         let mut scope = Scope::default();
@@ -680,6 +768,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                     !file.ends_with("_test.go")
                         && !syn.package.as_deref().unwrap_or("").ends_with("_test")
                 }
+                ScopeKey::Jvm(package) => syn.package.as_ref() == Some(package),
             };
             if !admitted {
                 continue;
