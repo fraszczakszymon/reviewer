@@ -718,6 +718,10 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
         <div class="a"><p>Reviewer works from git, not from GitHub's website. It fetches each PR's commits into your clone and reads diffs, whole files and symbols from there. That's why everything works offline, and why <span class="kbd">⌘O</span> lookups and whole files open at once.</p></div>
       </details>
       <details>
+        <summary>What does following a PR mean? Do I have to follow every PR?</summary>
+        <div class="a"><p>Following a PR is how you start reviewing it. Reviewer downloads its commits into your clone, along with its conversation, threads and images, and keeps them current in the background: every few minutes it checks for a new push and shows you the new revision. That's what makes the PR work offline and lets Reviewer remember what you've viewed in it.</p><p>You only follow the PRs you review. Home and each repository list every open PR without downloading anything; open one with <span class="kbd">↵</span> or <span class="kbd">⌘</span>-click and it's followed for you, and assigning yourself follows it too. Unfollowing removes its refs from your clone.</p></div>
+      </details>
+      <details>
         <summary>Will it touch my working copy?</summary>
         <div class="a"><p>No. It never checks anything out or changes your branches, <code>HEAD</code> or the index. The commits it fetches live only under <code>refs/reviewer/</code> in your clone.</p></div>
       </details>
