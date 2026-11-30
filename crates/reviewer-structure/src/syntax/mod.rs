@@ -6,6 +6,7 @@ mod csharp;
 mod go;
 mod java;
 mod kotlin;
+mod php;
 mod python;
 mod typescript;
 
@@ -250,6 +251,7 @@ fn parse_with(lang: Lang, source: &str, tolerant: bool) -> Option<FileSyntax> {
         Lang::Java => java::extract(root, source),
         Lang::Kotlin => kotlin::extract(root, source),
         Lang::CSharp => csharp::extract(root, source),
+        Lang::Php => php::extract(root, source),
     })
 }
 

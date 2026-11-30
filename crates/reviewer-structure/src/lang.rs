@@ -11,6 +11,7 @@ pub(crate) enum Lang {
     /// Kotlin, scripts (`.kts`) too.
     Kotlin,
     CSharp,
+    Php,
 }
 
 impl Lang {
@@ -25,6 +26,7 @@ impl Lang {
             "java" => Some(Lang::Java),
             "kt" | "kts" => Some(Lang::Kotlin),
             "cs" => Some(Lang::CSharp),
+            "php" => Some(Lang::Php),
             _ => None,
         }
     }
@@ -47,6 +49,7 @@ impl Lang {
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
             Lang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
             Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+            Lang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
         }
     }
 }

@@ -1,6 +1,6 @@
 //! Definitions in the languages the flow doesn't parse (story 198): Rust, C, C++, Swift, Ruby,
-//! PHP, Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the symbol index only.
-//! The languages the flow parses (`syntax`) give their definitions from there.
+//! Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the symbol index only. The
+//! languages the flow parses (`syntax`) give their definitions from there.
 //!
 //! Each language runs a tree-sitter **tags query**, the one its grammar ships (GitHub's code
 //! navigation uses the same), or one of ours where the grammar ships none (Scala, shell). A
@@ -23,7 +23,6 @@ pub(crate) enum TagLang {
     Cpp,
     Swift,
     Ruby,
-    Php,
     Scala,
     Dart,
     Elixir,
@@ -32,13 +31,12 @@ pub(crate) enum TagLang {
     Hcl,
 }
 
-const ALL: [TagLang; 12] = [
+const ALL: [TagLang; 11] = [
     TagLang::Rust,
     TagLang::C,
     TagLang::Cpp,
     TagLang::Swift,
     TagLang::Ruby,
-    TagLang::Php,
     TagLang::Scala,
     TagLang::Dart,
     TagLang::Elixir,
@@ -82,7 +80,6 @@ impl TagLang {
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" | "c++" | "ipp" => TagLang::Cpp,
             "swift" => TagLang::Swift,
             "rb" | "rake" => TagLang::Ruby,
-            "php" => TagLang::Php,
             "scala" | "sc" => TagLang::Scala,
             "dart" => TagLang::Dart,
             "ex" | "exs" => TagLang::Elixir,
@@ -104,7 +101,6 @@ impl TagLang {
             TagLang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
             TagLang::Swift => tree_sitter_swift::LANGUAGE.into(),
             TagLang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
-            TagLang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
             TagLang::Scala => tree_sitter_scala::LANGUAGE.into(),
             TagLang::Dart => tree_sitter_dart::LANGUAGE.into(),
             TagLang::Elixir => tree_sitter_elixir::LANGUAGE.into(),
@@ -122,7 +118,6 @@ impl TagLang {
             TagLang::Cpp => (tree_sitter_cpp::TAGS_QUERY, ""),
             TagLang::Swift => (tree_sitter_swift::TAGS_QUERY, ""),
             TagLang::Ruby => (tree_sitter_ruby::TAGS_QUERY, ""),
-            TagLang::Php => (tree_sitter_php::TAGS_QUERY, ""),
             TagLang::Scala => (SCALA, ""),
             TagLang::Dart => (tree_sitter_dart::TAGS_QUERY, ""),
             TagLang::Elixir => (tree_sitter_elixir::TAGS_QUERY, ""),

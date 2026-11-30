@@ -405,7 +405,52 @@ fn swift_dart() {
 }
 
 #[test]
-fn ruby_php_elixir_lua_shell() {
+fn php_namespaces_classes_functions_and_constants() {
+    let text = r#"<?php
+namespace App\Billing;
+
+const LIMIT = 3;
+
+/** A bill. */
+#[Entity]
+class Invoice {
+    public const CURRENCY = 'EUR';
+    private int $total, $tax;
+    public function pay() {}
+}
+
+interface Payable { public function pay(); }
+
+trait HasLines {}
+
+enum Status: string { case Draft = 'draft'; }
+
+if (! function_exists('issue')) {
+    function issue() { return new Invoice(); }
+}
+"#;
+    assert_eq!(
+        listed("src/Invoice.php", text),
+        [
+            (Namespace, "App.Billing".into(), 2, 2),
+            (Variable, "LIMIT".into(), 4, 4),
+            (Class, "Invoice".into(), 7, 12),
+            (Field, "Invoice.CURRENCY".into(), 9, 9),
+            (Field, "Invoice.total".into(), 10, 10),
+            (Field, "Invoice.tax".into(), 10, 10),
+            (Method, "Invoice.pay".into(), 11, 11),
+            (Interface, "Payable".into(), 14, 14),
+            (Method, "Payable.pay".into(), 14, 14),
+            (Interface, "HasLines".into(), 16, 16),
+            (Enum, "Status".into(), 18, 18),
+            (Field, "Status.Draft".into(), 18, 18),
+            (Function, "issue".into(), 21, 21),
+        ]
+    );
+}
+
+#[test]
+fn ruby_elixir_lua_shell() {
     finds(
         "app/models/invoice.rb",
         "module Billing\n  class Invoice\n    def pay\n    end\n\n    def self.issue\n    end\n  end\nend\n",
@@ -413,15 +458,6 @@ fn ruby_php_elixir_lua_shell() {
             (Namespace, "Billing"),
             (Class, "Billing.Invoice"),
             (Method, "Billing.Invoice.pay"),
-        ],
-    );
-    finds(
-        "src/Invoice.php",
-        "<?php\nnamespace Billing;\n\nclass Invoice {\n    public function pay() {}\n}\n\ninterface Payable {}\n\nfunction issue() { return new Invoice(); }\n",
-        &[
-            (Class, "Invoice"),
-            (Interface, "Payable"),
-            (Function, "issue"),
         ],
     );
     finds(

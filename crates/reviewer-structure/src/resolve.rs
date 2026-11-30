@@ -30,9 +30,15 @@
 //!   qualified relative to them, or fully), then through `using A.B;` and `using static A.B.C;`;
 //!   `using X = A.B.C;` aliases. A partial class's members resolve in its other files too.
 //!   Global usings of other files, extension methods and calls through instances aren't seen.
+//! - **PHP:** namespaces work as C#'s (the scan reads `.php` files, `vendor/` left out). A name
+//!   resolves through `use` (aliases, `use function`, group `use`), in the file's namespace (or
+//!   qualified relative to it), then, for functions and constants, the global one;
+//!   `\A\B\C` is fully qualified. `$this->`, `self::` and `static::` name the class.
+//!   Dynamic calls (`$obj->$name()`, `new $class`), `parent::`, traits' members called on
+//!   `$this`, and calls through instances aren't seen.
 //!
-//! A Go, Java or Kotlin package and a C# namespace are each a [`Scope`]: their files, and what
-//! those define at the top.
+//! A Go, Java or Kotlin package and a C# or PHP namespace are each a [`Scope`]: their files,
+//! and what those define at the top.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -257,6 +263,8 @@ enum ScopeKey {
     Jvm(String),
     /// A C# namespace (dotted; `""`: the global one).
     CSharp(String),
+    /// A PHP namespace (dotted; `""`: the global one).
+    Php(String),
 }
 
 /// The key of a package's or namespace's [`Scope`], from its dotted name.
@@ -729,16 +737,8 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 let own = syn.package.clone().unwrap_or_default();
                 let mut namespace = Some(own.as_str());
                 while let Some(ns) = namespace {
-                    let prefix: Vec<String> = ns
-                        .split('.')
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string)
-                        .collect();
-                    let at = prefix.len();
-                    let qualified: Vec<String> = prefix.into_iter().chain(chain.clone()).collect();
-                    let found = self.resolve_qualified(&qualified, at, at, ScopeKey::CSharp)?;
-                    if found.is_some() {
-                        return Ok(found);
+                    if let Some(found) = self.in_namespace(ns, &chain, ScopeKey::CSharp)? {
+                        return Ok(Some(found));
                     }
                     namespace = match ns.rsplit_once('.') {
                         Some((outer, _)) => Some(outer),
@@ -748,7 +748,41 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 }
                 self.through_wildcards(syn, &chain, 0, ScopeKey::CSharp)
             }
+            Lang::Php => {
+                if head == "\\" {
+                    // Fully qualified: `\App\Models\Invoice`.
+                    return self.resolve_qualified(rest, 0, 0, ScopeKey::Php);
+                }
+                // In the file's namespace (or qualified relative to it); a function or a
+                // constant falls back to the global one.
+                let chain = chain_of(head, rest);
+                let own = syn.package.clone().unwrap_or_default();
+                if let Some(found) = self.in_namespace(&own, &chain, ScopeKey::Php)? {
+                    return Ok(Some(found));
+                }
+                if own.is_empty() {
+                    return Ok(None);
+                }
+                self.in_namespace("", &chain, ScopeKey::Php)
+            }
         }
+    }
+
+    /// `chain` written in `namespace`: a name in it, or a name qualified relative to it.
+    fn in_namespace(
+        &self,
+        namespace: &str,
+        chain: &[String],
+        key: ScopeOf,
+    ) -> Result<Option<Target>, StructureError> {
+        let prefix: Vec<String> = namespace
+            .split('.')
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        let at = prefix.len();
+        let qualified: Vec<String> = prefix.into_iter().chain(chain.iter().cloned()).collect();
+        self.resolve_qualified(&qualified, at, at, key)
     }
 
     /// `chain` through the file's wildcard imports: a type in an imported package or namespace
@@ -850,6 +884,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             ScopeKey::Jvm(package) if package.is_empty() => Vec::new(),
             ScopeKey::Jvm(package) => self.jvm_package_files(package),
             ScopeKey::CSharp(namespace) => self.namespace_files(Lang::CSharp, namespace)?,
+            ScopeKey::Php(namespace) => self.namespace_files(Lang::Php, namespace)?,
         };
         let mut scope = Scope::default();
         for file in candidates {
@@ -866,7 +901,9 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                         && !syn.package.as_deref().unwrap_or("").ends_with("_test")
                 }
                 ScopeKey::Jvm(package) => syn.package.as_ref() == Some(package),
-                ScopeKey::CSharp(namespace) => syn.package.as_deref().unwrap_or("") == namespace,
+                ScopeKey::CSharp(namespace) | ScopeKey::Php(namespace) => {
+                    syn.package.as_deref().unwrap_or("") == namespace
+                }
             };
             if !admitted {
                 continue;
@@ -949,6 +986,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
     fn scan_namespaces(&self, lang: Lang) -> Result<NamespaceFiles, StructureError> {
         let (extension, skipped): (&str, &[&str]) = match lang {
             Lang::CSharp => (".cs", &["bin", "obj"]),
+            Lang::Php => (".php", &["vendor", "node_modules"]),
             _ => return Ok(HashMap::new()),
         };
         let files: Vec<&str> = self
@@ -1043,6 +1081,7 @@ fn namespaced(lang: Lang) -> Option<(usize, ScopeOf)> {
     match lang {
         Lang::Java | Lang::Kotlin => Some((1, ScopeKey::Jvm)),
         Lang::CSharp => Some((0, ScopeKey::CSharp)),
+        Lang::Php => Some((0, ScopeKey::Php)),
         Lang::Python | Lang::TypeScript | Lang::Tsx | Lang::Go => None,
     }
 }
