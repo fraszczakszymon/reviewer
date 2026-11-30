@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { useMentions } from "../conversation/mentions";
 import { FileDiffIcon } from "@primer/octicons-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage } from "../../lib/core";
@@ -47,16 +48,20 @@ export function Composer({
     setBody(value);
     texts.set(textKey, value);
   };
+  /** Changes the box's text, from what it is when the change lands (attachments, `@`). */
+  const editText = (edit: (text: string) => string) =>
+    setBody((current) => {
+      const next = edit(current);
+      texts.set(textKey, next);
+      return next;
+    });
   const attach = useAttach({
     area,
-    update: (edit) =>
-      setBody((current) => {
-        const next = edit(current);
-        texts.set(textKey, next);
-        return next;
-      }),
+    update: editText,
     onError: setError,
   });
+  // `@` suggestions (story 228).
+  const mentions = useMentions({ area, update: editText });
 
   // Grow with the text; the stream measures the row again when it resizes.
   useLayoutEffect(() => {
@@ -151,11 +156,15 @@ export function Composer({
             onPaste={attach.onPaste}
             onDragOver={attach.onDragOver}
             onDrop={attach.onDrop}
+            onKeyDown={mentions.onKeyDown}
+            onSelect={mentions.onSelect}
+            onBlur={mentions.onBlur}
             rows={3}
             placeholder="Leave a comment (markdown; paste or drop images and videos). It stays on this Mac until you publish."
             className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
           />
         )}
+        {mentions.popover}
         {error && <p className="selectable mt-1.5 text-xs text-danger">{error}</p>}
         <div className="mt-2 flex items-center gap-2">
           <AttachButton attach={attach} />

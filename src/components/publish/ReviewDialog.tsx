@@ -10,6 +10,7 @@
  * that it will be replaced by this review. Its summary, if it had one, starts this one's.
  */
 import clsx from "clsx";
+import { isMentionListOpen, useMentions } from "../conversation/mentions";
 import { AlertIcon, FileIcon, MarkGithubIcon } from "@primer/octicons-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -93,16 +94,20 @@ export function ReviewDialog({
     summaries.set(key, value);
   };
   const [attachError, setAttachError] = useState<string | null>(null);
+  /** Changes the box's text, from what it is when the change lands (attachments, `@`). */
+  const editText = (edit: (text: string) => string) =>
+    setSummaryState((current) => {
+      const next = edit(current);
+      summaries.set(key, next);
+      return next;
+    });
   const attach = useAttach({
     area,
-    update: (edit) =>
-      setSummaryState((current) => {
-        const next = edit(current);
-        summaries.set(key, next);
-        return next;
-      }),
+    update: editText,
     onError: setAttachError,
   });
+  // `@` suggestions (story 228).
+  const mentions = useMentions({ area, update: editText });
   const setEvent = (value: ReviewEvent) => {
     setEventState(value);
     events.set(key, value);
@@ -179,6 +184,8 @@ export function ReviewDialog({
   useEffect(() => {
     const onKeyDown = (keyEvent: KeyboardEvent) => {
       if (keyEvent.key !== "Escape" || keyEvent.defaultPrevented || keyEvent.isComposing) return;
+      // An `@` list open in the summary closes first (the textarea's own Esc).
+      if (isMentionListOpen()) return;
       keyEvent.preventDefault();
       keyEvent.stopImmediatePropagation();
       if (!publishing) onClose();
@@ -319,10 +326,14 @@ export function ReviewDialog({
                   onPaste={attach.onPaste}
                   onDragOver={attach.onDragOver}
                   onDrop={attach.onDrop}
+                  onKeyDown={mentions.onKeyDown}
+                  onSelect={mentions.onSelect}
+                  onBlur={mentions.onBlur}
                   rows={3}
                   placeholder="Leave a summary (markdown, optional with comments)."
                   className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
                 />
+                {mentions.popover}
                 {attachError && (
                   <p className="selectable mt-1.5 text-xs text-danger">{attachError}</p>
                 )}

@@ -102,6 +102,7 @@ export const SHORTCUTS: Shortcut[] = [
     keys: ["⌘", "⇧", "↵"],
     description: "Reply or comment: send now (online)",
   },
+  { section: "Comment box", keys: ["@"], description: "Mention someone (↑↓ pick, ↵ or Tab insert, Esc closes the list)" },
   { section: "Comment box", keys: ["Esc"], description: "Cancel" },
 
   { section: "Review dialog", keys: ["⌘", "↵"], description: "Publish the review" },

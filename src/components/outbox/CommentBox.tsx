@@ -6,6 +6,7 @@
  * hidden or the PR closed.
  */
 import { CommentIcon } from "@primer/octicons-react";
+import { useMentions } from "../conversation/mentions";
 import { useLayoutEffect, useRef, useState } from "react";
 import { errorMessage, type FollowedPr, type OutboxItem } from "../../lib/core";
 import { READ_ONLY_TITLE, useReadOnly } from "../../lib/githubAccess";
@@ -33,16 +34,20 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
     setBodyState(value);
     written.set(key, value);
   };
+  /** Changes the box's text, from what it is when the change lands (attachments, `@`). */
+  const editText = (edit: (text: string) => string) =>
+    setBodyState((current) => {
+      const next = edit(current);
+      written.set(key, next);
+      return next;
+    });
   const attach = useAttach({
     area,
-    update: (edit) =>
-      setBodyState((current) => {
-        const next = edit(current);
-        written.set(key, next);
-        return next;
-      }),
+    update: editText,
     onError: setError,
   });
+  // `@` suggestions (story 228).
+  const mentions = useMentions({ area, update: editText });
   const adding = attach.adding > 0;
 
   useLayoutEffect(() => {
@@ -110,10 +115,14 @@ export function TopLevelComments({ pr, items }: { pr: FollowedPr; items: OutboxI
             onPaste={attach.onPaste}
             onDragOver={attach.onDragOver}
             onDrop={attach.onDrop}
+            onKeyDown={mentions.onKeyDown}
+            onSelect={mentions.onSelect}
+            onBlur={mentions.onBlur}
             rows={2}
             placeholder="Comment on the PR (markdown). Queued comments are posted after your next review."
             className="selectable block min-h-[3rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
           />
+          {mentions.popover}
           {error && <p className="selectable mt-1.5 text-xs text-danger">{error}</p>}
           <div className="mt-2 flex items-center gap-2">
             <CommentIcon size={13} className="text-subtle" />

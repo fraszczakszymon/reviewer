@@ -1345,6 +1345,16 @@ export interface NoiseFile {
 }
 
 /** Someone who can be assigned to a repository's PRs. */
+/** Someone to suggest after `@` (story 228). */
+export interface MentionCandidate {
+  login: string;
+  /** Their profile name, when Reviewer knows it. */
+  name: string | null;
+  avatarUrl: string | null;
+  /** Opened, reviewed or commented on this PR. */
+  participant: boolean;
+}
+
 export interface Assignable {
   login: string;
   name: string | null;
@@ -1816,6 +1826,10 @@ export const core = {
   /** Which files of a followed PR are noise and why, optionally under unsaved settings. */
   noisePreview: (repositoryId: RepositoryId, number: number, settings?: NoiseSettings) =>
     call<NoiseFile[]>("noise_preview", { repositoryId, number, settings: settings ?? null }),
+  /** Who to suggest after `@` in a comment on PR `number` (story 228): its participants, then the
+   * repository's assignable users; never you. Works offline (participants only). */
+  mentionCandidates: (repositoryId: RepositoryId, number: number | null) =>
+    call<MentionCandidate[]>("mention_candidates", { repositoryId, number }),
   /** Everyone who can be assigned to the repository's PRs (R12, cached per session), you first. */
   assignableUsers: (repositoryId: RepositoryId, refresh = false) =>
     call<Assignable[]>("assignable_users", { repositoryId, refresh }),

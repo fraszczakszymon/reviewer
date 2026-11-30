@@ -5,6 +5,7 @@
  * reaction has nothing to edit.
  */
 import clsx from "clsx";
+import { useMentions } from "../conversation/mentions";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage, type OutboxItem, type ThreadAction } from "../../lib/core";
 import { READ_ONLY_TITLE, useReadOnly } from "../../lib/githubAccess";
@@ -191,6 +192,8 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const [error, setError] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const attach = useAttach({ area, update: setBody, onError: setError });
+  // `@` suggestions (story 228).
+  const mentions = useMentions({ area, update: setBody });
   const adding = attach.adding > 0;
 
   useLayoutEffect(() => {
@@ -246,9 +249,13 @@ function ItemEditor({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
         onPaste={attach.onPaste}
         onDragOver={attach.onDragOver}
         onDrop={attach.onDrop}
+        onKeyDown={mentions.onKeyDown}
+        onSelect={mentions.onSelect}
+        onBlur={mentions.onBlur}
         rows={3}
         className="selectable block min-h-[4.5rem] w-full resize-none rounded border border-separator bg-window px-2 py-1.5 font-sans text-sm leading-5 text-fg outline-none placeholder:text-subtle focus:border-accent/60"
       />
+      {mentions.popover}
       {error && <p className="selectable mt-1.5 text-xs text-danger">{error}</p>}
       <div className="mt-2 flex items-center gap-2">
         <AttachButton attach={attach} />
