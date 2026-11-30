@@ -4,7 +4,7 @@
 
 mod support;
 
-use reviewer_structure::{LinkKind, module_of};
+use reviewer_structure::{LinkKind, TestMatcher, module_of};
 use support::{Fixture, node, section_node_ids, sections};
 
 #[test]
@@ -314,6 +314,32 @@ fn a_repository_adds_its_own_test_globs() {
         section_node_ids(&s, "thread: make_user"),
         ["app/user.py#function:make_user", factory]
     );
+}
+
+#[test]
+fn the_built_in_globs_know_the_common_ecosystems_tests() {
+    let tests = TestMatcher::new(&[]).expect("the built-in globs compile");
+    for path in [
+        "tests/test_api.py",
+        "web/src/App.test.tsx",
+        "billing/invoice_test.go",
+        "billing/testdata/invoice.golden",
+        "src/test/java/com/acme/InvoiceTest.java",
+        "src/test/kotlin/com/acme/InvoiceTest.kt",
+        "Billing.Tests/InvoiceTests.cs",
+        "test/Acme.Billing.UnitTests/FakeStore.cs",
+        "tests/Unit/InvoiceTest.php",
+    ] {
+        assert!(tests.is_test(path), "{path}");
+    }
+    for path in [
+        "src/main/java/com/acme/Invoice.java",
+        "src/Billing/Invoice.cs",
+        "billing/invoice.go",
+        "app/Models/Invoice.php",
+    ] {
+        assert!(!tests.is_test(path), "{path}");
+    }
 }
 
 #[test]

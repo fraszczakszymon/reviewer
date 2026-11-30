@@ -14,6 +14,9 @@ pub const BUILT_IN_TEST_GLOBS: &[&str] = &[
     "**/spec/**",
     "**/__mocks__/**",
     "**/fixtures/**",
+    // .NET test projects (`Billing.Tests/`, `UnitTests/`) and Go test data.
+    "**/*Tests/**",
+    "**/testdata/**",
     "**/test_*.py",
     "**/*_test.py",
     "**/conftest.py",
