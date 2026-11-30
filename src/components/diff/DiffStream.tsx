@@ -1,8 +1,8 @@
 /**
  * The continuous, virtualized stream of a diff: the one stream both Changes views use. The tree
  * view gives it every file in path order; the Layers view gives it sections (a file within
- * a layer) with rows of its own between them (layer and module headers, node labels, the ordering
- * run's notes), which it draws through `renderHost`.
+ * a layer) with rows of its own between them (layer and module headers, node labels), which it
+ * draws through `renderHost`.
  *
  * Only the rows in view (plus overscan) are in the DOM. Rows have known heights except code
  * lines (and host rows), which wrap and are measured; estimates are exact for unwrapped lines, so

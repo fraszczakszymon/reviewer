@@ -4,7 +4,6 @@ import { Sidebar } from "./components/Sidebar";
 import { HomeView } from "./components/HomeView";
 import { RepositoryView, WelcomeView } from "./components/RepositoryView";
 import { SettingsView, type Loadable } from "./components/SettingsView";
-import { UsageView } from "./components/llm/UsageView";
 import { Toast, ToolWarnings, type Notice } from "./components/Notices";
 import { ShortcutsOverlay } from "./components/shortcuts/ShortcutsOverlay";
 import { DraftsPanelHost } from "./components/drafts/DraftsPanel";
@@ -26,7 +25,6 @@ import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrStat
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
 import { toggleViewerPanel } from "./components/diff/viewerPanel";
 import { repositoryForDigit } from "./components/repositoryShortcuts";
-import { useLlmKeySet } from "./components/llm/keyState";
 import {
   core,
   errorMessage,
@@ -43,7 +41,7 @@ import {
 } from "./lib/core";
 
 /** `repositories`: a repository or a PR; `repositoryList`: the registered repositories. */
-type View = "home" | "repositories" | "repositoryList" | "settings" | "usage";
+type View = "home" | "repositories" | "repositoryList" | "settings";
 
 const INFO_NOTICE_MS = 4000;
 
@@ -56,7 +54,7 @@ export default function App() {
   );
   // Home unless a PR reopens from the last quit.
   const [view, setView] = useState<View>(restored ? "repositories" : "home");
-  /** Where closing Settings or Usage goes back to. */
+  /** Where closing Settings goes back to. */
   const mainView = useRef<"home" | "repositories" | "repositoryList">(
     restored ? "repositories" : "home",
   );
@@ -71,17 +69,12 @@ export default function App() {
     setHomeMounted(true);
   }, []);
   const closeAside = useCallback(() => setView(mainView.current), []);
-  /** A Settings section a link asked for: its tab opens, scrolled to it. */
-  const [settingsSection, setSettingsSection] = useState<{ id: string; serial: number } | null>(
-    null,
-  );
   const [environment, setEnvironment] = useState<Environment | null>(null);
   const [githubStatus, setGithubStatus] = useState<GitHubStatus | null>(null);
   const [catalog, setCatalog] = useState<Loadable<CatalogOperation[]>>({
     state: "loading",
   });
   const [notice, setNotice] = useState<Notice | null>(null);
-  const llmKeySet = useLlmKeySet();
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
   const [followed, setFollowed] = useState<FollowedPr[] | null>(null);
@@ -394,20 +387,9 @@ export default function App() {
     saveOpenPr(selectedPr);
   }, [selectedPr]);
 
-  // "Set up in Settings › LLM" from a view deep inside a PR: open Settings at that section.
-  useEffect(() => {
-    const onOpen = (event: Event) => {
-      const section = (event as CustomEvent<string>).detail;
-      setView("settings");
-      if (section) setSettingsSection({ id: section, serial: Date.now() });
-    };
-    window.addEventListener("reviewer:open-settings", onOpen);
-    return () => window.removeEventListener("reviewer:open-settings", onOpen);
-  }, []);
-
   // App-wide shortcuts: ⌘O add (a repository's or a PR's view finds code with it instead), ⌘,
-  // settings, ⌘⌫ remove, ⌘⇧L the viewer's outline or file tree, ⌘⇧H Home, ⌘⇧U Usage, ⌘0 the
-  // Repositories page, ⌘1–⌘9 a repository (in that page's order), Esc dismiss / close settings.
+  // settings, ⌘⌫ remove, ⌘⇧L the viewer's outline or file tree, ⌘⇧H Home, ⌘0 the Repositories
+  // page, ⌘1–⌘9 a repository (in that page's order), Esc dismiss / close settings.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
@@ -422,10 +404,6 @@ export default function App() {
       } else if (commandShift && event.key.toLowerCase() === "h") {
         event.preventDefault();
         goHome();
-      } else if (commandShift && event.key.toLowerCase() === "u") {
-        event.preventDefault();
-        if (view === "usage") closeAside();
-        else setView("usage");
       } else if (command && event.key === ",") {
         event.preventDefault();
         setView((current) => (current === "settings" ? "repositories" : "settings"));
@@ -453,7 +431,7 @@ export default function App() {
         void removeRepository(selected);
       } else if (event.key === "Escape") {
         if (notice) setNotice(null);
-        else if (view === "settings" || view === "usage") closeAside();
+        else if (view === "settings") closeAside();
         else if (selectedPr && !isEditable(event.target)) leavePr();
       }
     };
@@ -517,10 +495,7 @@ export default function App() {
         repositoriesOpen={view === "repositoryList"}
         onOpenRepositories={() => setView("repositoryList")}
         settingsOpen={view === "settings"}
-        usageOpen={view === "usage"}
         onOpenSettings={() => setView("settings")}
-        // The LLM's cost ledger: only with an Anthropic key saved (⌘⇧U still opens it).
-        onOpenUsage={llmKeySet ? () => setView("usage") : undefined}
         followed={followed}
         selectedPr={openPr ? selectedPr : null}
         onSelectPr={selectPr}
@@ -596,12 +571,7 @@ export default function App() {
               </FollowedPrsContext.Provider>
             </div>
           )}
-          {view === "home" && repositories && repositories.length > 0 ? null : view === "usage" ? (
-            <UsageView
-              onClose={closeAside}
-              onOpenSettings={() => setView("settings")}
-            />
-          ) : view === "repositoryList" && repositories ? (
+          {view === "home" && repositories && repositories.length > 0 ? null : view === "repositoryList" && repositories ? (
             <RepositoriesView
               repositories={repositories}
               banner={banner}
@@ -618,8 +588,6 @@ export default function App() {
               githubStatus={githubStatus}
               banner={banner}
               onClose={closeAside}
-              onOpenUsage={() => setView("usage")}
-              section={settingsSection}
             />
           ) : openPr ? null : selected ? (
             <FollowedPrsContext.Provider value={followed}>

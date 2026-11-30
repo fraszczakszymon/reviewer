@@ -1,6 +1,6 @@
 /**
- * The sidebar: Home, followed PRs (as stack trees), and the footer (sync, drafts, usage,
- * settings). Repositories are managed on the Repositories page (its button, or ⌘0; ⌘1–⌘9 open
+ * The sidebar: Home, followed PRs (as stack trees), and the footer (sync, drafts, settings).
+ * Repositories are managed on the Repositories page (its button, or ⌘0; ⌘1–⌘9 open
  * one, and holding ⌘ shows their numbers on the groups of followed PRs). Its width is dragged at its right edge and remembered on this Mac (double-click the
  * edge for the default). It collapses (its button, or ⌘⇧S) to a rail of the footer's icons, to
  * leave the review more room; that's remembered too.
@@ -12,7 +12,7 @@ import type { FollowedPr, GitHubStatus, Repository, SyncProgress } from "../lib/
 import { DraftsFooterButton } from "./drafts/DraftsButtons";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter, SyncRailButton } from "./prs/sync";
-import { CreditCardIcon, GearIcon, HomeIcon, RepoIcon } from "@primer/octicons-react";
+import { GearIcon, HomeIcon, RepoIcon } from "@primer/octicons-react";
 import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
 import { IconButton, Kbd, focusRing } from "./ui";
@@ -25,9 +25,7 @@ export function Sidebar({
   repositoriesOpen,
   onOpenRepositories,
   settingsOpen,
-  usageOpen = false,
   onOpenSettings,
-  onOpenUsage,
   followed,
   selectedPr,
   onSelectPr,
@@ -44,9 +42,7 @@ export function Sidebar({
   repositoriesOpen: boolean;
   onOpenRepositories: () => void;
   settingsOpen: boolean;
-  usageOpen?: boolean;
   onOpenSettings: () => void;
-  onOpenUsage?: () => void;
   followed: FollowedPr[] | null;
   selectedPr: PrKey | null;
   onSelectPr: (pr: PrKey) => void;
@@ -114,11 +110,6 @@ export function Sidebar({
         <div className="flex flex-col items-center gap-1 pb-3">
           <SyncRailButton progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
           <DraftsFooterButton followed={followed} compact />
-          {onOpenUsage && (
-            <RailButton label="Usage (⌘⇧U)" current={usageOpen} onClick={onOpenUsage}>
-              <CreditCardIcon size={16} />
-            </RailButton>
-          )}
           <RailButton label="Settings (⌘,)" current={settingsOpen} onClick={onOpenSettings}>
             <GearIcon size={16} />
           </RailButton>
@@ -160,7 +151,7 @@ export function Sidebar({
           <FollowedPrsSection
             followed={followed}
             repositories={repositories}
-            selected={settingsOpen || usageOpen || homeOpen || repositoriesOpen ? null : selectedPr}
+            selected={settingsOpen || homeOpen || repositoriesOpen ? null : selectedPr}
             onSelect={onSelectPr}
             onFollow={onFollowPr}
           />
@@ -170,22 +161,6 @@ export function Sidebar({
       <div className="border-t border-separator p-2">
         <SyncFooter progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
         <DraftsFooterButton followed={followed} />
-        {onOpenUsage && (
-          <button
-            type="button"
-            onClick={onOpenUsage}
-            title="Usage (⌘⇧U)"
-            aria-current={usageOpen ? "page" : undefined}
-            className={clsx(
-              "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",
-              usageOpen ? "bg-accent/15" : "hover:bg-fg/[0.05]",
-              focusRing,
-            )}
-          >
-            <CreditCardIcon size={14} className="text-muted" />
-            <span className="flex-1">Usage</span>
-          </button>
-        )}
         <button
           type="button"
           onClick={onOpenSettings}

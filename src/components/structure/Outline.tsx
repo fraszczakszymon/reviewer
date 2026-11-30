@@ -30,13 +30,6 @@ import {
   viaText,
 } from "./nodes";
 
-/** What an ordering run says about a node, for its row (tickets 27–28). */
-export interface RailNote {
-  /** "Look closely", with its reason. */
-  flag: string | null;
-  explanation: string | null;
-}
-
 /** Sections with more steps start collapsed (unless the reader is in them). */
 const LONG_SECTION = 12;
 /** How long the pointer rests on a step before its links show; then they follow it at once. */
@@ -64,7 +57,6 @@ export const Outline = memo(function Outline({
   activeNode,
   onSelectNode,
   onSelectSection,
-  notes,
 }: {
   layout: StreamLayout;
   sections: StructureSection[];
@@ -76,8 +68,6 @@ export const Outline = memo(function Outline({
   activeNode: number;
   onSelectNode: (node: number) => void;
   onSelectSection: (section: number) => void;
-  /** The ordering run's notes per stream node; null without an ordering. */
-  notes: (RailNote | null)[] | null;
 }) {
   const { nodes, nodeIndex } = layout;
   /** Stream nodes per section, in reading order. */
@@ -282,7 +272,6 @@ export const Outline = memo(function Outline({
                   const node = entry.node;
                   const state = nodeStates?.[index] ?? null;
                   const kind = relation.get(index);
-                  const note = notes?.[index] ?? null;
                   return (
                     <button
                       key={node.id}
@@ -292,14 +281,7 @@ export const Outline = memo(function Outline({
                       onMouseEnter={() => hoverRow(index)}
                       onFocus={() => setHovered(index)}
                       onBlur={endHover}
-                      title={[
-                        `${kindLabel(node.kind)} ${nodeName(node)}`,
-                        node.path,
-                        note?.flag ? `⚠ Look closely: ${note.flag}` : null,
-                        note?.explanation ?? null,
-                      ]
-                        .filter(Boolean)
-                        .join("\n")}
+                      title={`${kindLabel(node.kind)} ${nodeName(node)}\n${node.path}`}
                       className={clsx(
                         "flex w-full items-center gap-1.5 rounded py-px pl-5 pr-1.5 text-left text-xs",
                         focusRing,
@@ -326,11 +308,6 @@ export const Outline = memo(function Outline({
                       >
                         {nodeName(node)}
                       </span>
-                      {note?.flag && (
-                        <span aria-hidden="true" className="shrink-0 text-danger">
-                          ⚠
-                        </span>
-                      )}
                       <span className="ml-auto min-w-0 shrink truncate text-2xs text-subtle">
                         {node.symbol ? baseName(node.path) : ""}
                       </span>

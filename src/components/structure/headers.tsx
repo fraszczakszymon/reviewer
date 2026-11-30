@@ -9,7 +9,6 @@ import type { AppliedState, StructureSection } from "../../lib/core";
 import { ChevronIcon } from "../diff/icons";
 import type { Progress } from "../diff/review";
 import { ApplyToggle } from "../diff/rows";
-import { LookClosely } from "../ordering/notes";
 import { focusRing } from "../ui";
 import { MODULE_ROW_HEIGHT, NODE_ROW_HEIGHT, SECTION_ROW_HEIGHT, type StreamNode } from "./model";
 import {
@@ -169,19 +168,9 @@ export interface NodeFacts {
   sharedWith: string | null;
 }
 
-/** What an ordering run adds to a node's label (tickets 27, 29). */
-export interface NodeLlm {
-  /** "Look closely", with its reason. */
-  flag: string | null;
-  /** It has an explanation the reviewer dismissed (a ✦ brings it back). */
-  hiddenExplanation: boolean;
-}
-
-export type NodeLlmAction = "showExplanation";
-
 /**
  * A node's label inside its file's card, before its hunks: kind, symbol, the cycle it's in, the
- * wrong-direction flag, the ordering run's look-closely flag, and its lines.
+ * wrong-direction flag, and its lines.
  */
 export const NodeLabel = memo(function NodeLabel({
   index,
@@ -191,8 +180,6 @@ export const NodeLabel = memo(function NodeLabel({
   facts,
   onFocus,
   onJump,
-  llm,
-  onLlm,
 }: {
   index: number;
   entry: StreamNode;
@@ -201,8 +188,6 @@ export const NodeLabel = memo(function NodeLabel({
   facts: NodeFacts;
   onFocus: (node: number) => void;
   onJump: (node: number) => void;
-  llm?: NodeLlm | null;
-  onLlm?: (node: number, action: NodeLlmAction) => void;
 }) {
   const { node } = entry;
   const { cycleNames, sharedWith } = facts;
@@ -254,7 +239,6 @@ export const NodeLabel = memo(function NodeLabel({
               </span>
             </span>
           )}
-          {llm?.flag && <LookClosely reason={llm.flag} className="max-w-[45%] shrink" />}
           {entry.stacked ? (
             <span
               className="min-w-0 truncate text-xs text-subtle"
@@ -280,20 +264,6 @@ export const NodeLabel = memo(function NodeLabel({
             )
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-            {llm?.hiddenExplanation && (
-              <button
-                type="button"
-                title="Show the explanation you dismissed"
-                aria-label="Show the explanation"
-                className={clsx("rounded px-1 text-xs text-accent hover:bg-accent/10", focusRing)}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onLlm?.(index, "showExplanation");
-                }}
-              >
-                ✦
-              </button>
-            )}
             {span && (
               <span
                 className="font-mono text-2xs tabular-nums text-subtle"

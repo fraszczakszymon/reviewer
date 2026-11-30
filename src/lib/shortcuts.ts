@@ -40,7 +40,6 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Global", keys: ["⌘", ","], description: "Settings" },
   { section: "Global", keys: ["⌘", "⇧", "R"], description: "Sync now" },
   { section: "Global", keys: ["⌘", "⇧", "H"], description: "Home" },
-  { section: "Global", keys: ["⌘", "⇧", "U"], description: "Usage" },
   { section: "Global", keys: ["⌘", "⇧", "D"], description: "Show / hide the drafts panel" },
   { section: "Global", keys: ["⌘", "."], description: "Keyboard shortcuts" },
   { section: "Global", keys: ["⌘", "⇧", "S"], description: "Show / hide the sidebar" },

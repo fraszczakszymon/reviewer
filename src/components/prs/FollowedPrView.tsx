@@ -313,7 +313,6 @@ export function FollowedPrView({
           <PrTabBarSlot.Provider value={tab === "changes" ? tabBarSlot : null}>
             <ChangesView
               pr={pr}
-              repositoryName={repository?.fullName ?? null}
               active={reviewing && tab === "changes"}
               onViewChange={setDiff}
               drafts={draftsSource}

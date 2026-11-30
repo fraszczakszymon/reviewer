@@ -3,7 +3,7 @@
  * engine's flow, in sections (intro, new concepts, threads, adoption groups, removals,
  * compositions, resources, file-level changes, tests, noise), each grouped into modules, files
  * and nodes (changed symbols), with sticky section headers and a breadcrumb of the node in view.
- * Built offline by the core's structure engine from the dependency graph alone; no LLM.
+ * Built offline by the core's structure engine from the dependency graph alone.
  *
  * It is the tree view's viewer with another order: the same stream (`DiffStream`), rows and
  * review hook (`../diff/ReviewStream.tsx`), so everything the tree view does works here too
@@ -21,12 +21,6 @@
  * came from) and forward again, then move on in reading order (`../diff/visits.ts`).
  *
  * The outline (`Outline.tsx`) takes the file tree's place on the left.
- *
- * **Ordering runs** (tickets 26–29, `../ordering/`): nothing runs on its own. Generate in the
- * toolbar shows the estimate, then runs on Run. With an ordering, the summary card opens the
- * stream, explanations sit under their node's label (dismissible) and look-closely flags show on
- * labels and outline rows. The run annotates the flow; it never reorders it. An ordering made
- * for another revision shows with a stale banner and Regenerate.
  */
 import { useViewerPanel, viewerPanelClass, type ViewerPanel } from "../diff/viewerPanel";
 import { CrossReferenceIcon, SortAscIcon, SortDescIcon } from "@primer/octicons-react";
@@ -45,9 +39,7 @@ import {
   type DiffCommits,
   type DiffFile,
   type DiffView,
-  type FollowUp,
   type FollowedPr,
-  type OrderingNode,
   type PrStructure,
   type ReadingDirection,
   type RepositoryId,
@@ -79,47 +71,21 @@ import {
   type ReviewProgressSummary,
 } from "../diff/review";
 import type { DraftsSource } from "../drafts/useComments";
-import { revisionLabel } from "../ordering/format";
-import { GenerateButton, useGenerate } from "../ordering/Generate";
-import { useLlmKeySet } from "../llm/keyState";
-import { Spinner } from "../ordering/notes";
-import {
-  dismissRunError,
-  useOrdering,
-  useOrderingRun,
-} from "../ordering/store";
-import {
-  NodeNotes,
-  SummaryCard,
-  nodeHasNotes,
-  summaryHasContent,
-  type OrderingOverlay,
-} from "../ordering/StreamNotes";
-import { useOffline } from "../publish/online";
 import type { ThreadsSource } from "../threads/useThreads";
 import { AnchoredPopover } from "../popover";
 import { Button } from "../ui";
-import { Outline, type RailNote } from "./Outline";
-import {
-  ModuleHeader,
-  SectionHeader,
-  NodeLabel,
-  type NodeFacts,
-  type NodeLlm,
-  type NodeLlmAction,
-} from "./headers";
+import { Outline } from "./Outline";
+import { ModuleHeader, SectionHeader, NodeLabel, type NodeFacts } from "./headers";
 import {
   MODULE_ROW_HEIGHT,
   NODE_ROW_HEIGHT,
   SECTION_ROW_HEIGHT,
-  OVERLAY_ROW_ESTIMATE,
   buildStream,
   layoutStream,
   nodeAt,
   toCardHunk,
   toStreamHunk,
   type Card,
-  type StreamOverlayRows,
   type StructureModel,
   type StructureRow,
 } from "./model";
@@ -178,7 +144,6 @@ function sameRevision(a: DiffCommits, b: DiffCommits): boolean {
 
 export function GuidedView({
   pr,
-  repositoryName,
   active,
   toolbarExtras,
   onViewChange,
@@ -187,8 +152,6 @@ export function GuidedView({
   reveal = null,
 }: {
   pr: FollowedPr;
-  /** `owner/name`, for the PR's LLM cost in the Regenerate dropdown; null while unknown. */
-  repositoryName: string | null;
   /** Visible and receiving keyboard shortcuts. */
   active: boolean;
   /** The host's toolbar controls (the view switch), on the right before the view's own. */
@@ -260,74 +223,6 @@ export function GuidedView({
     onViewChangeRef.current?.(view);
   }, [view]);
 
-  // ── The ordering run (tickets 26–29): nothing here runs on its own ─────────────────────────
-  const offline = useOffline();
-  const keySet = useLlmKeySet();
-  const { load: orderingLoad, update: updateOrdering, reload: reloadOrdering } = useOrdering(
-    repositoryId,
-    number,
-    commitsKey,
-    noiseVersion,
-  );
-  const ordering = orderingLoad.state === "ready" ? orderingLoad.ordering : null;
-  const runState = useOrderingRun(repositoryId, number);
-  const generate = useGenerate({
-    repositoryId,
-    repositoryName,
-    number,
-    lastRun: ordering?.run ?? null,
-    ready: load.state === "ready" && load.view.files.length > 0,
-    keySet,
-    offline,
-  });
-
-  const overlay = useMemo((): OrderingOverlay | null => {
-    if (!ordering) return null;
-    const nodes = new Map<string, OrderingNode>();
-    for (const layer of ordering.layers) for (const node of layer.nodes) nodes.set(node.nodeId, node);
-    const nodeAnswers = new Map<string, FollowUp[]>();
-    for (const followup of ordering.followups) {
-      const { target } = followup;
-      if (target.kind === "node") {
-        nodeAnswers.set(target.id, [...(nodeAnswers.get(target.id) ?? []), followup]);
-      }
-    }
-    return {
-      repositoryId,
-      number,
-      ordering,
-      nodes,
-      nodeAnswers,
-      onDismiss: (nodeId, dismissed) => {
-        updateOrdering((current) => ({
-          ...current,
-          layers: current.layers.map((layer) => ({
-            ...layer,
-            nodes: layer.nodes.map((node) =>
-              node.nodeId === nodeId ? { ...node, explanationDismissed: dismissed } : node,
-            ),
-          })),
-        }));
-        core
-          .setExplanationDismissed(repositoryId, number, ordering.id, nodeId, dismissed)
-          .catch(reloadOrdering);
-      },
-      onDeleteAnswer: (followup) => {
-        updateOrdering((current) => ({
-          ...current,
-          followups: current.followups.filter((other) => other.id !== followup.id),
-        }));
-        core.deleteFollowup(repositoryId, number, ordering.id, followup.id).catch(reloadOrdering);
-      },
-    };
-  }, [
-    ordering,
-    repositoryId,
-    number,
-    updateOrdering,
-    reloadOrdering,
-  ]);
-
   return (
     <div ref={panel.root} className="flex h-full flex-col">
       <ViewerToolbar
@@ -339,53 +234,11 @@ export function GuidedView({
           label: panel.shown ? "Hide outline (⌘⇧L)" : "Show outline (⌘⇧L)",
           onToggle: panel.toggle,
         }}
-        end={<GenerateButton flow={generate} hasOrdering={!!ordering} keySet={keySet} />}
         viewedFold={load.state === "ready" ? viewedFold : null}
       >
         {toolbarExtras}
         <DirectionToggle direction={direction} onChange={setDirection} />
       </ViewerToolbar>
-      {generate.popover}
-      {runState.running && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-accent/[0.06] px-4 py-1.5 text-sm text-muted">
-          <Spinner className="text-accent" />
-          <span className="min-w-0 flex-1">
-            Generating the ordering: one request, which can take a minute or two. Keep reading;
-            it shows here when it arrives.
-          </span>
-        </div>
-      )}
-      {runState.error && !runState.running && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-danger/10 px-4 py-1.5 text-sm text-danger">
-          <span className="selectable min-w-0 flex-1">
-            The ordering run failed: {runState.error}
-          </span>
-          <Button onClick={() => dismissRunError(repositoryId, number)}>Dismiss</Button>
-        </div>
-      )}
-      {ordering?.stale && !runState.running && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-separator bg-warning/10 px-4 py-1.5 text-sm">
-          <span aria-hidden="true" className="text-accent">
-            ✦
-          </span>
-          <span className="min-w-0 flex-1 text-muted">
-            Generated for{" "}
-            <span className="font-mono text-fg">{revisionLabel(ordering, pinned.headOid)}</span>.
-            {ordering.changedNodes > 0
-              ? ` Unchanged steps keep their notes; ${ordering.changedNodes} changed or new ${ordering.changedNodes === 1 ? "step has" : "steps have"} none yet.`
-              : " Every step is unchanged, so each keeps its notes."}
-          </span>
-          <button
-            type="button"
-            disabled={generate.disabledReason !== null}
-            title={generate.disabledReason ?? "Shows the cost first"}
-            className="shrink-0 rounded px-1.5 text-sm font-medium text-accent hover:bg-accent/10 disabled:text-subtle"
-            onClick={(event) => generate.request(event.currentTarget)}
-          >
-            Regenerate
-          </button>
-        </div>
-      )}
 
       {load.state === "loading" ? (
         <Centered>Laying out the flow…</Centered>
@@ -410,7 +263,6 @@ export function GuidedView({
           panel={panel}
           onProgress={setProgress}
           onViewedFold={setViewedFold}
-          overlay={overlay}
           drafts={drafts}
           threads={threads}
           reveal={reveal}
@@ -445,7 +297,6 @@ function LoadedStructure({
   panel,
   onProgress,
   onViewedFold,
-  overlay,
   drafts,
   threads,
   links,
@@ -460,8 +311,6 @@ function LoadedStructure({
   panel: ViewerPanel;
   onProgress: (progress: ReviewProgressSummary | null) => void;
   onViewedFold: (fold: ViewedFold | null) => void;
-  /** The ordering run's notes and questions; null without an ordering. */
-  overlay: OrderingOverlay | null;
   drafts?: DraftsSource;
   threads?: ThreadsSource;
   links?: CodeLinks;
@@ -470,50 +319,6 @@ function LoadedStructure({
   const sections = built.structure.sections;
   const layout = useMemo(() => buildStream(view, built), [view, built]);
   const { cards, nodes } = layout;
-
-  // What the ordering run adds to the stream: which rows, and what labels and chips show.
-  const overlayRows = useMemo((): StreamOverlayRows | null => {
-    if (!overlay) return null;
-    return {
-      summary: summaryHasContent(overlay),
-      nodeNotes: (node) =>
-        !!nodes[node] && nodeHasNotes(overlay, nodes[node].node.id, nodes[node].labelled),
-    };
-  }, [overlay, nodes]);
-  const nodeLlm = useMemo(
-    (): (NodeLlm | null)[] | null =>
-      overlay
-        ? nodes.map((entry) => {
-            const note = overlay.nodes.get(entry.node.id);
-            return {
-              flag: note?.lookClosely ?? null,
-              hiddenExplanation: !!note?.explanation && note.explanationDismissed,
-            };
-          })
-        : null,
-    [overlay, nodes],
-  );
-  const railNotes = useMemo(
-    (): (RailNote | null)[] | null =>
-      overlay
-        ? nodes.map((entry) => {
-            const note = overlay.nodes.get(entry.node.id);
-            return { flag: note?.lookClosely ?? null, explanation: note?.explanation ?? null };
-          })
-        : null,
-    [overlay, nodes],
-  );
-  const overlayRef = useRef(overlay);
-  overlayRef.current = overlay;
-  const onNodeLlm = useCallback(
-    (index: number, action: NodeLlmAction) => {
-      const current = overlayRef.current;
-      const id = nodes[index]?.node.id;
-      if (!current || !id) return;
-      if (action === "showExplanation") current.onDismiss(id, false);
-    },
-    [nodes],
-  );
 
   // Applied state is per file of the view, shared with the tree view through the core.
   const target = useMemo(() => ({ number }), [number]);
@@ -629,8 +434,8 @@ function LoadedStructure({
   );
   const arrange = useCallback(
     (model: StreamModel, files: readonly DiffFile[], only: ReadonlySet<number> | null) =>
-      layoutStream(layout, sections, model, overlayRows, isCollapsedSection, files, only),
-    [layout, sections, overlayRows, isCollapsedSection],
+      layoutStream(layout, sections, model, isCollapsedSection, files, only),
+    [layout, sections, isCollapsedSection],
   );
   /** The stream's layout, for callbacks the stream needs before it has one. */
   const structureRef = useRef<StructureModel | null>(null);
@@ -943,22 +748,8 @@ function LoadedStructure({
               facts={nodeFacts[own.node]}
               onFocus={focusOnNode}
               onJump={jumpFromLabel}
-              llm={nodeLlm?.[own.node] ?? null}
-              onLlm={onNodeLlm}
             />
           );
-        }
-        case "summary":
-          return overlay ? <SummaryCard overlay={overlay} /> : null;
-        case "nodeNotes": {
-          const entry = nodes[own.node];
-          return overlay && entry ? (
-            <NodeNotes
-              overlay={overlay}
-              nodeId={entry.node.id}
-              labelled={entry.labelled}
-            />
-          ) : null;
         }
       }
     },
@@ -968,7 +759,6 @@ function LoadedStructure({
       sections,
       sectionProgress,
       progress,
-      overlay,
       finding,
       showsCollapsed,
       toggleSection,
@@ -982,8 +772,6 @@ function LoadedStructure({
       nodeFacts,
       focusOnNode,
       jumpFromLabel,
-      nodeLlm,
-      onNodeLlm,
     ],
   );
   const activeAt = useCallback((row: number) => nodeAt(model, cards, row), [model, cards]);
@@ -1011,7 +799,6 @@ function LoadedStructure({
               jumpToSection(section);
               panel.picked();
             }}
-            notes={railNotes}
           />
           <KeyHints second="nodes" stream={stream} />
         </aside>
@@ -1048,8 +835,6 @@ function estimateHost(row: HostRow): number {
       return MODULE_ROW_HEIGHT;
     case "node":
       return NODE_ROW_HEIGHT;
-    default:
-      return OVERLAY_ROW_ESTIMATE[own.type];
   }
 }
 

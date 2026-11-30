@@ -357,30 +357,7 @@ export type StructureRow =
   | { type: "module"; key: string; file: number; section: number; module: number }
   /** A node's label, inside its card. `node` indexes the stream's nodes. `trails` for one
    * shown with the hunk above it. */
-  | { type: "node"; key: string; file: number; node: number; trails?: boolean }
-  | OverlayRow;
-
-/**
- * Rows an ordering run adds (tickets 26–29): the summary card at the top, and a node's notes
- * (explanation, earlier answers) under its label, or under its file header for a whole-file
- * node.
- */
-export type OverlayRow =
-  | { type: "summary"; key: string; file: number }
-  | { type: "nodeNotes"; key: string; file: number; node: number; trails?: boolean };
-
-/** Which overlay rows the stream shows. */
-export interface StreamOverlayRows {
-  summary: boolean;
-  /** `node` indexes the stream's nodes. */
-  nodeNotes: (node: number) => boolean;
-}
-
-/** Estimated heights (px) of the overlay rows; they're measured once rendered. */
-export const OVERLAY_ROW_ESTIMATE: Record<OverlayRow["type"], number> = {
-  summary: 120,
-  nodeNotes: 64,
-};
+  | { type: "node"; key: string; file: number; node: number; trails?: boolean };
 
 export interface StructureModel {
   rows: StructureRow[];
@@ -419,8 +396,8 @@ export function toStreamHunk(model: StructureModel, card: number, hunk: number):
 /**
  * The stream: `model` is the diff viewer's model of the cards (one "file" per card, in order),
  * interleaved with section and module headers, and with each node's label before its first
- * hunk. A collapsed section (`collapsed`) is just its header: its cards, notes and stops are
- * left out (the hook builds their cards collapsed, so they're only a header and an end cap).
+ * hunk. A collapsed section (`collapsed`) is just its header: its cards and stops are left
+ * out (the hook builds their cards collapsed, so they're only a header and an end cap).
  *
  * `files` is what the model was built from, per card: its `shown` file, or its whole file while
  * shown in full. Then its hunks are numbered in the whole file and other cards' changes show too
@@ -428,13 +405,12 @@ export function toStreamHunk(model: StructureModel, card: number, hunk: number):
  *
  * `only` (⌘F across the PR): the cards shown; the others have no rows in `model` and get none
  * here (an empty span where they'd be), a section or module with none of them shown has no
- * header, no section is collapsed, and the summary card is left out.
+ * header, and no section is collapsed.
  */
 export function layoutStream(
   layout: StreamLayout,
   sections: StructureSection[],
   model: StreamModel,
-  overlay: StreamOverlayRows | null = null,
   collapsedSection: (section: number) => boolean = () => false,
   files: readonly DiffFile[] | null = null,
   only: ReadonlySet<number> | null = null,
@@ -454,7 +430,6 @@ export function layoutStream(
   const nodeRows = new Array<number>(nodes.length);
   const fromStream = new Array<number>(model.rows.length);
   let previous: Card | null = null;
-  if (overlay?.summary && !only) rows.push({ type: "summary", key: "llm:summary", file: 0 });
   cards.forEach((card, index) => {
     if (only && !only.has(index)) {
       // Not shown while finding: an empty span at the next row. `previous` stays, so the next
@@ -517,17 +492,11 @@ export function layoutStream(
     let lastHunk: number | null = null;
     /** `trails`: right after a hunk, for the node shown with it (one hunk at a time keeps the
      * label with that hunk). */
-    const notes = (node: number, trails = false) => {
-      if (overlay?.nodeNotes(node)) {
-        rows.push({ type: "nodeNotes", key: `llm:n${node}`, file: index, node, trails });
-      }
-    };
     const label = (node: number, trails = false) => {
       if (!nodes[node].labelled) return;
       nodeRows[node] = rows.length;
       if (inFull) return;
       rows.push({ type: "node", key: `${index}n${node - first}`, file: index, node, trails });
-      notes(node, trails);
     };
     /** Labels up to `hunk`'s owner, then those stacked under it (sharing `hunk`); `hunk` is
      * the card's. */
@@ -567,11 +536,6 @@ export function layoutStream(
       }
       fromStream[row] = rows.length;
       rows.push(current);
-      // Whole-file nodes have no label: their notes go under the file header, unless the file
-      // is collapsed (then its header is all it shows).
-      if (current.type === "file" && model.rows[row + 1]?.type !== "end") {
-        for (let node = first; node < end; node++) if (!nodes[node].labelled) notes(node);
-      }
     }
     for (let node = first; node < end; node++) nodeRows[node] ??= header;
     cardEnds.push(rows.length);

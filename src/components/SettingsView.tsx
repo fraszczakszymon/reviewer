@@ -17,8 +17,6 @@ import {
 import { displayPath } from "../lib/format";
 import { GitHubAccessControls } from "./github/GitHubAccessSettings";
 import { ViewerSettings } from "./diff/ViewerSettings";
-import { LlmSettingsSection } from "./llm/LlmSettings";
-import { PricingSection } from "./llm/PricingSettings";
 import { AuditLogSection } from "./publish/AuditLog";
 import { StorageSection } from "./settings/StorageSection";
 import { Badge, Button, Kbd, RichText, focusRing } from "./ui";
@@ -37,27 +35,13 @@ const SETTINGS_TABS = [
   { id: "general", label: "General" },
   { id: "github", label: "GitHub" },
   { id: "audit", label: "Audit log" },
-  { id: "llm", label: "LLM" },
   { id: "system", label: "System" },
 ] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 
-/** Which tab holds a section a link asks for ("Set up in Settings › LLM"). */
-function tabOf(section: string): SettingsTab | null {
-  if (section.startsWith("llm")) return "llm";
-  if (section === "audit-log") return "audit";
-  if (section.startsWith("github")) return "github";
-  if (section === "tools") return "system";
-  if (section === "open-in" || section === "diff-viewer" || section.endsWith("-choice")) {
-    return "general";
-  }
-  return null;
-}
-
 /**
  * Settings, in tabs: General (Open in, the diff viewer), GitHub (access and the operation
- * catalog), Audit log, LLM (key, model, pricing) and System (tools and storage). A link to a
- * section (`section`, e.g. from "Set up in Settings › LLM") opens its tab and scrolls to it.
+ * catalog), Audit log and System (tools and storage).
  */
 export function SettingsView({
   catalog,
@@ -65,32 +49,17 @@ export function SettingsView({
   githubStatus,
   banner,
   onClose,
-  onOpenUsage,
-  section,
 }: {
   catalog: Loadable<CatalogOperation[]>;
   environment: Environment | null;
   githubStatus: GitHubStatus | null;
   banner?: ReactNode;
   onClose: () => void;
-  onOpenUsage?: () => void;
-  /** A section to show (its element id), with a serial so the same link works twice. */
-  section?: { id: string; serial: number } | null;
 }) {
   const [stored, setTab] = usePreference(SETTINGS_TAB, "general");
   const tab: SettingsTab = SETTINGS_TABS.some((t) => t.id === stored)
     ? (stored as SettingsTab)
     : "general";
-  useEffect(() => {
-    if (!section) return;
-    const target = tabOf(section.id);
-    if (target) setTab(target);
-    const timer = window.setTimeout(
-      () => document.getElementById(section.id)?.scrollIntoView({ block: "start" }),
-      50,
-    );
-    return () => window.clearTimeout(timer);
-  }, [section, setTab]);
 
   return (
     <div className="flex h-full flex-col">
@@ -186,18 +155,6 @@ export function SettingsView({
           <ViewerSettings />
           </>
           )}
-          {tab === "llm" && (
-            <>
-              {onOpenUsage && (
-                <div className="flex justify-end">
-                  <Button onClick={onOpenUsage}>Usage: what each run cost</Button>
-                </div>
-              )}
-              <LlmSettingsSection />
-              <PricingSection />
-            </>
-          )}
-
           {tab === "system" && (
           <section aria-labelledby="tools">
             <h2 id="tools" className="text-lg font-semibold">

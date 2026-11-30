@@ -1411,15 +1411,14 @@ function sameSlice(a: ShownSlice | null, b: ShownSlice | null): boolean {
 /**
  * The Changes toolbar, the same in both views (story 213). Left: the diff, "18 files +21 −981
  * (4 reopened)". Right: the review's progress, "4 files left ◯ 86%". The view's controls as icons
- * (`end`, then `children`), one hunk at a time, the view options and the sidebar toggle go at the
- * right end of the PR's tab strip while the Changes tab shows (`PrTabBarSlot`); outside a PR's
- * Changes tab they stay at this toolbar's right end.
+ * (`children`), one hunk at a time, the view options and the sidebar toggle go at the right end of
+ * the PR's tab strip while the Changes tab shows (`PrTabBarSlot`); outside a PR's Changes tab they
+ * stay at this toolbar's right end.
  */
 export function ViewerToolbar({
   view,
   progress,
   children,
-  end,
   sidebar,
   viewedFold,
   active = false,
@@ -1430,10 +1429,8 @@ export function ViewerToolbar({
   active?: boolean;
   /** Expand or collapse every viewed file; absent when there are none (or one hunk at a time). */
   viewedFold?: ViewedFold | null;
-  /** Right-side controls, after `end`: the view switches. */
+  /** Right-side controls: the view switches. */
   children?: ReactNode;
-  /** Right-side extras, first on that side. */
-  end?: ReactNode;
   sidebar: { open: boolean; label: string; onToggle: () => void };
 }) {
   const fold = useRef(viewedFold);
@@ -1455,7 +1452,6 @@ export function ViewerToolbar({
   const slot = useContext(PrTabBarSlot);
   const controls = (
     <>
-      {end}
       {children}
       {viewedFold && viewedFold.count > 0 && (
         <ToolbarIconButton
