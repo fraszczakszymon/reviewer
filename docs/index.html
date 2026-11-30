@@ -91,8 +91,7 @@ h1 .grad { background: linear-gradient(100deg, #9cc2ff, #c7a8ff 55%, #8ee3b0); -
 section.feature { padding: 70px 0; border-top: 1px solid var(--line); }
 .feature-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; }
 .feature-grid.flip > :first-child { order: 2; }
-.num { font-family: var(--mono); font-size: 13px; color: var(--subtle); letter-spacing: .08em; }
-.icon-badge { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; margin: 12px 0 14px; background: linear-gradient(140deg, rgba(61,139,255,.25), rgba(171,125,248,.18)); border: 1px solid var(--line-2); }
+.icon-badge { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; margin: 0 0 14px; background: linear-gradient(140deg, rgba(61,139,255,.25), rgba(171,125,248,.18)); border: 1px solid var(--line-2); }
 .icon-badge svg { width: 24px; height: 24px; color: #cfe0ff; }
 h2 { font-size: clamp(26px, 3.1vw, 36px); letter-spacing: -0.025em; line-height: 1.14; margin: 0 0 14px; }
 .feature p.lead { color: var(--muted); font-size: 17px; margin: 0 0 18px; }
@@ -499,7 +498,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 <section class="feature" id="guided">
   <div class="wrap feature-grid">
     <div class="reveal">
-      <div class="num">01</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M7 7.2 10.6 16M17 7.2 13.4 16M7.2 6h9.6"/></svg></div>
       <h2>A reading order built from the code</h2>
       <p class="lead">Reviewer parses both sides of the diff and follows the references between the changed code, so you read new code before the code that uses it.</p>
@@ -523,12 +521,11 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 <section class="feature" id="lookup">
   <div class="wrap feature-grid flip">
     <div class="reveal">
-      <div class="num">02</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/><path d="M8 9.2 6.6 10.5 8 11.8M13 9.2l1.4 1.3-1.4 1.3"/></svg></div>
       <h2>Look up any symbol without losing your place</h2>
       <p class="lead">Press <span class="kbd">⌘O</span> in the middle of a hunk, type part of a name and read its definition. <span class="kbd">esc</span> brings you back to the same line.</p>
       <ul class="points">
-        <li><span><b>Every symbol in the repository,</b> in 18 languages, found by its start, a word inside it or its initials.</span></li>
+        <li><span><b>Every symbol in the repository,</b> in 19 languages, found by its start, a word inside it or its initials.</span></li>
         <li><span><b>Text matches too,</b> searched at the commit you're reviewing.</span></li>
         <li><span><span class="kbd">⌘J</span> <b>jumps to the change</b> when the PR touches that file; <span class="kbd">⌘L</span> goes to a line; <span class="kbd">⌘⇧O</span> finds files by path.</span></li>
         <li><span><b>Indexed in the background,</b> offline.</span></li>
@@ -553,7 +550,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 <section class="feature" id="viewed">
   <div class="wrap feature-grid">
     <div class="reveal">
-      <div class="num">03</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div>
       <h2>Viewed hunks stay viewed after a rebase</h2>
       <p class="lead">GitHub's Viewed checkbox is per file and resets when the author pushes. Reviewer remembers each change by its content, hunk by hunk.</p>
@@ -577,7 +573,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 <section class="feature" id="offline">
   <div class="wrap feature-grid flip">
     <div class="reveal">
-      <div class="num">04</div>
       <div class="icon-badge"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M7.25 2c-.69 0-1.351.13-1.957.371a.75.75 0 1 0 .554 1.394c.43-.17.903-.265 1.403-.265a3.72 3.72 0 0 1 3.541 2.496.75.75 0 0 0 .709.504c1.676 0 3 1.324 3 3a3 3 0 0 1-.681 1.92.75.75 0 0 0 1.156.955A4.496 4.496 0 0 0 16 9.5a4.472 4.472 0 0 0-3.983-4.471A5.222 5.222 0 0 0 7.25 2ZM.72 1.72a.75.75 0 0 1 1.06 0l2.311 2.31c.03.025.056.052.08.08l8.531 8.532.035.034 2.043 2.044a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215l-1.8-1.799a4.54 4.54 0 0 1-.42.019h-8A3.474 3.474 0 0 1 0 10.5c0-1.41.809-2.614 2.001-3.17a5.218 5.218 0 0 1 .646-2.622L.72 2.78a.75.75 0 0 1 0-1.06ZM3.5 7.25c.004.161.018.322.041.481a.75.75 0 0 1-.557.833c-.86.22-1.484.986-1.484 1.936 0 1.124.876 2 2 2h6.94L3.771 5.832A3.788 3.788 0 0 0 3.5 7.25Z"/></svg></div>
       <h2>Drafts, replies and reactions wait until you publish</h2>
       <p class="lead">Following a PR downloads its commits, conversation and threads. Your comments stay local drafts, and replies, resolves and reactions wait in an outbox.</p>
@@ -601,7 +596,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 <section class="feature" id="reading">
   <div class="wrap feature-grid">
     <div class="reveal">
-      <div class="num">05</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></div>
       <h2>A key for every step of the review</h2>
       <p class="lead">The whole PR is one scrolling stream you drive from the keyboard. Everything opens from disk, without waiting on GitHub.</p>
@@ -636,7 +630,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 <section class="feature" id="stacks">
   <div class="wrap feature-grid flip">
     <div class="reveal">
-      <div class="num">06</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8l-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5"/></svg></div>
       <h2>Move through a stack with ⌘↑ and ⌘↓</h2>
       <p class="lead">Click a PR's title to see its whole stack as a tree, from the base branch down, with the PR you're on highlighted.</p>
@@ -664,7 +657,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 <section class="feature" id="safety">
   <div class="wrap feature-grid">
     <div class="reveal">
-      <div class="num">07</div>
       <div class="icon-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
       <h2>Every call to GitHub is on a fixed list</h2>
       <p class="lead">Settings lists every operation Reviewer can make against GitHub, with the permission each one needs.</p>
