@@ -10,6 +10,7 @@ pub(crate) enum Lang {
     Java,
     /// Kotlin, scripts (`.kts`) too.
     Kotlin,
+    CSharp,
 }
 
 impl Lang {
@@ -23,6 +24,7 @@ impl Lang {
             "go" => Some(Lang::Go),
             "java" => Some(Lang::Java),
             "kt" | "kts" => Some(Lang::Kotlin),
+            "cs" => Some(Lang::CSharp),
             _ => None,
         }
     }
@@ -33,12 +35,7 @@ impl Lang {
 
     /// Whether a bare name in a class's code can be one of its members (an implicit `this`).
     pub(crate) fn implicit_this(self) -> bool {
-        matches!(self, Lang::Java | Lang::Kotlin)
-    }
-
-    /// Java and Kotlin: packages shared across both.
-    pub(crate) fn is_jvm(self) -> bool {
-        matches!(self, Lang::Java | Lang::Kotlin)
+        matches!(self, Lang::Java | Lang::Kotlin | Lang::CSharp)
     }
 
     pub(crate) fn grammar(self) -> tree_sitter::Language {
@@ -49,6 +46,7 @@ impl Lang {
             Lang::Go => tree_sitter_go::LANGUAGE.into(),
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
             Lang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
+            Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
         }
     }
 }

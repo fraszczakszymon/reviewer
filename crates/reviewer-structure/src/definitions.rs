@@ -1,8 +1,8 @@
 //! The definitions of one file, for the symbol index (stories 197, 198): what a reviewer can look
-//! up by name. Python, TS/TSX, JavaScript, Go, Java and Kotlin go through the flow's own parsing,
-//! tolerant here: a file with a part that doesn't parse still gives the definitions around it.
-//! Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell and HCL go through their
-//! grammar's tags query (`tags.rs`).
+//! up by name. Python, TS/TSX, JavaScript, Go, Java, Kotlin and C# go through the flow's own
+//! parsing, tolerant here: a file with a part that doesn't parse still gives the definitions
+//! around it. Rust, C, C++, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell and HCL go through
+//! their grammar's tags query (`tags.rs`).
 
 use serde::{Deserialize, Serialize};
 

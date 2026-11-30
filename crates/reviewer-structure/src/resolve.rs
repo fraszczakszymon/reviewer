@@ -24,9 +24,15 @@
 //!   import, and a bare name in a class can be a member of it or of a class around it (an
 //!   implicit `this`). Inherited members called without `this`, extension functions called on
 //!   a value, and calls through instances aren't seen.
+//! - **C#:** types are visible by namespace wherever their files are: the files declaring a
+//!   namespace come from a scan of every `.cs` file's text (`bin/` and `obj/` left out), checked
+//!   against their parse. A name resolves in the file's namespace and those around it (also
+//!   qualified relative to them, or fully), then through `using A.B;` and `using static A.B.C;`;
+//!   `using X = A.B.C;` aliases. A partial class's members resolve in its other files too.
+//!   Global usings of other files, extension methods and calls through instances aren't seen.
 //!
-//! A Go, Java or Kotlin package is a [`Scope`]: the files of a package, and what they define at
-//! the top.
+//! A Go, Java or Kotlin package and a C# namespace are each a [`Scope`]: their files, and what
+//! those define at the top.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -249,7 +255,15 @@ enum ScopeKey {
     },
     /// A Java and Kotlin package (dotted).
     Jvm(String),
+    /// A C# namespace (dotted; `""`: the global one).
+    CSharp(String),
 }
+
+/// The key of a package's or namespace's [`Scope`], from its dotted name.
+type ScopeOf = fn(String) -> ScopeKey;
+
+/// Files by the namespaces they seem to declare.
+type NamespaceFiles = HashMap<String, Vec<String>>;
 
 /// The files of a package or namespace, and what they define at the top.
 #[derive(Default)]
@@ -296,6 +310,8 @@ pub(crate) struct Resolver<'a, S: SourceProvider + ?Sized> {
     scopes: RefCell<HashMap<ScopeKey, Rc<Scope>>>,
     /// Go modules (module path, directory), longest path first; loaded on first use.
     go_modules: RefCell<Option<Vec<(String, String)>>>,
+    /// The files of a language by the namespaces they seem to declare; read on first use.
+    namespaces: RefCell<HashMap<Lang, Rc<NamespaceFiles>>>,
 }
 
 impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
@@ -313,6 +329,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             packages: RefCell::new(None),
             scopes: RefCell::new(HashMap::new()),
             go_modules: RefCell::new(None),
+            namespaces: RefCell::new(HashMap::new()),
         }
     }
 
@@ -384,27 +401,22 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             if syn.has_symbol(&qualified) {
                 return Ok(Some(refine(path, syn, qualified, members)));
             }
-            if syn.lang != Lang::Go {
-                return Ok(None);
-            }
-            // A method of the receiver's type in another file of the package.
-            let found = self.scope(go_own_package(path, syn))?.lookup(class, rest);
-            return Ok(found.filter(|t| match t {
-                Target::Symbol { qualified: q, .. } => {
-                    q == &qualified || q.starts_with(&format!("{qualified}."))
-                }
-                Target::Module { .. } => false,
-            }));
+            return self.member_elsewhere(path, syn, class, member, members);
         }
-        if syn.lang.implicit_this() {
+        if syn.lang.implicit_this()
+            && let Some(class) = self_class
+        {
             // A member of the class (or of a class around it), or a nested class.
-            let mut class = self_class;
-            while let Some(c) = class {
+            let mut around = Some(class);
+            while let Some(c) = around {
                 let qualified = format!("{c}.{head}");
                 if syn.has_symbol(&qualified) {
                     return Ok(Some(refine(path, syn, qualified, rest)));
                 }
-                class = c.rsplit_once('.').map(|(outer, _)| outer);
+                around = c.rsplit_once('.').map(|(outer, _)| outer);
+            }
+            if let Some(found) = self.member_elsewhere(path, syn, class, head, rest)? {
+                return Ok(Some(found));
             }
         }
         if syn.top_level_symbol(head).is_some() {
@@ -454,14 +466,16 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             let package = ScopeKey::Go { dir, package: None };
             return Ok(self.scope(package)?.lookup(name, rest));
         }
-        if lang.is_jvm() {
+        if let Some((min, key)) = namespaced(lang) {
+            // The binding names the spec's last segment.
+            let head = binding.spec.split('.').count() - 1;
             let qualified: Vec<String> = binding
                 .spec
                 .split('.')
                 .map(str::to_string)
                 .chain(rest.iter().cloned())
                 .collect();
-            return self.resolve_qualified(&qualified, 1, ScopeKey::Jvm);
+            return self.resolve_qualified(&qualified, min, head, key);
         }
         if lang.is_python() {
             if binding.implicit_package {
@@ -699,38 +713,122 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 if let Some(found) = self.scope(own)?.lookup(head, rest) {
                     return Ok(Some(found));
                 }
-                let chain: Vec<String> = std::iter::once(head.to_string())
-                    .chain(rest.iter().cloned())
-                    .collect();
-                for wildcard in &syn.wildcard_imports {
-                    let qualified: Vec<String> = wildcard
-                        .split('.')
-                        .map(str::to_string)
-                        .chain(chain.iter().cloned())
-                        .collect();
-                    if let Some(found) = self.resolve_qualified(&qualified, 1, ScopeKey::Jvm)? {
-                        return Ok(Some(found));
-                    }
+                let chain = chain_of(head, rest);
+                if let Some(found) = self.through_wildcards(syn, &chain, 1, ScopeKey::Jvm)? {
+                    return Ok(Some(found));
                 }
                 if rest.is_empty() {
                     return Ok(None);
                 }
-                self.resolve_qualified(&chain, 1, ScopeKey::Jvm)
+                self.resolve_qualified(&chain, 1, 0, ScopeKey::Jvm)
+            }
+            Lang::CSharp => {
+                let chain = chain_of(head, rest);
+                // The file's namespace and those around it (a name in one, or one qualified
+                // relative to it), down to the global one (fully qualified).
+                let own = syn.package.clone().unwrap_or_default();
+                let mut namespace = Some(own.as_str());
+                while let Some(ns) = namespace {
+                    let prefix: Vec<String> = ns
+                        .split('.')
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .collect();
+                    let at = prefix.len();
+                    let qualified: Vec<String> = prefix.into_iter().chain(chain.clone()).collect();
+                    let found = self.resolve_qualified(&qualified, at, at, ScopeKey::CSharp)?;
+                    if found.is_some() {
+                        return Ok(found);
+                    }
+                    namespace = match ns.rsplit_once('.') {
+                        Some((outer, _)) => Some(outer),
+                        None if !ns.is_empty() => Some(""),
+                        None => None,
+                    };
+                }
+                self.through_wildcards(syn, &chain, 0, ScopeKey::CSharp)
             }
         }
     }
 
+    /// `chain` through the file's wildcard imports: a type in an imported package or namespace
+    /// (`import a.b.*`, `using A.B;`), or a member of an imported type (`import static a.B.*`,
+    /// `using static A.B;`).
+    fn through_wildcards(
+        &self,
+        syn: &FileSyntax,
+        chain: &[String],
+        min: usize,
+        key: ScopeOf,
+    ) -> Result<Option<Target>, StructureError> {
+        for wildcard in &syn.wildcard_imports {
+            let at = wildcard.split('.').count();
+            let qualified: Vec<String> = wildcard
+                .split('.')
+                .map(str::to_string)
+                .chain(chain.iter().cloned())
+                .collect();
+            let found = self.resolve_qualified(&qualified, (at - 1).max(min), at, key)?;
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        Ok(None)
+    }
+
+    /// `class.member…` in another file of the class's package or namespace: a method of a Go
+    /// type, a member of a C# partial class.
+    fn member_elsewhere(
+        &self,
+        path: &str,
+        syn: &FileSyntax,
+        class: &str,
+        member: &str,
+        rest: &[String],
+    ) -> Result<Option<Target>, StructureError> {
+        let key = match syn.lang {
+            Lang::Go => go_own_package(path, syn),
+            Lang::CSharp => ScopeKey::CSharp(syn.package.clone().unwrap_or_default()),
+            _ => return Ok(None),
+        };
+        let mut segments = class.split('.').map(str::to_string);
+        let Some(outermost) = segments.next() else {
+            return Ok(None);
+        };
+        let members: Vec<String> = segments
+            .chain(std::iter::once(member.to_string()))
+            .chain(rest.iter().cloned())
+            .collect();
+        let qualified = format!("{class}.{member}");
+        let found = self.scope(key)?.lookup(&outermost, &members);
+        Ok(found.filter(|t| match t {
+            Target::Symbol { qualified: q, .. } => {
+                q == &qualified || q.starts_with(&format!("{qualified}."))
+            }
+            Target::Module { .. } => false,
+        }))
+    }
+
     /// A fully qualified name (`com.acme.Invoice.total`): a package or namespace of at least
-    /// `min` segments, a name in it and members of that, the longest package first.
+    /// `min` segments, a name in it and members of that, the longest package first. What it
+    /// finds must reach the segment at `head`, the name as written in the code: through an
+    /// import of a type (`import static a.B.*`, `using static A.B;`), a member of the type, not
+    /// the type itself.
     fn resolve_qualified(
         &self,
         segments: &[String],
         min: usize,
-        key: fn(String) -> ScopeKey,
+        head: usize,
+        key: ScopeOf,
     ) -> Result<Option<Target>, StructureError> {
         for k in (min..segments.len()).rev() {
             let scope = self.scope(key(segments[..k].join(".")))?;
-            if let Some(found) = scope.lookup(&segments[k], &segments[k + 1..]) {
+            let reaches_head = |found: &Target| match found {
+                Target::Symbol { qualified, .. } => k + qualified.split('.').count() > head,
+                Target::Module { .. } => k >= head,
+            };
+            let found = scope.lookup(&segments[k], &segments[k + 1..]);
+            if let Some(found) = found.filter(reaches_head) {
                 return Ok(Some(found));
             }
         }
@@ -751,6 +849,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 .collect(),
             ScopeKey::Jvm(package) if package.is_empty() => Vec::new(),
             ScopeKey::Jvm(package) => self.jvm_package_files(package),
+            ScopeKey::CSharp(namespace) => self.namespace_files(Lang::CSharp, namespace)?,
         };
         let mut scope = Scope::default();
         for file in candidates {
@@ -767,14 +866,20 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                         && !syn.package.as_deref().unwrap_or("").ends_with("_test")
                 }
                 ScopeKey::Jvm(package) => syn.package.as_ref() == Some(package),
+                ScopeKey::CSharp(namespace) => syn.package.as_deref().unwrap_or("") == namespace,
             };
             if !admitted {
                 continue;
             }
             for symbol in &syn.symbols {
-                (scope.symbols)
+                // Defined in several files (a C# partial class): the one named after it.
+                let kept = scope
+                    .symbols
                     .entry(symbol.qualified.clone())
                     .or_insert_with(|| file.clone());
+                if named_after(&file, &symbol.qualified) && !named_after(kept, &symbol.qualified) {
+                    *kept = file.clone();
+                }
             }
             for name in &syn.top_level_names {
                 (scope.names)
@@ -811,6 +916,57 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             suffix = shorter;
         }
         Vec::new()
+    }
+
+    /// The C# or PHP files that may declare `namespace` (or, for C#, a namespace nested in
+    /// another and named by its last segments): a scan of the language's files' text, without
+    /// parsing them, made on first use. The parsed files have the last word.
+    fn namespace_files(&self, lang: Lang, namespace: &str) -> Result<Vec<String>, StructureError> {
+        let cached = self.namespaces.borrow().get(&lang).cloned();
+        let index = match cached {
+            Some(index) => index,
+            None => {
+                let index = Rc::new(self.scan_namespaces(lang)?);
+                self.namespaces.borrow_mut().insert(lang, Rc::clone(&index));
+                index
+            }
+        };
+        let mut suffixes = vec![namespace];
+        let mut rest = namespace;
+        while let Some((_, shorter)) = rest.split_once('.') {
+            suffixes.push(shorter);
+            rest = shorter;
+        }
+        let mut files: Vec<String> = suffixes
+            .into_iter()
+            .flat_map(|ns| index.get(ns).into_iter().flatten().cloned())
+            .collect();
+        files.sort();
+        files.dedup();
+        Ok(files)
+    }
+
+    fn scan_namespaces(&self, lang: Lang) -> Result<NamespaceFiles, StructureError> {
+        let (extension, skipped): (&str, &[&str]) = match lang {
+            Lang::CSharp => (".cs", &["bin", "obj"]),
+            _ => return Ok(HashMap::new()),
+        };
+        let files: Vec<&str> = self
+            .index
+            .files()
+            .filter(|f| f.ends_with(extension))
+            .filter(|f| !f.split('/').any(|s| skipped.contains(&s)))
+            .collect();
+        let mut index: HashMap<String, Vec<String>> = HashMap::new();
+        for file in files {
+            let Some(text) = self.read(file)? else {
+                continue;
+            };
+            for namespace in declared_namespaces(&text) {
+                index.entry(namespace).or_default().push(file.to_string());
+            }
+        }
+        Ok(index)
     }
 
     /// The directory of the Go package imported as `import`, through the `go.mod` whose module
@@ -866,6 +1022,58 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
         modules.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.cmp(b)));
         Ok(modules)
     }
+}
+
+/// Whether the file's name (without its extension) is the symbol's outermost name.
+fn named_after(path: &str, qualified: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    Some(stem) == qualified.split('.').next()
+}
+
+fn chain_of(head: &str, rest: &[String]) -> Vec<String> {
+    std::iter::once(head.to_string())
+        .chain(rest.iter().cloned())
+        .collect()
+}
+
+/// For the languages whose imports name things fully qualified: the fewest segments of a
+/// package or namespace in them, and its [`Scope`].
+fn namespaced(lang: Lang) -> Option<(usize, ScopeOf)> {
+    match lang {
+        Lang::Java | Lang::Kotlin => Some((1, ScopeKey::Jvm)),
+        Lang::CSharp => Some((0, ScopeKey::CSharp)),
+        Lang::Python | Lang::TypeScript | Lang::Tsx | Lang::Go => None,
+    }
+}
+
+/// The namespaces C# or PHP text declares (`namespace A.B`, `namespace A\B;`), dotted, found
+/// without parsing it: candidates, which may come from a comment; `""` when it declares none.
+fn declared_namespaces(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (at, keyword) in text.match_indices("namespace") {
+        let before = text[..at].chars().next_back();
+        if before.is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '\\' | '.')) {
+            continue;
+        }
+        let after = &text[at + keyword.len()..];
+        if !after.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let name: String = after
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '\\'))
+            .collect();
+        let name = name.trim_matches(['.', '\\']).replace('\\', ".");
+        if !name.is_empty() && !found.contains(&name) {
+            found.push(name);
+        }
+    }
+    if found.is_empty() {
+        found.push(String::new());
+    }
+    found
 }
 
 /// A Go file's own package: the files of its directory with its package clause.

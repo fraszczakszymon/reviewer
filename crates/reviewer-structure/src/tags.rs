@@ -1,10 +1,9 @@
-//! Definitions in the languages the flow doesn't parse (story 198): Rust, C, C++, C#, Swift,
-//! Ruby, PHP, Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the symbol index
-//! only. The languages the flow parses (`syntax`) give their definitions from there.
+//! Definitions in the languages the flow doesn't parse (story 198): Rust, C, C++, Swift, Ruby,
+//! PHP, Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the symbol index only.
+//! The languages the flow parses (`syntax`) give their definitions from there.
 //!
 //! Each language runs a tree-sitter **tags query**, the one its grammar ships (GitHub's code
-//! navigation uses the same), plus a few patterns of ours for what it leaves out (C# enums,
-//! records and properties), or one of ours where the grammar ships none (Scala, shell). A
+//! navigation uses the same), or one of ours where the grammar ships none (Scala, shell). A
 //! definition inside a class-like one (or a module or namespace) is named after it
 //! (`Invoice.total`); a function in a class is a method; a Rust `impl` names its functions after
 //! its type. HCL has no query: its blocks are named as Terraform addresses
@@ -22,7 +21,6 @@ pub(crate) enum TagLang {
     Rust,
     C,
     Cpp,
-    CSharp,
     Swift,
     Ruby,
     Php,
@@ -34,11 +32,10 @@ pub(crate) enum TagLang {
     Hcl,
 }
 
-const ALL: [TagLang; 13] = [
+const ALL: [TagLang; 12] = [
     TagLang::Rust,
     TagLang::C,
     TagLang::Cpp,
-    TagLang::CSharp,
     TagLang::Swift,
     TagLang::Ruby,
     TagLang::Php,
@@ -49,14 +46,6 @@ const ALL: [TagLang; 13] = [
     TagLang::Bash,
     TagLang::Hcl,
 ];
-
-const CSHARP_EXTRA: &str = r#"
-(enum_declaration name: (identifier) @name) @definition.enum
-(struct_declaration name: (identifier) @name) @definition.class
-(record_declaration name: (identifier) @name) @definition.class
-(property_declaration name: (identifier) @name) @definition.property
-(delegate_declaration name: (identifier) @name) @definition.type
-"#;
 
 /// The definitions of the grammar's own `queries/tags.scm` (its crate doesn't export it).
 const SCALA: &str = r#"
@@ -91,7 +80,6 @@ impl TagLang {
             "c" => TagLang::C,
             // Headers: C++ reads C's too.
             "h" | "hh" | "hpp" | "hxx" | "cc" | "cpp" | "cxx" | "c++" | "ipp" => TagLang::Cpp,
-            "cs" => TagLang::CSharp,
             "swift" => TagLang::Swift,
             "rb" | "rake" => TagLang::Ruby,
             "php" => TagLang::Php,
@@ -114,7 +102,6 @@ impl TagLang {
             TagLang::Rust => tree_sitter_rust::LANGUAGE.into(),
             TagLang::C => tree_sitter_c::LANGUAGE.into(),
             TagLang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
-            TagLang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
             TagLang::Swift => tree_sitter_swift::LANGUAGE.into(),
             TagLang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
             TagLang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
@@ -133,7 +120,6 @@ impl TagLang {
             TagLang::Rust => (tree_sitter_rust::TAGS_QUERY, ""),
             TagLang::C => (tree_sitter_c::TAGS_QUERY, ""),
             TagLang::Cpp => (tree_sitter_cpp::TAGS_QUERY, ""),
-            TagLang::CSharp => (tree_sitter_c_sharp::TAGS_QUERY, CSHARP_EXTRA),
             TagLang::Swift => (tree_sitter_swift::TAGS_QUERY, ""),
             TagLang::Ruby => (tree_sitter_ruby::TAGS_QUERY, ""),
             TagLang::Php => (tree_sitter_php::TAGS_QUERY, ""),

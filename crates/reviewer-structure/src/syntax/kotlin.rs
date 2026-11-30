@@ -9,7 +9,7 @@ use tree_sitter::Node;
 
 use super::{
     Builder, FileSyntax, ImportBinding, ImportStmt, Member, NameKind, Ref, RefRules, SymbolKind,
-    end_line, named_children, start_line,
+    compact, end_line, named_children, start_line,
 };
 use crate::lang::Lang;
 
@@ -268,8 +268,4 @@ fn has_keyword(node: Node, keyword: &str) -> bool {
     (0..node.child_count())
         .filter_map(|i| node.child(i))
         .any(|c| !c.is_named() && c.kind() == keyword)
-}
-
-fn compact(s: &str) -> String {
-    s.chars().filter(|c| !c.is_whitespace()).collect()
 }

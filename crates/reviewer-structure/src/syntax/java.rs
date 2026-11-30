@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 use super::{
     Builder, FileSyntax, ImportBinding, ImportStmt, Member, NameKind, Ref, RefRules, SymbolKind,
-    end_line, named_children, start_line,
+    compact, end_line, named_children, start_line,
 };
 use crate::lang::Lang;
 
@@ -190,8 +190,4 @@ fn bases(decl: Node, src: &str) -> Vec<Ref> {
         .filter(|t| matches!(t.kind(), "type_identifier" | "scoped_type_identifier"))
         .filter_map(|t| super::base_ref(t, src))
         .collect()
-}
-
-fn compact(s: &str) -> String {
-    s.chars().filter(|c| !c.is_whitespace()).collect()
 }

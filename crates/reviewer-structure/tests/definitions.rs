@@ -338,20 +338,55 @@ fn rust_c_cpp() {
 }
 
 #[test]
-fn csharp_swift_dart() {
-    finds(
-        "Billing/Invoice.cs",
-        "namespace Billing {\n  public class Invoice {\n    public int Total { get; set; }\n    public void Pay() {}\n  }\n  public enum Status { Draft }\n  public interface IPayable {}\n  public record Line(int Cents);\n}\n",
-        &[
-            (Namespace, "Billing"),
-            (Class, "Billing.Invoice"),
-            (Field, "Billing.Invoice.Total"),
-            (Method, "Billing.Invoice.Pay"),
-            (Enum, "Billing.Status"),
-            (Interface, "Billing.IPayable"),
-            (Class, "Billing.Line"),
-        ],
+fn csharp_namespaces_types_and_members() {
+    // Types are named without their namespace, as Java's are without their package.
+    let text = r#"namespace Acme.Billing {
+  /// <summary>A bill.</summary>
+  [Serializable]
+  public class Invoice {
+    private int _total, _tax;
+    public int Total { get; set; }
+    public Invoice() {}
+    public void Pay() {}
+    public delegate void Paid(int cents);
+  }
+  public enum Status { Draft }
+  public interface IPayable { void Pay(); }
+  public record Line(int Cents);
+  public struct Point {}
+  public delegate void Handler();
+}
+"#;
+    assert_eq!(
+        listed("Billing/Invoice.cs", text),
+        [
+            (Namespace, "Acme.Billing".into(), 1, 16),
+            (Class, "Invoice".into(), 3, 10),
+            (Field, "Invoice._total".into(), 5, 5),
+            (Field, "Invoice._tax".into(), 5, 5),
+            (Field, "Invoice.Total".into(), 6, 6),
+            (Method, "Invoice.Invoice".into(), 7, 7),
+            (Method, "Invoice.Pay".into(), 8, 8),
+            (Type, "Invoice.Paid".into(), 9, 9),
+            (Enum, "Status".into(), 11, 11),
+            (Field, "Status.Draft".into(), 11, 11),
+            (Interface, "IPayable".into(), 12, 12),
+            (Method, "IPayable.Pay".into(), 12, 12),
+            (Class, "Line".into(), 13, 13),
+            (Class, "Point".into(), 14, 14),
+            (Type, "Handler".into(), 15, 15),
+        ]
     );
+    let names: Vec<String> = definitions("Billing/Invoice.cs", text)
+        .unwrap()
+        .into_iter()
+        .map(|d| d.name)
+        .collect();
+    assert_eq!(names[0], "Billing");
+}
+
+#[test]
+fn swift_dart() {
     finds(
         "Sources/Invoice.swift",
         "protocol Payable { func pay() }\n\nclass Invoice: Payable {\n    func pay() {}\n}\n\nfunc issue() -> Invoice { Invoice() }\n",

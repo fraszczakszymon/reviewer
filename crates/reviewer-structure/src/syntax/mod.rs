@@ -2,6 +2,7 @@
 //! names they reference, import bindings, exports and module-level names. Everything later
 //! stages need, without keeping trees around.
 
+mod csharp;
 mod go;
 mod java;
 mod kotlin;
@@ -248,6 +249,7 @@ fn parse_with(lang: Lang, source: &str, tolerant: bool) -> Option<FileSyntax> {
         Lang::Go => go::extract(root, source),
         Lang::Java => java::extract(root, source),
         Lang::Kotlin => kotlin::extract(root, source),
+        Lang::CSharp => csharp::extract(root, source),
     })
 }
 
@@ -305,6 +307,11 @@ fn leading_start(node: Node, kinds: &[&str]) -> u32 {
         cur = prev.prev_named_sibling();
     }
     first
+}
+
+/// `s` without whitespace (`com . acme` is `com.acme`).
+fn compact(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 fn named_children(node: Node) -> Vec<Node> {
