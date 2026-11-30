@@ -12,6 +12,10 @@
 //! [`SourceProvider`]s for the rest of the repository at the revision and, optionally, at the
 //! base. Start at [`build_structure`].
 //!
+//! Python, TypeScript/TSX, JavaScript, Go, Java, Kotlin, C# and PHP are parsed (`syntax`, with
+//! each language's imports, packages or namespaces resolved in `resolve`); files in other
+//! languages are whole-file nodes.
+//!
 //! Precision is best-effort by design: resolution is syntactic (no type information), so
 //! calls through instances (`calc.compute()`), dynamic imports and runtime indirection are not
 //! seen; such code ends up in one-step threads.

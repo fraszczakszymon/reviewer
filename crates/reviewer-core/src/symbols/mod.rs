@@ -4,8 +4,8 @@
 //! clone, to read the code without following a PR (story 201): see [`CodeAt`].
 //!
 //! **Index.** Every source file at that commit in a language
-//! `reviewer_structure::definitions` knows (Python, TypeScript and JavaScript through the flow's
-//! parsers; Java, Kotlin, Go, Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell
+//! `reviewer_structure::definitions` knows (Python, TypeScript, JavaScript, Go, Java, Kotlin, C#
+//! and PHP through the flow's parsers; Rust, C, C++, Swift, Ruby, Scala, Dart, Elixir, Lua, shell
 //! and Terraform through their grammar's tags query), minus noise files and files over
 //! [`MAX_FILE_BYTES`], is read for its definitions: classes, functions, methods, React components
 //! and hooks, module-level variables and constants, class fields, interfaces, types, enums and
