@@ -20,6 +20,16 @@ npm run tauri build -- --debug --bundles app        # a debug Reviewer.app in ta
 
 Then register a repository: pick any local folder of it (the main clone or one of its worktrees). Reviewer never checks anything out or touches your working copies; the commits it fetches live under `refs/reviewer/` in your clone.
 
+## Releasing
+
+A release is a signed and notarized `Reviewer.dmg`, built by `scripts/release.sh` from a clean commit. Once per Mac you need:
+
+- a **Developer ID Application** certificate (with its private key) in the login keychain, from developer.apple.com → Certificates;
+- a notarization profile in the Keychain, from an app-specific password made on appleid.apple.com:
+  `xcrun notarytool store-credentials reviewer-notary --apple-id <Apple ID> --team-id <Team ID>`.
+
+Then `scripts/release.sh` builds the app signed with the Developer ID, notarizes and staples it, wraps it in `Reviewer.dmg` (signed, notarized and stapled too), checks both with `spctl`, and leaves the image in `target/release-dmg/<version>/`. Publish it as a GitHub release asset named `Reviewer.dmg`: the page links to `releases/latest/download/Reviewer.dmg`. The version comes from `src-tauri/tauri.conf.json`.
+
 ## Tests
 
 ```sh
