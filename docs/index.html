@@ -604,7 +604,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
       <div class="slot" aria-hidden="true">
         <div class="app offline" id="dp" data-w="440" data-max="1.05" style="height:520px"></div>
       </div>
-      <p class="caption">Written offline: two comments, a reply that resolves a thread and a 👍. Back online, one Publish sends them all.</p>
+      <p class="caption">Written offline: a reply that resolves a thread, a 👍 and two comments. Back online, one Publish sends them all.</p>
     </div>
   </div>
 </section>
@@ -1223,21 +1223,21 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   const PR3 = `Schedules [3/4]: API endpoints and the regenerated client <span>#3</span>`;
   dp.innerHTML = `
     <div class="dp-h"><b>Drafts</b><span class="c-muted tnum" style="font-size:12px" id="dp-n"></span></div>
-    <div class="dp-empty" id="dp-empty">No drafts. In a PR's Changes tab, hover a line and click +, or press <span class="kc">c</span>.</div>
     <div class="ob-h">${icon("plane", "i c-muted")}<b>Outbox</b><span class="c-muted tnum" id="ob-n"></span><span class="r">Sent with your next review</span></div>
     <div class="grp" style="border-bottom:1px solid rgb(var(--sp))">
       <div class="grp-h"><span class="t">${PR3}</span></div>
-      <div class="dc hide" data-d="2"><div class="dc-t"><span class="tag">Queued reply</span><span class="c-muted">and resolves the thread</span><span class="cb">Send now</span></div>
+      <div class="dc hide" data-d="0"><div class="dc-t"><span class="tag">Queued reply</span><span class="c-muted">and resolves the thread</span><span class="cb">Send now</span></div>
         <div class="ctx"><span class="mono">api.py:51</span> · An unknown day name raises a KeyError here…</div>
         <div class="body">The new revision answers it with a 400 that names the day.</div></div>
-      <div class="dc hide" data-d="3"><div class="dc-t"><span class="tag">Queued reaction</span><span class="c-muted">Adds your <span class="emo">👍</span></span><span class="cb">Send now</span></div>
+      <div class="dc hide" data-d="1"><div class="dc-t"><span class="tag">Queued reaction</span><span class="c-muted">Adds your <span class="emo">👍</span></span><span class="cb">Send now</span></div>
         <div class="ctx">On ana's comment on the PR: Rebased onto #2 and regenerated the client.</div></div>
     </div>
+    <div class="dp-empty" id="dp-empty">No drafts. In a PR's Changes tab, hover a line and click +, or press <span class="kc">c</span>.</div>
     <div class="grp">
       <div class="grp-h"><span class="t">${PR3}</span></div>
-      <div class="dc hide" data-d="0"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 29</span></div>
+      <div class="dc hide" data-d="2"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 29</span></div>
         <div class="body">Sorted by name this reads friday, monday, thursday. Sort the weekdays first?</div></div>
-      <div class="dc hide" data-d="1"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 59</span></div>
+      <div class="dc hide" data-d="3"><div class="dc-t"><span class="tag">Draft</span><span class="c-muted" style="font-weight:500">Line 59</span></div>
         <div class="body">Should <code>days</code> come from the query string, as the service takes it?</div></div>
     </div>
     <div class="dp-f"><span class="dot"></span><span id="dp-status">Offline</span></div>
@@ -1252,14 +1252,15 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     <div class="toast" id="dp-toast">${icon("check-circle")}Published to #3 as one review</div>
     <div class="keycast" id="dp-key">⌘↵</div>`;
   const cards = $$(".dc", dp).sort((a, b) => a.dataset.d - b.dataset.d);
-  // A group (and the outbox's header) shows once it holds a card; the count follows the drafts.
+  // Cards show in the panel's order, top to bottom: the outbox's two, then the two drafts. A group
+  // (and the outbox's header) shows once it holds a card; "No drafts" until the first draft.
   function dpShow(shown) {
     cards.forEach((c, i) => c.classList.toggle("hide", i >= shown));
     $$(".grp", dp).forEach((g) => g.classList.toggle("hide", $$(".dc", g).every((c) => c.classList.contains("hide"))));
-    $(".ob-h", dp).classList.toggle("hide", shown < 3);
-    $("#dp-n").textContent = String(Math.min(shown, 2));
-    $("#ob-n").textContent = String(Math.max(0, shown - 2));
-    $("#dp-empty").classList.toggle("show", shown === 0);
+    $(".ob-h", dp).classList.toggle("hide", shown < 1);
+    $("#ob-n").textContent = String(Math.min(shown, 2));
+    $("#dp-n").textContent = String(Math.max(0, shown - 2));
+    $("#dp-empty").classList.toggle("show", shown <= 2);
   }
   if (reduce) {
     dpShow(cards.length);
