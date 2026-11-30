@@ -320,6 +320,7 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .tag { border: 1px dashed rgb(var(--ac) / .7); border-radius: 4px; padding: 0 4px; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: rgb(var(--ac)); }
 .cb { margin-left: auto; height: 22px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 500; color: rgb(var(--ac)); transition: opacity .3s, color .3s; }
 .offline .cb { color: rgb(var(--ts)); opacity: .6; }
+.dc-t .emo { font-size: 13px; line-height: 1; }
 .dc .ctx { padding: 0 12px 4px; font-size: 11px; color: rgb(var(--tm)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dc .body { padding: 0 12px 8px; font-size: 13px; line-height: 18px; }
 .dp-f { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 16px; border-top: 1px solid rgb(var(--sp)); background: rgb(var(--w)); font-size: 11px; color: rgb(var(--tm)); }
@@ -598,9 +599,9 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     </div>
     <div class="reveal">
       <div class="slot" aria-hidden="true">
-        <div class="app offline" id="dp" data-w="440" data-max="1.05" style="height:420px"></div>
+        <div class="app offline" id="dp" data-w="440" data-max="1.05" style="height:520px"></div>
       </div>
-      <p class="caption">Written offline: two comments and a reply that resolves a thread. Back online, they go to GitHub as one review.</p>
+      <p class="caption">Written offline: two comments, a reply that resolves a thread and a 👍. Back online, one Publish sends them all.</p>
     </div>
   </div>
 </section>
@@ -1214,18 +1215,20 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     });
   }
 
-  // ════════ 04 Offline: two drafts and a queued reply on #3, then one review ════════
+  // ════════ 04 Offline: two drafts, a queued reply and a queued reaction on #3, then one Publish ════════
   const dp = $("#dp");
   const PR3 = `Schedules [3/4]: API endpoints and the regenerated client <span>#3</span>`;
   dp.innerHTML = `
     <div class="dp-h"><b>Drafts</b><span class="c-muted tnum" style="font-size:12px" id="dp-n"></span></div>
     <div class="dp-empty" id="dp-empty">No drafts. In a PR's Changes tab, hover a line and click +, or press <span class="kc">c</span>.</div>
-    <div class="ob-h">${icon("plane", "i c-muted")}<b>Outbox</b><span class="c-muted tnum">1</span><span class="r">Sent with your next review</span></div>
+    <div class="ob-h">${icon("plane", "i c-muted")}<b>Outbox</b><span class="c-muted tnum" id="ob-n"></span><span class="r">Sent with your next review</span></div>
     <div class="grp" style="border-bottom:1px solid rgb(var(--sp))">
       <div class="grp-h"><span class="t">${PR3}</span></div>
       <div class="dc hide" data-d="2"><div class="dc-t"><span class="tag">Queued reply</span><span class="c-muted">and resolves the thread</span><span class="cb">Send now</span></div>
         <div class="ctx"><span class="mono">api.py:51</span> · An unknown day name raises a KeyError here…</div>
         <div class="body">The new revision answers it with a 400 that names the day.</div></div>
+      <div class="dc hide" data-d="3"><div class="dc-t"><span class="tag">Queued reaction</span><span class="c-muted">Adds your <span class="emo">👍</span></span><span class="cb">Send now</span></div>
+        <div class="ctx">On ana's comment on the PR: Rebased onto #2 and regenerated the client.</div></div>
     </div>
     <div class="grp">
       <div class="grp-h"><span class="t">${PR3}</span></div>
@@ -1239,7 +1242,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
       <div class="dlg-h"><h4>Review <span class="c-muted">#3</span></h4></div>
       <div class="dlg-b">
         <div class="opts"><span class="opt on"><i></i>Comment</span><span class="opt"><i></i>Approve</span><span class="opt"><i></i>Request changes</span></div>
-        <div class="c-muted" style="font-size:12px">2 comments, and 1 reply that resolves its thread</div>
+        <div class="c-muted" style="font-size:12px">2 comments · 1 reply, 1 resolve, 1 reaction</div>
       </div>
       <div class="dlg-f"><span class="b2">Cancel</span><span class="b2 pri" id="dp-pub">Publish</span></div>
     </div></div>
@@ -1252,10 +1255,11 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     $$(".grp", dp).forEach((g) => g.classList.toggle("hide", $$(".dc", g).every((c) => c.classList.contains("hide"))));
     $(".ob-h", dp).classList.toggle("hide", shown < 3);
     $("#dp-n").textContent = String(Math.min(shown, 2));
+    $("#ob-n").textContent = String(Math.max(0, shown - 2));
     $("#dp-empty").classList.toggle("show", shown === 0);
   }
   if (reduce) {
-    dpShow(3);
+    dpShow(cards.length);
   } else {
     loop(dp, async () => {
       dp.classList.add("offline");
