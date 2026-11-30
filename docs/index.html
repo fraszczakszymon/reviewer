@@ -84,6 +84,7 @@ h1 .grad { background: linear-gradient(100deg, #9cc2ff, #c7a8ff 55%, #8ee3b0); -
 .btn:hover { text-decoration: none; background: rgba(255,255,255,0.08); transform: translateY(-1px); }
 .btn.primary { background: var(--accent); border-color: transparent; color: #fff; box-shadow: 0 8px 30px -8px rgba(61,139,255,.7); }
 .btn.primary:hover { background: #2f7cf0; }
+.dl-note { margin: 12px 0 0; font-size: 13px; color: var(--subtle); }
 .meta { margin-top: 22px; font-size: 13px; color: var(--subtle); display: flex; gap: 16px; flex-wrap: wrap; }
 
 /* ── Sections ────────────────────────────────────────────────────── */
@@ -386,6 +387,14 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 60px; color: var(--s
 footer .row2 { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; }
 footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: middle; }
 
+/* Requirements */
+.req-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
+.req { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: rgba(255,255,255,.02); }
+.req b { display: block; margin-bottom: 6px; font-size: 15px; }
+.req span { font-size: 14px; color: var(--muted); }
+.req-notes { margin: 22px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; color: var(--muted); font-size: 14px; }
+.req-notes b { color: var(--fg); font-weight: 600; }
+
 /* Reveal on scroll */
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s ease, transform .8s ease; }
 .reveal.in { opacity: 1; transform: none; }
@@ -395,10 +404,12 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   .feature-grid.flip > :first-child { order: 0; }
   nav .links { display: none; }
   .shield-grid { grid-template-columns: 1fr; }
+  .req-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
   .wrap { padding: 0 16px; }
   .speed { grid-template-columns: 1fr; }
+  .req-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -442,6 +453,7 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <a href="#reading">Keyboard</a>
       <a href="#stacks">Stacks</a>
       <a href="#safety">Safety</a>
+      <a href="#requirements">Requirements</a>
     </div>
   </nav>
 
@@ -451,14 +463,16 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
       <h1>Review GitHub pull requests <span class="grad">hunk by hunk</span></h1>
       <p class="lede">Reviewer is a macOS app for reviewing GitHub pull requests offline. It orders a change by what depends on what, remembers every hunk you've viewed across rebases, and keeps your comments as drafts until you publish them.</p>
       <div class="cta">
-        <a class="btn primary" href="#guided">See what it does
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>
+        <a class="btn primary" href="https://github.com/fraszczakszymon/reviewer/releases/latest/download/Reviewer.dmg">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
+          Download for macOS
         </a>
         <a class="btn" href="https://github.com/fraszczakszymon/reviewer">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>
           GitHub
         </a>
       </div>
+      <p class="dl-note">Reviewer.dmg, for Macs with Apple Silicon. <a href="#requirements">What it needs</a></p>
       <div class="meta"><span>Rust + Tauri, native and fast</span><span>Your <code>gh</code> login or a Keychain token</span><span>No telemetry</span></div>
     </div>
 
@@ -677,11 +691,35 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
   </div>
 </section>
 
+<!-- Requirements -->
+<section class="feature" id="requirements">
+  <div class="wrap reveal">
+    <h2>Requirements</h2>
+    <p class="lead">Reviewer runs on your Mac and works in the clones you already have.</p>
+    <div class="req-grid">
+      <div class="req"><b>A Mac with Apple Silicon</b><span>macOS 11 or later.</span></div>
+      <div class="req"><b>git 2.40 or later</b><span>On your shell's PATH: from Homebrew (<code>brew install git</code>) or Xcode's Command Line Tools (<code>xcode-select --install</code>).</span></div>
+      <div class="req"><b>A local clone of each repository</b><span>With a github.com remote. PRs are fetched into it with your own git credentials (an SSH key or a credential helper); nothing is ever checked out.</span></div>
+      <div class="req"><b>Access to GitHub</b><span>The GitHub CLI, logged in (<code>gh auth login</code>), or a fine-grained personal access token kept in the Keychain. github.com only, not GitHub Enterprise.</span></div>
+    </div>
+    <ul class="req-notes">
+      <li><b>Optional:</b> an Anthropic API key, for the Guided view's LLM notes. Each run shows its cost before it starts.</li>
+      <li><b>Languages:</b> any language reads as a diff. The Guided view's reading order is built from Python, TypeScript and JavaScript; <span class="kbd">⌘O</span> finds symbols in those and 16 more, from Go and Rust to Swift and HCL.</li>
+    </ul>
+    <div class="cta" style="margin-top:28px">
+      <a class="btn primary" href="https://github.com/fraszczakszymon/reviewer/releases/latest/download/Reviewer.dmg">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>
+        Download Reviewer.dmg
+      </a>
+    </div>
+  </div>
+</section>
+
 <footer>
   <div class="wrap row2">
     <span><img src="assets/icon.png" alt=""> Reviewer</span>
-    <span>A personal, offline-first macOS app for GitHub pull request reviews.</span>
-    <span style="margin-left:auto"><a href="https://github.com/fraszczakszymon/reviewer">GitHub</a> · <a href="https://github.com/fraszczakszymon/reviewer/blob/main/docs/beyond-github.md">Everything beyond GitHub</a></span>
+    <span>An offline-first macOS app for GitHub pull request reviews, by Szymon Fraszczak.</span>
+    <span style="margin-left:auto"><a href="https://github.com/fraszczakszymon/reviewer">GitHub</a> · <a href="https://github.com/fraszczakszymon/reviewer/blob/main/LICENSE">MIT License</a></span>
   </div>
 </footer>
 
