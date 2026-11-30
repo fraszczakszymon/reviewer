@@ -17,7 +17,6 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 | `crates/reviewer-github` | Operation catalog (single source of truth), `Transport` trait (graphql / rest), `gh` CLI transport, typed client (one method per catalog operation), `FakeGitHub` at typed-operation level that records writes, response parsing. |
 | `crates/reviewer-core` | The **core service API**: everything the UI can do, as plain Rust. Storage (SQLite), repository registry, follow/unfollow, review state, drafts, sync, publisher… It composes the other crates. Tests drive this API in-process. |
 | `crates/reviewer-structure` | M3: tree-sitter parsing (Python, TS/TSX) on both sides of a change, symbol nodes, edges (references, containment, inheritance, old-side references), and the generic Guided flow (concepts, threads, adoption groups, removals, compositions, test placement). No layer rules or naming conventions. |
-| `crates/reviewer-llm` | M4: Anthropic Messages API client (raw HTTPS), ordering-run schema and validation, pricing table and cost calculation, fake provider. |
 | `src-tauri` | Thin Tauri shell: PATH enrichment, Tauri commands that call `reviewer-core`, Keychain access, window setup. No business logic. |
 | `src/`, `index.html`, `package.json`, Vite/Tailwind config | React UI. A thin client over the Tauri commands. |
 
@@ -29,7 +28,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 - **Shared dependency versions** live in the root `[workspace.dependencies]`; crate-specific dependencies go in the crate's own `Cargo.toml`.
 - **Hashing:** SHA-256, hex-encoded.
 - **Never touch the user's working copy.** No checkout, no changes to HEAD, index or branches of any worktree. App refs live only under `refs/reviewer/`.
-- **Secrets** (PAT, Anthropic key) only in the macOS Keychain, never in SQLite or logs.
+- **Secrets** (the PAT) only in the macOS Keychain, never in SQLite or logs.
 - **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags (assignees, catalog W9, are the one exception). Only catalog operations reach GitHub.
 
 ## Core wiring (how the crates come together)
@@ -46,7 +45,6 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 - Test external behaviour through public APIs (for `reviewer-core`, the core service API) and assert on what a user would see or what was sent to GitHub, not on internals.
 - **Git is never mocked**: use `reviewer-testkit` fixture repos with real `git`.
 - **GitHub is faked at the typed-operation level** (`FakeGitHub`); transport parsing is covered by contract tests on recorded responses.
-- **The LLM is faked** in behaviour tests; the HTTP client has recorded-response contract tests.
 - Tests make no network calls. Live checks, if any, are `#[ignore]` and opt-in.
 - **Privacy:** fixtures and recorded responses must never contain data from the user's private or work repositories (logins, emails, org names, code). Synthesize them, or record from a public repository and sanitize.
 - `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` must pass before you finish.
