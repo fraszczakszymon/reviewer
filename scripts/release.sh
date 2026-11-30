@@ -53,7 +53,9 @@ step "Building Reviewer.app, signed"
 rm -rf "$OUT" && mkdir -p "$OUT"
 APPLE_SIGNING_IDENTITY="$IDENTITY" npm run tauri build -- --bundles app
 codesign --verify --deep --strict --verbose=2 "$APP"
-codesign -dv "$APP" 2>&1 | grep -q "flags=.*runtime" || die "the app isn't signed with the hardened runtime"
+# Read into a variable: piping into `grep -q` would cut codesign off and fail under pipefail.
+signature=$(codesign -dv "$APP" 2>&1)
+[[ "$signature" == *"(runtime)"* ]] || die "the app isn't signed with the hardened runtime"
 
 step "Notarizing Reviewer.app"
 ditto -c -k --keepParent "$APP" "$OUT/Reviewer.zip"
