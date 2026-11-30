@@ -15,9 +15,9 @@
 //!   (queued replies, resolve actions and comments).
 //!
 //! What stays: following it (refs, revisions, the pinned revision), what came from GitHub
-//! (details, conversation, review threads), a pending review adopted from github.com (its
-//! imported comments that were cleared aren't imported again), and LLM runs, whose usage is
-//! history. Works for a PR that isn't followed: what it has left is the blocks viewed in it.
+//! (details, conversation, review threads), and a pending review adopted from github.com (its
+//! imported comments that were cleared aren't imported again). Works for a PR that isn't
+//! followed: what it has left is the blocks viewed in it.
 
 use std::sync::Arc;
 

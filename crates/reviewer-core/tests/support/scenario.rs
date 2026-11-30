@@ -11,7 +11,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use reviewer_core::{Core, CoreConfig, Repository, RepositoryId, SharedLlm, ToolEnv};
+use reviewer_core::{Core, CoreConfig, Repository, RepositoryId, ToolEnv};
 use reviewer_github::fake::{FakeGitHub, NewPullRequest};
 use reviewer_github::{PrRef, RepoRef};
 use reviewer_testkit::Fixture;
@@ -104,18 +104,6 @@ esac
             .tools(self.tools())
             .github(Arc::new(self.github.clone()));
         let core = Core::open(customize(config)).expect("open core");
-        self.github.set_write_observer(core.audit_observer());
-        core
-    }
-
-    /// Opens the core with an LLM provider, as the app does once an Anthropic key is set. Tests
-    /// pass a `FakeProvider`: they never reach the real API.
-    pub fn open_core_with_llm(&self, llm: SharedLlm) -> Core {
-        let config = CoreConfig::new(self.data.path())
-            .tools(self.tools())
-            .github(Arc::new(self.github.clone()))
-            .llm(llm);
-        let core = Core::open(config).expect("open core");
         self.github.set_write_observer(core.audit_observer());
         core
     }

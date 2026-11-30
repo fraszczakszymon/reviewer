@@ -24,8 +24,7 @@
 //!   badge), [`publisher`] (publishing drafts as one GitHub review), [`audit`] (the local log of
 //!   every GitHub write), [`outbox`] (queued replies, resolve actions and top-level comments,
 //!   sent with the review or right away), [`adopt`] (your pending review on github.com, imported
-//!   as drafts and queued replies, and replaced when publishing), [`llm`] (LLM settings, pricing
-//!   and the cost ledger), [`ordering`] (ordering runs, stale orderings and follow-up questions).
+//!   as drafts and queued replies, and replaced when publishing).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -52,8 +51,6 @@ pub mod error;
 pub mod find;
 pub mod follow;
 pub mod github;
-pub mod llm;
-pub mod ordering;
 pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
@@ -103,13 +100,6 @@ pub use error::{CoreError, ErrorMessage, Result};
 pub use find::{FindRequest, FindResult, FoundFile, FoundLine};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
-pub use llm::{
-    LlmKeyRecord, LlmSettings, PrLlmCost, SharedLlm, UsageGroup, UsageReport, UsageRun, UsageTotals,
-};
-pub use ordering::{
-    FollowUp, FollowUpCostEstimate, FollowUpTarget, LlmCall, OrderingCostEstimate, OrderingLayer,
-    OrderingLayerKind, OrderingNode, OrderingRevision, PrOrdering,
-};
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
     PullRequestOutbox, ReactionSubject, ReactionSubjectKind, SentNow, ThreadAction,
@@ -160,7 +150,6 @@ pub struct CoreConfig {
     github: Option<SharedGitHub>,
     avatar_fetcher: Option<Arc<dyn AvatarFetcher>>,
     attachment_fetcher: Option<Arc<dyn AttachmentFetcher>>,
-    llm: Option<SharedLlm>,
 }
 
 /// The GitHub client the core uses: the `gh` CLI client in the app, `FakeGitHub` in tests.
@@ -180,7 +169,6 @@ impl std::fmt::Debug for CoreConfig {
                 "attachment_fetcher",
                 &self.attachment_fetcher.as_ref().map(|_| "custom"),
             )
-            .field("llm", &self.llm.as_ref().map(|_| "custom"))
             .finish()
     }
 }
@@ -194,16 +182,7 @@ impl CoreConfig {
             github: None,
             avatar_fetcher: None,
             attachment_fetcher: None,
-            llm: None,
         }
-    }
-
-    /// The LLM provider. `None` (the default) means no Anthropic key is set. The app builds an
-    /// `AnthropicProvider` from the Keychain key and swaps it with [`Core::set_llm_provider`]
-    /// when the key changes; tests pass a `FakeProvider`.
-    pub fn llm(mut self, llm: SharedLlm) -> Self {
-        self.llm = Some(llm);
-        self
     }
 
     /// What downloads avatar images. Defaults to [`HttpAvatarFetcher`]; tests pass a stub.
@@ -258,10 +237,6 @@ pub struct Core {
     symbols: symbols::SymbolIndexCache,
     /// Keeps publishes and "Send now" from overlapping (see [`publisher`], [`outbox`]).
     publish_lock: Mutex<()>,
-    /// The LLM provider, if a key is set (see [`llm`]).
-    llm: std::sync::RwLock<Option<SharedLlm>>,
-    /// PRs with an ordering run in flight (see [`ordering`]).
-    ordering_runs: ordering::RunGuard,
     /// Who can be assigned, per repository, for this session (see [`assignees`]).
     assignables: assignees::AssignableCache,
 }
@@ -298,8 +273,6 @@ impl Core {
             structures: structure::StructureCache::default(),
             symbols: symbols::SymbolIndexCache::default(),
             publish_lock: Mutex::new(()),
-            llm: std::sync::RwLock::new(config.llm),
-            ordering_runs: ordering::RunGuard::default(),
             assignables: assignees::AssignableCache::default(),
         })
     }

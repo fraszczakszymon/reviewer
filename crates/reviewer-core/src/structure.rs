@@ -1,7 +1,7 @@
 //! The Guided view's structure (spec: user stories 147–160; Implementation Decisions ›
 //! Structure engine): a followed PR's revision arranged into the Guided flow's sections, each
 //! grouped into modules, files and nodes, by `reviewer-structure`, built offline from the
-//! revision's diff and git blobs, without any LLM.
+//! revision's diff and git blobs.
 //!
 //! - **Input.** Every changed file of the revision's diff (the normal one, shared with the diff
 //!   viewer and review state through the diff cache) becomes an engine `ChangedFile`:

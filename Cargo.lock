@@ -3696,7 +3696,6 @@ dependencies = [
  "reviewer-anchor",
  "reviewer-git",
  "reviewer-github",
- "reviewer-llm",
  "reviewer-structure",
  "reviewer-testkit",
  "rusqlite",
