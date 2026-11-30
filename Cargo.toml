@@ -23,4 +23,3 @@ reviewer-git = { path = "crates/reviewer-git" }
 reviewer-testkit = { path = "crates/reviewer-testkit" }
 reviewer-github = { path = "crates/reviewer-github" }
 reviewer-structure = { path = "crates/reviewer-structure" }
-reviewer-llm = { path = "crates/reviewer-llm" }

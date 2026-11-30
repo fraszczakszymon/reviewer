@@ -1,5 +1,5 @@
 //! Noise files: generated files, lockfiles, snapshots and minified files that
-//! are collapsed into a single change block and left out of LLM input.
+//! are collapsed into a single change block.
 //!
 //! A path is noise when, in this order:
 //!
