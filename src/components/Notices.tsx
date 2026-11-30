@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import type { Environment, GitHubStatus } from "../lib/core";
+import { useGithubAccess } from "../lib/githubAccess";
 import { CloseIcon, WarningIcon } from "./icons";
 import { IconButton, RichText } from "./ui";
 
@@ -35,7 +36,8 @@ export function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: () => 
 
 /**
  * Persistent warning when `git` or `gh` can't be found on the user's shell PATH, or `gh` isn't
- * logged in. Being offline isn't a warning: the app is built for it.
+ * logged in (`gh` only while Reviewer uses it, not with a personal access token). Being offline
+ * isn't a warning: the app is built for it.
  */
 export function ToolWarnings({
   environment,
@@ -44,7 +46,14 @@ export function ToolWarnings({
   environment: Environment | null;
   githubStatus: GitHubStatus | null;
 }) {
-  const missing = environment ? [environment.git, environment.gh].filter((t) => !t.path) : [];
+  // With a personal access token, `gh` isn't used: its absence is nothing to warn about.
+  const access = useGithubAccess();
+  const tools = environment
+    ? access?.mode === "pat"
+      ? [environment.git]
+      : [environment.git, environment.gh]
+    : [];
+  const missing = tools.filter((t) => !t.path);
   const signInProblem =
     githubStatus?.state === "notAuthenticated" || githubStatus?.state === "error"
       ? githubStatus.message

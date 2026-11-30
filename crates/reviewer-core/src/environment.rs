@@ -36,7 +36,7 @@ impl Core {
             ),
             gh: self.tool_status(
                 "gh",
-                "Reviewer talks to GitHub through the GitHub CLI. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer.",
+                "Reviewer talks to GitHub through the GitHub CLI. Install it with `brew install gh`, run `gh auth login`, then restart Reviewer. Or use a personal access token instead (Settings › GitHub access).",
             ),
             search_path: self
                 .tools
