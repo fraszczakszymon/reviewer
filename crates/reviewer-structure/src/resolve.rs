@@ -276,7 +276,8 @@ type NamespaceFiles = HashMap<String, Vec<String>>;
 /// The files of a package or namespace, and what they define at the top.
 #[derive(Default)]
 struct Scope {
-    /// Every symbol (qualified) → the first file, by path, defining it.
+    /// Every symbol (qualified) → the file defining it: the one named after it if several do
+    /// (a C# partial class), else the first by path.
     symbols: HashMap<String, String>,
     /// Top-level names that aren't symbols → the first file defining them.
     names: HashMap<String, String>,
