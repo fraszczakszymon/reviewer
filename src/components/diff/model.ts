@@ -156,10 +156,17 @@ interface HunkLayout {
  * A hunk's id in keys: where it starts. Not its index: the same file can be laid out with other
  * hunks (a Guided card's own, or its whole file in full), and keys must not name another hunk's
  * rows there (the highlighter caches by them; the stream keeps its place by them). A hunk showing
- * what changed since you viewed it (`since.ts`) has other lines than the PR's: `s` sets it apart.
+ * what changed since you viewed it (`since.ts`) has other lines than the PR's: `s` sets its lines
+ * apart. Its header row keeps `hunkPlace`'s key in both modes: it's the same hunk, and one hunk at
+ * a time keeps showing a hunk by that key, so ⌥ (or viewing it) mustn't lose it.
  */
 function hunkId(hunk: DiffHunk): string {
-  return `${hunk.oldStart}.${hunk.newStart}${isSinceHunk(hunk) ? "s" : ""}`;
+  return `${hunkPlace(hunk)}${isSinceHunk(hunk) ? "s" : ""}`;
+}
+
+/** Where a hunk starts: its header row's key, whatever lines it shows. */
+function hunkPlace(hunk: DiffHunk): string {
+  return `${hunk.oldStart}.${hunk.newStart}`;
 }
 
 /** Hunk lines grouped per side for highlighting: context and added lines read as the new file,
@@ -286,7 +293,7 @@ export function buildModel(
       stops.push({ file: fileIndex, hunk: hunkIndex, row: rows.length });
       rows.push({
         type: "hunk",
-        key: `${fileIndex}h${hunkId(hunk)}`,
+        key: `${fileIndex}h${hunkPlace(hunk)}`,
         file: fileIndex,
         hunk: hunkIndex,
         ...(full ? { compact: true } : {}),
