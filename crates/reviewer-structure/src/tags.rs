@@ -1,10 +1,11 @@
-//! Definitions in the languages the flow doesn't parse (story 198): Kotlin, Rust, C, C++, C#,
-//! Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the symbol
-//! index only. The languages the flow parses (`syntax`) give their definitions from there.
+//! Definitions in the languages the flow doesn't parse (story 198): Rust, C, C++, C#, Swift,
+//! Ruby, PHP, Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the symbol index
+//! only. The languages the flow parses (`syntax`) give their definitions from there.
 //!
 //! Each language runs a tree-sitter **tags query**, the one its grammar ships (GitHub's code
 //! navigation uses the same), plus a few patterns of ours for what it leaves out (C# enums,
-//! records and properties), or one of ours where the grammar ships none (Kotlin, Scala, shell). A definition inside a class-like one (or a module or namespace) is named after it
+//! records and properties), or one of ours where the grammar ships none (Scala, shell). A
+//! definition inside a class-like one (or a module or namespace) is named after it
 //! (`Invoice.total`); a function in a class is a method; a Rust `impl` names its functions after
 //! its type. HCL has no query: its blocks are named as Terraform addresses
 //! (`aws_s3_bucket.logs`, `module.vpc`, `var.region`).
@@ -18,7 +19,6 @@ use crate::definitions::{Definition, DefinitionKind};
 /// The languages read with a tags query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TagLang {
-    Kotlin,
     Rust,
     C,
     Cpp,
@@ -34,8 +34,7 @@ pub(crate) enum TagLang {
     Hcl,
 }
 
-const ALL: [TagLang; 14] = [
-    TagLang::Kotlin,
+const ALL: [TagLang; 13] = [
     TagLang::Rust,
     TagLang::C,
     TagLang::Cpp,
@@ -57,15 +56,6 @@ const CSHARP_EXTRA: &str = r#"
 (record_declaration name: (identifier) @name) @definition.class
 (property_declaration name: (identifier) @name) @definition.property
 (delegate_declaration name: (identifier) @name) @definition.type
-"#;
-
-const KOTLIN: &str = r#"
-(class_declaration name: (identifier) @name) @definition.class
-(object_declaration name: (identifier) @name) @definition.object
-(companion_object name: (identifier) @name) @definition.object
-(function_declaration name: (identifier) @name) @definition.function
-(property_declaration (variable_declaration (identifier) @name)) @definition.property
-(type_alias type: (identifier) @name) @definition.type
 "#;
 
 /// The definitions of the grammar's own `queries/tags.scm` (its crate doesn't export it).
@@ -97,7 +87,6 @@ impl TagLang {
             .rsplit_once('.')
             .map(|(_, ext)| ext.to_ascii_lowercase())?;
         Some(match ext.as_str() {
-            "kt" | "kts" => TagLang::Kotlin,
             "rs" => TagLang::Rust,
             "c" => TagLang::C,
             // Headers: C++ reads C's too.
@@ -122,7 +111,6 @@ impl TagLang {
 
     fn grammar(self) -> Language {
         match self {
-            TagLang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
             TagLang::Rust => tree_sitter_rust::LANGUAGE.into(),
             TagLang::C => tree_sitter_c::LANGUAGE.into(),
             TagLang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
@@ -142,7 +130,6 @@ impl TagLang {
     /// The grammar's tags query and ours; `None` for HCL (read without a query).
     fn queries(self) -> Option<(&'static str, &'static str)> {
         Some(match self {
-            TagLang::Kotlin => (KOTLIN, ""),
             TagLang::Rust => (tree_sitter_rust::TAGS_QUERY, ""),
             TagLang::C => (tree_sitter_c::TAGS_QUERY, ""),
             TagLang::Cpp => (tree_sitter_cpp::TAGS_QUERY, ""),

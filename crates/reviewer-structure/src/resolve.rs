@@ -13,16 +13,20 @@
 //!   resolves into that directory's files (test files left out); dot imports likewise. Names of
 //!   the same package resolve across its files without an import, and so does a method of the
 //!   receiver's type in another file. Calls through interfaces and other values aren't seen.
-//! - **Java:** a package is the directories whose path ends with it (`com/acme/billing` under
-//!   any source root, `src/main/java` and `src/test/java` alike), files checked against their
-//!   `package`. Imports name a type or a static member by its fully qualified name, resolved by
-//!   trying the longest package first (`com.acme.Invoice.Line` is the nested `Invoice.Line`);
-//!   `.*` imports (static too) and fully qualified names in code resolve the same way. Names of
-//!   the same package need no import, and a bare name in a class can be a member of it or of a
-//!   class around it (an implicit `this`). Inherited members called without `this`, and calls
-//!   through instances, aren't seen.
+//! - **Java and Kotlin** (one another's too): a package is the directories whose path ends
+//!   with it (`com/acme/billing` under any source root, `src/main/java` and `src/test/kotlin`
+//!   alike; for Kotlin, which may leave a common root package out of its directories, else
+//!   those ending with its last segments), files checked against their `package`. Imports name
+//!   a type, a member or a Kotlin top-level declaration by its fully qualified name, resolved
+//!   by trying the longest package first (`com.acme.Invoice.Line` is the nested
+//!   `Invoice.Line`); Kotlin aliases bind it to another name. `.*` imports (static too) and
+//!   fully qualified names in code resolve the same way. Names of the same package need no
+//!   import, and a bare name in a class can be a member of it or of a class around it (an
+//!   implicit `this`). Inherited members called without `this`, extension functions called on
+//!   a value, and calls through instances aren't seen.
 //!
-//! A Go or Java package is a [`Scope`]: the files of a package, and what they define at the top.
+//! A Go, Java or Kotlin package is a [`Scope`]: the files of a package, and what they define at
+//! the top.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -243,7 +247,7 @@ enum ScopeKey {
         dir: String,
         package: Option<String>,
     },
-    /// A Java package (dotted).
+    /// A Java and Kotlin package (dotted).
     Jvm(String),
 }
 
@@ -450,7 +454,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             let package = ScopeKey::Go { dir, package: None };
             return Ok(self.scope(package)?.lookup(name, rest));
         }
-        if lang == Lang::Java {
+        if lang.is_jvm() {
             let qualified: Vec<String> = binding
                 .spec
                 .split('.')
@@ -690,7 +694,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 }
                 Ok(None)
             }
-            Lang::Java => {
+            Lang::Java | Lang::Kotlin => {
                 let own = ScopeKey::Jvm(syn.package.clone().unwrap_or_default());
                 if let Some(found) = self.scope(own)?.lookup(head, rest) {
                     return Ok(Some(found));
@@ -746,13 +750,7 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
                 .filter(|f| f.ends_with(".go"))
                 .collect(),
             ScopeKey::Jvm(package) if package.is_empty() => Vec::new(),
-            ScopeKey::Jvm(package) => self
-                .index
-                .dirs_ending_with(&package.replace('.', "/"))
-                .iter()
-                .flat_map(|dir| self.index.files_in(dir))
-                .filter(|f| f.ends_with(".java"))
-                .collect(),
+            ScopeKey::Jvm(package) => self.jvm_package_files(package),
         };
         let mut scope = Scope::default();
         for file in candidates {
@@ -787,6 +785,32 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
         let scope = Rc::new(scope);
         self.scopes.borrow_mut().insert(key, Rc::clone(&scope));
         Ok(scope)
+    }
+
+    /// The Java and Kotlin files that may declare `package`: those in the directories whose path
+    /// ends with it. Without such a directory, Kotlin files in the directories ending with its
+    /// last segments (Kotlin leaves a common root package out of its directories).
+    fn jvm_package_files(&self, package: &str) -> Vec<String> {
+        let path = package.replace('.', "/");
+        let in_dirs = |dirs: Vec<String>, extensions: &[&str]| -> Vec<String> {
+            dirs.iter()
+                .flat_map(|dir| self.index.files_in(dir))
+                .filter(|f| extensions.iter().any(|e| f.ends_with(e)))
+                .collect()
+        };
+        let dirs = self.index.dirs_ending_with(&path);
+        if !dirs.is_empty() {
+            return in_dirs(dirs, &[".java", ".kt", ".kts"]);
+        }
+        let mut suffix = path.as_str();
+        while let Some((_, shorter)) = suffix.split_once('/') {
+            let dirs = self.index.dirs_ending_with(shorter);
+            if !dirs.is_empty() {
+                return in_dirs(dirs, &[".kt"]);
+            }
+            suffix = shorter;
+        }
+        Vec::new()
     }
 
     /// The directory of the Go package imported as `import`, through the `go.mod` whose module

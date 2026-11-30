@@ -7,13 +7,13 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::{
-    FileSyntax, ImportBinding, ImportStmt, NameDef, NameKind, RefRules, SymbolDef, SymbolKind,
-    collect_refs, end_line, leading_start, start_line, text,
+    FileSyntax, ImportBinding, ImportStmt, Member, NameDef, NameKind, RefRules, SymbolDef,
+    SymbolKind, collect_refs, end_line, leading_start, start_line, text,
 };
 use crate::lang::Lang;
 
 const RULES: RefRules = RefRules {
-    chains: &[("attribute", "attribute")],
+    chains: &[("attribute", Member::Field("attribute"))],
     members: &[],
     names: &["identifier"],
     is_binding: |parent, field| {

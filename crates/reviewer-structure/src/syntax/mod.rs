@@ -4,6 +4,7 @@
 
 mod go;
 mod java;
+mod kotlin;
 mod python;
 mod typescript;
 
@@ -238,7 +239,7 @@ fn parse_with(lang: Lang, source: &str, tolerant: bool) -> Option<FileSyntax> {
     parser.set_language(&lang.grammar()).ok()?;
     let tree = parser.parse(source, None)?;
     let root = tree.root_node();
-    if root.has_error() && !tolerant {
+    if root.has_error() && !tolerant && !only_quirks(root, lang) {
         return None;
     }
     Some(match lang {
@@ -246,7 +247,30 @@ fn parse_with(lang: Lang, source: &str, tolerant: bool) -> Option<FileSyntax> {
         Lang::TypeScript | Lang::Tsx => typescript::extract(root, source, lang),
         Lang::Go => go::extract(root, source),
         Lang::Java => java::extract(root, source),
+        Lang::Kotlin => kotlin::extract(root, source),
     })
+}
+
+/// Whether every error in the tree is a grammar quirk that leaves it intact: kotlin-ng (1.1)
+/// wants a separator before the `}` of a one-line class body (`object Keys { val A = 1 }`).
+fn only_quirks(root: Node, lang: Lang) -> bool {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.is_error() {
+            return false;
+        }
+        if node.is_missing() {
+            if !(lang == Lang::Kotlin && node.kind() == "_class_member_semi") {
+                return false;
+            }
+            continue;
+        }
+        if node.has_error() {
+            let mut cursor = node.walk();
+            stack.extend(node.children(&mut cursor));
+        }
+    }
+    true
 }
 
 // --- helpers shared by the extractors -----------------------------------------------------
@@ -333,11 +357,21 @@ fn contains_kind(node: Node, kinds: &[&str]) -> bool {
     false
 }
 
+/// Where a chain node keeps its member's name, left out when the chain isn't a plain one.
+#[derive(Clone, Copy)]
+enum Member {
+    /// In this field.
+    Field(&'static str),
+    /// The last named child (Kotlin's `a().b`).
+    Last,
+    /// Nowhere apart: every child is read (Kotlin's `List<Line>`).
+    Nowhere,
+}
+
 /// Language-specific rules for collecting references.
 struct RefRules {
-    /// Node kinds that may form a dotted chain, with the field holding the member name (`""`:
-    /// the last named child).
-    chains: &'static [(&'static str, &'static str)],
+    /// Node kinds that may form a dotted chain, with where they keep the member name.
+    chains: &'static [(&'static str, Member)],
     /// Node kinds naming a member of an object held in another field, as `(kind, object field,
     /// member field)` (Java's `a.b.call()`): the object's chain plus the member, when the object
     /// is a plain chain (or absent: the member alone).
@@ -363,15 +397,15 @@ fn collect_refs(root: Node, src: &str, rules: &RefRules, skip: &HashSet<usize>) 
         let kind = node.kind();
         // Children already part of a reference (a member's name, its object).
         let mut left_out: Vec<usize> = Vec::new();
-        if let Some((_, f)) = rules.chains.iter().find(|(k, _)| *k == kind) {
+        if let Some((_, member)) = rules.chains.iter().find(|(k, _)| *k == kind) {
             if let Some(chain) = (rules.split)(text(node, src)) {
                 out.push(Ref(chain));
                 continue;
             }
-            let member = if f.is_empty() {
-                node.named_child(node.named_child_count().saturating_sub(1))
-            } else {
-                node.child_by_field_name(f)
+            let member = match member {
+                Member::Field(field) => node.child_by_field_name(field),
+                Member::Last => node.named_child(node.named_child_count().saturating_sub(1)),
+                Member::Nowhere => None,
             };
             left_out.extend(member.map(|m| m.id()));
         }

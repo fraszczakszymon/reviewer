@@ -9,16 +9,16 @@ use std::collections::HashSet;
 use tree_sitter::Node;
 
 use super::{
-    ExportDef, FileSyntax, ImportBinding, ImportStmt, NameDef, NameKind, RefRules, SymbolDef,
-    SymbolKind, collect_refs, contains_kind, end_line, leading_start, start_line, text,
+    ExportDef, FileSyntax, ImportBinding, ImportStmt, Member, NameDef, NameKind, RefRules,
+    SymbolDef, SymbolKind, collect_refs, contains_kind, end_line, leading_start, start_line, text,
 };
 use crate::lang::Lang;
 
 const RULES: RefRules = RefRules {
     chains: &[
-        ("member_expression", "property"),
-        ("nested_type_identifier", "name"),
-        ("nested_identifier", "name"),
+        ("member_expression", Member::Field("property")),
+        ("nested_type_identifier", Member::Field("name")),
+        ("nested_identifier", Member::Field("name")),
     ],
     members: &[],
     names: &[

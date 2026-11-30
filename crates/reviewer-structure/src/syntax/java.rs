@@ -6,16 +6,16 @@
 use tree_sitter::Node;
 
 use super::{
-    Builder, FileSyntax, ImportBinding, ImportStmt, NameKind, Ref, RefRules, SymbolKind, end_line,
-    named_children, start_line,
+    Builder, FileSyntax, ImportBinding, ImportStmt, Member, NameKind, Ref, RefRules, SymbolKind,
+    end_line, named_children, start_line,
 };
 use crate::lang::Lang;
 
 const RULES: RefRules = RefRules {
     chains: &[
-        ("field_access", "field"),
-        ("scoped_type_identifier", ""),
-        ("scoped_identifier", "name"),
+        ("field_access", Member::Field("field")),
+        ("scoped_type_identifier", Member::Last),
+        ("scoped_identifier", Member::Field("name")),
     ],
     members: &[("method_invocation", "object", "name")],
     names: &["identifier", "type_identifier"],

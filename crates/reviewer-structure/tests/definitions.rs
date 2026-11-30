@@ -185,20 +185,57 @@ interface Payable { int LIMIT = 3; void pay(); }
 }
 
 #[test]
-fn kotlin_scala() {
-    finds(
-        "app/Invoice.kt",
-        "class Invoice(val total: Int) {\n    fun pay() {}\n    companion object Factory { fun empty() = Invoice(0) }\n}\n\nobject Registry\n\nval LIMIT = 3\n\nfun issue() = Invoice(1)\n",
-        &[
-            (Class, "Invoice"),
-            (Method, "Invoice.pay"),
-            (Class, "Invoice.Factory"),
-            (Method, "Invoice.Factory.empty"),
-            (Class, "Registry"),
-            (Variable, "LIMIT"),
-            (Function, "issue"),
-        ],
+fn kotlin_classes_objects_functions_and_properties() {
+    // A one-line class body with a member is an error to kotlin-ng; its members still count.
+    let text = r#"class Invoice(val total: Int, note: String) {
+    val lines = 1
+
+    fun pay() {}
+
+    constructor() : this(0, "")
+
+    companion object Factory {
+        fun empty() = Invoice(0)
+    }
+}
+
+interface Payable { fun pay() }
+
+enum class Status { DRAFT, SENT }
+
+object Registry
+
+val LIMIT = 3
+
+typealias Cents = Int
+
+fun issue() = Invoice(1)
+"#;
+    assert_eq!(
+        listed("app/Invoice.kt", text),
+        [
+            (Field, "Invoice.total".into(), 1, 1),
+            (Class, "Invoice".into(), 1, 11),
+            (Field, "Invoice.lines".into(), 2, 2),
+            (Method, "Invoice.pay".into(), 4, 4),
+            (Method, "Invoice.constructor".into(), 6, 6),
+            (Class, "Invoice.Factory".into(), 8, 10),
+            (Method, "Invoice.Factory.empty".into(), 9, 9),
+            (Interface, "Payable".into(), 13, 13),
+            (Method, "Payable.pay".into(), 13, 13),
+            (Enum, "Status".into(), 15, 15),
+            (Field, "Status.DRAFT".into(), 15, 15),
+            (Field, "Status.SENT".into(), 15, 15),
+            (Class, "Registry".into(), 17, 17),
+            (Variable, "LIMIT".into(), 19, 19),
+            (Type, "Cents".into(), 21, 21),
+            (Function, "issue".into(), 23, 23),
+        ]
     );
+}
+
+#[test]
+fn scala() {
     finds(
         "src/Invoice.scala",
         "package billing\n\ntrait Payable { def pay(): Unit }\n\ncase class Invoice(total: Int) extends Payable {\n  def pay(): Unit = ()\n}\n\nobject Invoice { val Limit = 3 }\n",
