@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { PrLinks, type PrLinkHost } from "./components/conversation/links";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar } from "./components/Sidebar";
 import { HomeView } from "./components/HomeView";
@@ -482,7 +483,26 @@ export default function App() {
     void reloadRepositories().catch(() => {});
   }, [reloadRepositories]);
 
+  // Links in comments to PRs Reviewer has open them here (story 227, `conversation/links.tsx`).
+  const prLinks = useMemo<PrLinkHost>(
+    () => ({
+      repositories,
+      followed,
+      open: (repositoryId, number, follow) => {
+        if (!follow) {
+          selectPr({ repositoryId, number });
+          return;
+        }
+        void followPr(repositoryId, number).then((done) => {
+          if (done) selectPr({ repositoryId, number });
+        });
+      },
+    }),
+    [repositories, followed, followPr, selectPr],
+  );
+
   return (
+    <PrLinks.Provider value={prLinks}>
     <div className="relative flex h-full">
       <ShortcutsOverlay />
       <Tooltips />
@@ -623,6 +643,7 @@ export default function App() {
       <DraftsPanelHost followed={followed} onOpenPr={selectPr} />
       <TriagePanelHost followed={followed} onOpenPr={selectPr} />
     </div>
+    </PrLinks.Provider>
   );
 }
 

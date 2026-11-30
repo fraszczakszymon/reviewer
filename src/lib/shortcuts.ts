@@ -86,6 +86,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Diff", keys: ["r"], description: "Reply to the hovered or focused thread" },
   { section: "Discussions", keys: ["r"], description: "Show / hide resolved threads" },
   { section: "Discussions", keys: ["b"], description: "Show / hide bots" },
+  { section: "Discussions", keys: ["⌘", "click"], description: "A link to a PR: open it on GitHub instead of in Reviewer" },
   { section: "Diff", keys: ["⌘", "click"], description: "Resolve / Unresolve a thread now" },
   {
     section: "Diff",
