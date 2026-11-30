@@ -90,6 +90,7 @@ pub fn run() {
             commands::noise_preview,
             commands::test_settings,
             commands::assignable_users,
+            commands::mention_candidates,
             commands::set_pull_request_assignee,
             commands::set_test_settings,
             commands::move_to_revision,

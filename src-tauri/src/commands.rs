@@ -10,7 +10,7 @@ use reviewer_core::PullRequestThreads;
 use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
-use reviewer_core::{Assignable, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
+use reviewer_core::{Assignable, MentionCandidate, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
 use reviewer_core::{Avatar, AvatarSource, CachedAttachment, ReviewData, SyncReport};
 use reviewer_core::{
@@ -631,6 +631,17 @@ pub async fn noise_preview(
         core.noise_preview(repository_id, number, settings)
     })
     .await
+}
+
+/// Who to suggest after `@` in a comment on PR `number` (story 228): its participants, then the
+/// repository's assignable users; never you.
+#[tauri::command]
+pub async fn mention_candidates(
+    app: AppHandle,
+    repository_id: RepositoryId,
+    number: Option<u64>,
+) -> Result<Vec<MentionCandidate>, ErrorMessage> {
+    with_core(app, move |core| core.mention_candidates(repository_id, number)).await
 }
 
 /// Everyone who can be assigned to the repository's PRs (R12), you first.

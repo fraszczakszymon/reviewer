@@ -51,6 +51,7 @@ pub mod error;
 pub mod find;
 pub mod follow;
 pub mod github;
+pub mod mentions;
 pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
@@ -75,6 +76,7 @@ use reviewer_github::{Client, GitHub};
 pub use access::{AccessMode, ConnectionCheck, ConnectionTest, GitHubAccess};
 pub use adopt::{AdoptedReview, PendingReviewCheck};
 pub use assignees::{Assignable, AssigneeChange};
+pub use mentions::MentionCandidate;
 pub use attachments::{
     AttachedFile, AttachmentFetchError, AttachmentFetcher, AttachmentKind, AttachmentStatus,
     AttachmentSweep, CachedAttachment, HttpAttachmentFetcher, LOCAL_LINK, MAX_UPLOAD_IMAGE_BYTES,

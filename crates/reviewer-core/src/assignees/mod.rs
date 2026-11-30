@@ -173,7 +173,9 @@ impl Core {
         })
     }
 
-    fn assignable(
+    /// R12 for the repository, from this session's cache when it was loaded already (also used
+    /// for `@` suggestions, `mentions.rs`).
+    pub(crate) fn assignable(
         &self,
         repository_id: RepositoryId,
         refresh: bool,
