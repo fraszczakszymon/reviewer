@@ -2,9 +2,10 @@
 //!
 //! The PR's participants come first: its author, then everyone who reviewed it or commented on
 //! it (in the conversation or in a thread), most recent first. They're read from what the sync
-//! stored, so they're there offline. Then everyone who can be assigned in the repository (R12,
-//! loaded once per session and shared with the assignee menu), by login; when GitHub can't be
-//! reached that part is simply left out. You're never suggested.
+//! stored, so they're there offline and at once. Then, when asked for (`include_assignable`),
+//! everyone who can be assigned in the repository (R12, loaded once per session and shared with
+//! the assignee menu), by login; when GitHub can't be reached that part is simply left out. You
+//! come last, marked, so typing your own name still finds someone.
 
 use std::collections::{HashMap, HashSet};
 
@@ -25,19 +26,28 @@ pub struct MentionCandidate {
     pub avatar_url: Option<String>,
     /// Opened, reviewed or commented on this PR.
     pub participant: bool,
+    /// It's you (listed last).
+    pub is_viewer: bool,
 }
 
 impl Core {
     /// Who to suggest after `@` in a comment on PR `number` (or on the repository when `None`):
-    /// participants first, then the repository's assignable users.
+    /// participants first, then (with `include_assignable`, which may ask GitHub) the
+    /// repository's assignable users, then you.
     pub fn mention_candidates(
         &self,
         repository_id: RepositoryId,
         number: Option<u64>,
+        include_assignable: bool,
     ) -> Result<Vec<MentionCandidate>> {
-        let viewer = self.viewer_login()?.map(|login| login.to_lowercase());
+        let viewer = self.viewer_login()?;
+        let viewer_key = viewer.as_ref().map(|login| login.to_lowercase());
         // Best effort: offline (or a token that can't read them) leaves just the participants.
-        let assignable = self.assignable(repository_id, false).unwrap_or_default();
+        let assignable = if include_assignable {
+            self.assignable(repository_id, false).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let known: HashMap<String, (Option<String>, Option<String>)> = assignable
             .iter()
             .map(|user| {
@@ -48,7 +58,7 @@ impl Core {
             })
             .collect();
 
-        let mut seen: HashSet<String> = viewer.into_iter().collect();
+        let mut seen: HashSet<String> = viewer_key.into_iter().collect();
         let mut out = Vec::new();
         let participants = match number {
             Some(number) => self
@@ -68,6 +78,7 @@ impl Core {
                 name: known_name.or(name),
                 avatar_url,
                 participant: true,
+                is_viewer: false,
                 login,
             });
         }
@@ -79,10 +90,25 @@ impl Core {
                 name: user.name,
                 avatar_url: user.avatar_url,
                 participant: false,
+                is_viewer: false,
             })
             .collect();
         others.sort_by_key(|candidate| candidate.login.to_lowercase());
         out.extend(others);
+        // You, last: mentioning yourself is rare, but your own name should still find someone.
+        if let Some(login) = viewer {
+            let (name, avatar_url) = known
+                .get(&login.to_lowercase())
+                .cloned()
+                .unwrap_or_default();
+            out.push(MentionCandidate {
+                login,
+                name,
+                avatar_url,
+                participant: false,
+                is_viewer: true,
+            });
+        }
         Ok(out)
     }
 }

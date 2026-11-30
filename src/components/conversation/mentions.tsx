@@ -1,9 +1,11 @@
 /**
  * `@` suggestions in comment boxes (story 228). Typing `@` at the start of a word opens a list of
  * people under it: the PR's participants first (its author, then whoever reviewed or commented,
- * most recent first), then everyone who can be assigned in the repository
- * (`core.mentionCandidates`; the participants work offline). Typing narrows it by login or name;
- * ↑↓ pick, ↵ or Tab insert `@login `, Esc closes it, and clicking a person inserts them too.
+ * most recent first), then everyone who can be assigned in the repository, then you
+ * (`core.mentionCandidates`). The participants come from what's stored, so they show at once and
+ * offline; the assignable users join when GitHub answers (it can take a moment on a large
+ * organisation). Typing narrows it by login or name; ↑↓ pick, ↵ or Tab insert `@login `, Esc
+ * closes it, and clicking a person inserts them too.
  *
  * A box wires it like `useAttach`: `onKeyDown` on the textarea (it runs before the box's own keys,
  * and keeps ↵ and Esc from saving or cancelling while the list is open), `onSelect` and `onBlur`,
@@ -40,15 +42,23 @@ const SHOWN = 8;
 /** How long a PR's list is reused before it's asked for again (new participants). */
 const FRESH_MS = 5 * 60_000;
 
-const lists = new Map<string, { at: number; list: Promise<MentionCandidate[]> }>();
+/** Per PR: the quick list (what's stored) and the full one (with the assignable users). */
+const lists = new Map<
+  string,
+  { at: number; quick: Promise<MentionCandidate[]>; full: Promise<MentionCandidate[] | null> }
+>();
 
-function candidatesFor(repositoryId: RepositoryId, number: number): Promise<MentionCandidate[]> {
+function candidatesFor(repositoryId: RepositoryId, number: number) {
   const key = `${repositoryId}#${number}`;
   const cached = lists.get(key);
-  if (cached && Date.now() - cached.at < FRESH_MS) return cached.list;
-  const list = core.mentionCandidates(repositoryId, number).catch(() => []);
-  lists.set(key, { at: Date.now(), list });
-  return list;
+  if (cached && Date.now() - cached.at < FRESH_MS) return cached;
+  const fresh = {
+    at: Date.now(),
+    quick: core.mentionCandidates(repositoryId, number, false).catch((): MentionCandidate[] => []),
+    full: core.mentionCandidates(repositoryId, number, true).catch(() => null),
+  };
+  lists.set(key, fresh);
+  return fresh;
 }
 
 /** Lists open now: the review dialog's window-level Esc leaves them be (`isMentionListOpen`). */
@@ -187,7 +197,16 @@ export function useMentions({
     }
     if (!candidates && !loading.current) {
       loading.current = true;
-      void candidatesFor(pr.repositoryId, pr.number).then((list) => setCandidates(list));
+      const { quick, full } = candidatesFor(pr.repositoryId, pr.number);
+      // The stored people at once; everyone else when GitHub answers.
+      let complete = false;
+      void quick.then((list) => {
+        if (!complete) setCandidates(list);
+      });
+      void full.then((list) => {
+        complete = list !== null;
+        if (list) setCandidates(list);
+      });
     }
     setTyping((current) => {
       if (current && current.start === found.start && current.query === found.query) return current;
@@ -291,14 +310,14 @@ function MentionList({
         >
           <Avatar login={candidate.login} avatarUrl={candidate.avatarUrl} size={18} title="" />
           <span className="shrink-0 font-medium">{candidate.login}</span>
-          {candidate.name && (
+          {(candidate.name || candidate.isViewer) && (
             <span
               className={clsx(
                 "min-w-0 truncate",
                 index === active ? "text-on-accent/80" : "text-muted",
               )}
             >
-              {candidate.name}
+              {[candidate.name, candidate.isViewer && "(you)"].filter(Boolean).join(" ")}
             </span>
           )}
         </div>

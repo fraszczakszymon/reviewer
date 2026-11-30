@@ -633,15 +633,19 @@ pub async fn noise_preview(
     .await
 }
 
-/// Who to suggest after `@` in a comment on PR `number` (story 228): its participants, then the
-/// repository's assignable users; never you.
+/// Who to suggest after `@` in a comment on PR `number` (story 228): its participants, then
+/// (with `include_assignable`, which may ask GitHub) the repository's assignable users, then you.
 #[tauri::command]
 pub async fn mention_candidates(
     app: AppHandle,
     repository_id: RepositoryId,
     number: Option<u64>,
+    include_assignable: bool,
 ) -> Result<Vec<MentionCandidate>, ErrorMessage> {
-    with_core(app, move |core| core.mention_candidates(repository_id, number)).await
+    with_core(app, move |core| {
+        core.mention_candidates(repository_id, number, include_assignable)
+    })
+    .await
 }
 
 /// Everyone who can be assigned to the repository's PRs (R12), you first.

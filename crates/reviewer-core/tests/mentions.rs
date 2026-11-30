@@ -1,5 +1,5 @@
-//! `@` suggestions in comment boxes (story 228): the PR's participants first, newest first and
-//! offline too, then the repository's assignable users; never you.
+//! `@` suggestions in comment boxes (story 228): the PR's participants first, newest first, at
+//! once and offline too, then the repository's assignable users, then you.
 
 mod support;
 
@@ -42,13 +42,17 @@ fn logins(candidates: &[reviewer_core::MentionCandidate]) -> Vec<&str> {
 }
 
 #[test]
-fn participants_come_first_newest_first_then_everyone_assignable_and_never_you() {
+fn participants_come_first_newest_first_then_everyone_assignable_then_you() {
     let (_s, core, id, pr) = scenario();
-    let candidates = core.mention_candidates(id, Some(pr)).unwrap();
-    // The author, then the most recent participant first; erin only from R12.
-    assert_eq!(logins(&candidates), ["alice", "dave", "carol", "bob", "erin"]);
+    let candidates = core.mention_candidates(id, Some(pr), true).unwrap();
+    // The author, then the most recent participant first; erin only from R12; you last.
+    assert_eq!(logins(&candidates), ["alice", "dave", "carol", "bob", "erin", VIEWER]);
     assert!(candidates[..4].iter().all(|c| c.participant));
     assert!(!candidates[4].participant);
+    let me = candidates.last().unwrap();
+    assert!(me.is_viewer && !me.participant);
+    assert_eq!(me.name.as_deref(), Some("Me"));
+    assert!(candidates[..5].iter().all(|c| !c.is_viewer));
     // A participant who is also assignable gets their name from R12.
     let bob = candidates.iter().find(|c| c.login == "bob").unwrap();
     assert_eq!(bob.name.as_deref(), Some("Bob Builder"));
@@ -59,15 +63,24 @@ fn participants_come_first_newest_first_then_everyone_assignable_and_never_you()
 fn offline_the_participants_are_still_there() {
     let (s, core, id, pr) = scenario();
     s.github.set_offline(true);
-    let candidates = core.mention_candidates(id, Some(pr)).unwrap();
-    assert_eq!(logins(&candidates), ["alice", "dave", "carol", "bob"]);
+    let candidates = core.mention_candidates(id, Some(pr), true).unwrap();
+    assert_eq!(logins(&candidates), ["alice", "dave", "carol", "bob", VIEWER]);
+}
+
+#[test]
+fn without_assignable_users_it_never_asks_github() {
+    let (s, core, id, pr) = scenario();
+    let before = s.github.read_operations().len();
+    let candidates = core.mention_candidates(id, Some(pr), false).unwrap();
+    assert_eq!(logins(&candidates), ["alice", "dave", "carol", "bob", VIEWER]);
+    assert_eq!(s.github.read_operations().len(), before);
 }
 
 #[test]
 fn without_a_pr_or_without_r12_access_it_suggests_what_it_can() {
     let (s, core, id, _pr) = scenario();
-    let candidates = core.mention_candidates(id, None).unwrap();
-    assert_eq!(logins(&candidates), ["bob", "erin"]);
+    let candidates = core.mention_candidates(id, None, true).unwrap();
+    assert_eq!(logins(&candidates), ["bob", "erin", VIEWER]);
 
     let (s2, core2, id2, pr2) = scenario();
     s2.github.fail_always(
@@ -77,7 +90,7 @@ fn without_a_pr_or_without_r12_access_it_suggests_what_it_can() {
             accepted_permissions: None,
         },
     );
-    let candidates = core2.mention_candidates(id2, Some(pr2)).unwrap();
-    assert_eq!(logins(&candidates), ["alice", "dave", "carol", "bob"]);
+    let candidates = core2.mention_candidates(id2, Some(pr2), true).unwrap();
+    assert_eq!(logins(&candidates), ["alice", "dave", "carol", "bob", VIEWER]);
     drop(s);
 }
