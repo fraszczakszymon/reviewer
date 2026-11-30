@@ -73,10 +73,7 @@ nav .links a:hover { color: var(--fg); text-decoration: none; }
 
 /* ── Hero ────────────────────────────────────────────────────────── */
 .hero { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 48px; align-items: center; padding: 40px 0 80px; }
-.eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 4px 12px; }
-.eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: ping 2.4s infinite; }
-@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(54, 200, 112, 0.6); } 70%, 100% { box-shadow: 0 0 0 8px rgba(54, 200, 112, 0); } }
-h1 { font-size: clamp(38px, 4.8vw, 58px); line-height: 1.05; letter-spacing: -0.035em; margin: 18px 0 18px; font-weight: 750; }
+h1 { font-size: clamp(38px, 4.8vw, 58px); line-height: 1.05; letter-spacing: -0.035em; margin: 0 0 18px; font-weight: 750; }
 h1 .grad { background: linear-gradient(100deg, #9cc2ff, #c7a8ff 55%, #8ee3b0); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lede { font-size: 18px; color: var(--muted); max-width: 34em; margin: 0 0 28px; }
 .cta { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -458,7 +455,6 @@ footer img { width: 24px; height: 24px; border-radius: 6px; vertical-align: midd
 
   <header class="hero">
     <div>
-      <span class="eyebrow"><span class="dot"></span> macOS · works offline</span>
       <h1>Review GitHub pull requests <span class="grad">hunk by hunk</span></h1>
       <p class="lede">Reviewer is a macOS app for reviewing GitHub pull requests offline. It orders a change by what depends on what, remembers every hunk you've viewed across rebases, and keeps your comments as drafts until you publish them.</p>
       <div class="cta">
