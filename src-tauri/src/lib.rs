@@ -20,6 +20,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            github_token::set_service(&app.config().identifier);
             // `~/Library/Application Support/io.fraszczakszymon.reviewer`.
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string());
             app.manage(AppState::new(data_dir));

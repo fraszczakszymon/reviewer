@@ -1,12 +1,12 @@
-//! The restricted GitHub token (ticket 31), kept only in the macOS Keychain (service
-//! `io.fraszczakszymon.reviewer`, account `github-token`), and the choice between it and the
-//! `gh` CLI login.
+//! The restricted GitHub token (ticket 31), kept only in the macOS Keychain (service: the app's
+//! bundle identifier, `io.fraszczakszymon.reviewer`; account `github-token`), and the choice
+//! between it and the `gh` CLI login.
 //!
 //! The token never leaves Rust except as [`TokenStatus`] ("set" plus its last four characters),
 //! and it is never logged or stored in SQLite. This module is deliberately thin and untested: it
 //! needs the real Keychain. The mode and read-only flag live in the core.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use keyring::Entry;
 use reviewer_core::{AccessMode, Core, ErrorMessage, GitHubAccess, SharedGitHub};
@@ -15,8 +15,21 @@ use serde::Serialize;
 
 use crate::shell_path;
 
-const SERVICE: &str = "io.fraszczakszymon.reviewer";
+const DEFAULT_SERVICE: &str = "io.fraszczakszymon.reviewer";
 const ACCOUNT: &str = "github-token";
+
+/// The Keychain service: the bundle identifier, so a build with another identifier (a demo
+/// instance) keeps its own token and never reads the regular app's.
+static SERVICE: OnceLock<String> = OnceLock::new();
+
+/// Sets the Keychain service to the app's bundle identifier. Call once, at startup.
+pub fn set_service(identifier: &str) {
+    let _ = SERVICE.set(identifier.to_owned());
+}
+
+fn service() -> &'static str {
+    SERVICE.get().map_or(DEFAULT_SERVICE, String::as_str)
+}
 
 /// What the UI may know about the token.
 #[derive(Debug, Clone, Serialize)]
@@ -37,7 +50,7 @@ pub struct AccessStatus {
 }
 
 fn entry() -> Result<Entry, ErrorMessage> {
-    Entry::new(SERVICE, ACCOUNT).map_err(keychain_error)
+    Entry::new(service(), ACCOUNT).map_err(keychain_error)
 }
 
 fn keychain_error(error: keyring::Error) -> ErrorMessage {
