@@ -311,8 +311,11 @@ mark.fm.cur { background: rgb(255 150 0 / .62); box-shadow: 0 0 0 1px rgb(255 17
 .grp-h { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; }
 .grp-h .t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grp-h .t span { font-weight: 400; color: rgb(var(--tm)); }
-.dc { margin-top: 8px; border: 1px dashed rgb(var(--ac) / .6); background: rgb(var(--ac) / .04); border-radius: 6px; transition: opacity .35s, transform .35s; }
-.dc.hide { opacity: 0; transform: translateY(8px); }
+.dc { margin-top: 8px; border: 1px dashed rgb(var(--ac) / .6); background: rgb(var(--ac) / .04); border-radius: 6px; animation: dc-in .35s ease both; }
+/* A card not written yet takes no room (a hidden one kept its space: a gap above the next group);
+   it fades in when it shows, since showing it restarts its animation. */
+.dc.hide { display: none; }
+@keyframes dc-in { from { opacity: 0; transform: translateY(8px); } }
 .grp.hide, .ob-h.hide { display: none; }
 .dp-empty { display: none; padding: 40px 16px; text-align: center; font-size: 13px; color: rgb(var(--ts)); }
 .dp-empty.show { display: block; }
