@@ -2,6 +2,7 @@
 //! names they reference, import bindings, exports and module-level names. Everything later
 //! stages need, without keeping trees around.
 
+mod go;
 mod python;
 mod typescript;
 
@@ -15,7 +16,11 @@ use crate::lang::Lang;
 pub(crate) enum SymbolKind {
     Function,
     Method,
+    /// A class, a Go struct, a Kotlin object, a record.
     Class,
+    /// An interface with members (Go, Java, Kotlin, C#, PHP; also a PHP trait). TS interfaces
+    /// are names.
+    Interface,
     Component,
     Hook,
 }
@@ -81,8 +86,9 @@ pub(crate) struct NameDef {
 pub(crate) struct ImportBinding {
     /// The local name the import binds.
     pub local: String,
-    /// Module specifier as written: Python dotted (with leading dots when relative), or the
-    /// TS module string.
+    /// Module specifier as written: Python dotted (with leading dots when relative), the TS
+    /// module string, or a Go import path. In Java, Kotlin, C# and PHP, the fully qualified
+    /// name of what is imported, dotted (`com.acme.Invoice`, `App.Models.Invoice`).
     pub spec: String,
     /// The imported name; `None` when the binding is the module itself.
     pub name: Option<String>,
@@ -113,9 +119,14 @@ pub(crate) enum ExportDef {
 #[derive(Debug, Clone)]
 pub(crate) struct FileSyntax {
     pub lang: Lang,
+    /// The package or namespace the file declares: Go's package name; a Java or Kotlin package
+    /// or a C# or PHP namespace, dotted (`com.acme.billing`, `App.Billing`; for a C# file
+    /// declaring several, the one around its first type).
+    pub package: Option<String>,
     pub symbols: Vec<SymbolDef>,
     pub imports: Vec<ImportStmt>,
-    /// Python `from spec import *`.
+    /// Python `from spec import *`; Go dot imports (paths); Java and Kotlin `.*` imports and
+    /// C# `using` namespaces (static ones included), dotted.
     pub wildcard_imports: Vec<String>,
     pub exports: Vec<ExportDef>,
     /// TS `export * from spec`.
@@ -132,6 +143,7 @@ impl FileSyntax {
     fn new(lang: Lang) -> Self {
         Self {
             lang,
+            package: None,
             symbols: Vec::new(),
             imports: Vec::new(),
             wildcard_imports: Vec::new(),
@@ -229,6 +241,7 @@ fn parse_with(lang: Lang, source: &str, tolerant: bool) -> Option<FileSyntax> {
     Some(match lang {
         Lang::Python => python::extract(root, source),
         Lang::TypeScript | Lang::Tsx => typescript::extract(root, source, lang),
+        Lang::Go => go::extract(root, source),
     })
 }
 
@@ -266,6 +279,11 @@ fn leading_start(node: Node, kinds: &[&str]) -> u32 {
     first
 }
 
+fn named_children(node: Node) -> Vec<Node> {
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor).collect()
+}
+
 fn is_identifier(s: &str) -> bool {
     let mut chars = s.chars();
     matches!(chars.next(), Some(c) if c.is_alphabetic() || c == '_' || c == '$')
@@ -279,6 +297,15 @@ fn base_ref(node: Node, src: &str) -> Option<Ref> {
         return Some(Ref(vec![t.to_string()]));
     }
     pure_chain(t).map(Ref)
+}
+
+/// A name or a plain dotted chain (`a.b.c`, whitespace ignored) as a chain.
+fn dotted(text: &str) -> Option<Vec<String>> {
+    let t = text.trim();
+    if is_identifier(t) {
+        return Some(vec![t.to_string()]);
+    }
+    pure_chain(t)
 }
 
 /// `a.b.c` (whitespace ignored) as a chain, or `None` if the text isn't a plain dotted chain.
@@ -304,13 +331,20 @@ fn contains_kind(node: Node, kinds: &[&str]) -> bool {
 
 /// Language-specific rules for collecting references.
 struct RefRules {
-    /// Node kinds that may form a dotted chain, with the field holding the member name.
+    /// Node kinds that may form a dotted chain, with the field holding the member name (`""`:
+    /// the last named child).
     chains: &'static [(&'static str, &'static str)],
+    /// Node kinds naming a member of an object held in another field, as `(kind, object field,
+    /// member field)` (Java's `a.b.call()`): the object's chain plus the member, when the object
+    /// is a plain chain (or absent: the member alone).
+    members: &'static [(&'static str, &'static str, &'static str)],
     /// Node kinds that are plain name references.
     names: &'static [&'static str],
     /// Whether a name node is a binding rather than a reference, given its parent's kind and
     /// its field in the parent.
     is_binding: fn(parent: &str, field: Option<&str>) -> bool,
+    /// A reference's text as a chain; `None` when it isn't a plain one.
+    split: fn(&str) -> Option<Vec<String>>,
 }
 
 /// Collects references under `root` in source order, skipping subtrees whose node id is in
@@ -323,30 +357,142 @@ fn collect_refs(root: Node, src: &str, rules: &RefRules, skip: &HashSet<usize>) 
             continue;
         }
         let kind = node.kind();
-        let mut member_field = None;
+        // Children already part of a reference (a member's name, its object).
+        let mut left_out: Vec<usize> = Vec::new();
         if let Some((_, f)) = rules.chains.iter().find(|(k, _)| *k == kind) {
-            if let Some(chain) = pure_chain(text(node, src)) {
+            if let Some(chain) = (rules.split)(text(node, src)) {
                 out.push(Ref(chain));
                 continue;
             }
-            member_field = Some(*f);
+            let member = if f.is_empty() {
+                node.named_child(node.named_child_count().saturating_sub(1))
+            } else {
+                node.child_by_field_name(f)
+            };
+            left_out.extend(member.map(|m| m.id()));
+        }
+        if let Some((_, object_field, member_field)) =
+            rules.members.iter().find(|(k, ..)| *k == kind)
+            && let Some(member) = node.child_by_field_name(member_field)
+        {
+            left_out.push(member.id());
+            let object = node.child_by_field_name(object_field);
+            let chain = match object {
+                Some(object) => (rules.split)(text(object, src)),
+                None => Some(Vec::new()),
+            };
+            if let Some(mut chain) = chain {
+                chain.push(text(member, src).to_string());
+                out.push(Ref(chain));
+                left_out.extend(object.map(|o| o.id()));
+            }
         }
         if rules.names.contains(&kind) {
             let parent = node.parent().map(|p| p.kind()).unwrap_or("");
             if !(rules.is_binding)(parent, field) {
-                out.push(Ref(vec![text(node, src).to_string()]));
+                let name = text(node, src);
+                out.push(Ref(
+                    (rules.split)(name).unwrap_or_else(|| vec![name.to_string()])
+                ));
             }
             continue;
         }
         let mut children = Vec::new();
         for i in 0..node.child_count() {
             let Some(child) = node.child(i) else { continue };
-            let child_field = node.field_name_for_child(i as u32);
-            if child.is_named() && (member_field.is_none() || child_field != member_field) {
-                children.push((child, child_field));
+            if child.is_named() && !left_out.contains(&child.id()) {
+                children.push((child, node.field_name_for_child(i as u32)));
             }
         }
         stack.extend(children.into_iter().rev());
     }
     out
+}
+
+/// Builds a [`FileSyntax`] for the extractors of Go, Java, Kotlin, C# and PHP: symbols with the
+/// node spanning each, names, and the nodes left out of module-level references.
+struct Builder<'t, 's> {
+    src: &'s str,
+    syn: FileSyntax,
+    /// The node spanning each symbol, by symbol index.
+    outer: Vec<Node<'t>>,
+    /// Package, import and namespace declarations: not module-level code.
+    not_module_code: Vec<Node<'t>>,
+}
+
+impl<'t, 's> Builder<'t, 's> {
+    fn new(lang: Lang, src: &'s str) -> Self {
+        Self {
+            src,
+            syn: FileSyntax::new(lang),
+            outer: Vec::new(),
+            not_module_code: Vec::new(),
+        }
+    }
+
+    fn text(&self, node: Node) -> &'s str {
+        text(node, self.src)
+    }
+
+    /// Adds a symbol spanning `outer`; `leading` are the kinds of directly preceding siblings
+    /// (comments) that belong to it.
+    fn symbol(
+        &mut self,
+        qualified: String,
+        kind: SymbolKind,
+        outer: Node<'t>,
+        parent: Option<usize>,
+        self_class: Option<String>,
+        leading: &[&str],
+    ) -> usize {
+        self.syn.symbols.push(SymbolDef {
+            qualified,
+            kind,
+            start: start_line(outer),
+            attr_start: leading_start(outer, leading),
+            end: end_line(outer),
+            depth: parent.map_or(0, |p| self.syn.symbols[p].depth + 1),
+            parent,
+            self_class,
+            refs: Vec::new(),
+            bases: Vec::new(),
+        });
+        self.outer.push(outer);
+        self.syn.symbols.len() - 1
+    }
+
+    /// Adds a name that isn't a symbol; a module-level one (no dot in it) that isn't a field or
+    /// a namespace is also a top-level name.
+    fn name(&mut self, qualified: String, kind: NameKind, at: Node) {
+        if !qualified.contains('.') && !matches!(kind, NameKind::Field | NameKind::Namespace) {
+            self.syn.top_level_names.insert(qualified.clone());
+        }
+        self.syn.names.push(NameDef {
+            qualified,
+            kind,
+            start: start_line(at),
+            end: end_line(at),
+        });
+    }
+
+    /// Collects each symbol's references (nested symbols left out) and the module-level ones.
+    fn finish(mut self, root: Node, rules: &RefRules) -> FileSyntax {
+        let outer_ids: Vec<usize> = self.outer.iter().map(|n| n.id()).collect();
+        for (i, node) in self.outer.iter().enumerate() {
+            let skip: HashSet<usize> = outer_ids
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|(_, id)| *id)
+                .collect();
+            self.syn.symbols[i].refs = collect_refs(*node, self.src, rules, &skip);
+        }
+        let skip: HashSet<usize> = outer_ids
+            .iter()
+            .copied()
+            .chain(self.not_module_code.iter().map(|n| n.id()))
+            .collect();
+        self.syn.module_refs = collect_refs(root, self.src, rules, &skip);
+        self.syn
+    }
 }

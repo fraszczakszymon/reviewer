@@ -8,6 +8,13 @@
 //! - **TS:** relative specifiers, `@/…` and `~/…` (the importer's `src` root), and workspace
 //!   packages named in `package.json` files; with extension and `index` probing. Named,
 //!   namespace and `export *` re-exports are followed.
+//! - **Go:** a package is a directory. Import paths map to directories through the `module`
+//!   of the repository's `go.mod` files (the longest that prefixes the path), and `pkg.Name`
+//!   resolves into that directory's files (test files left out); dot imports likewise. Names of
+//!   the same package resolve across its files without an import, and so does a method of the
+//!   receiver's type in another file. Calls through interfaces and other values aren't seen.
+//!
+//! A Go package is a [`Scope`]: the files of a package, and what they define at the top.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -89,6 +96,25 @@ impl PathIndex {
 
     pub(crate) fn contains(&self, path: &str) -> bool {
         self.files.contains(path)
+    }
+
+    /// The files directly in `dir` (`""`: the root).
+    fn files_in(&self, dir: &str) -> Vec<String> {
+        let prefix = if dir.is_empty() {
+            String::new()
+        } else {
+            format!("{dir}/")
+        };
+        self.files
+            .range(prefix.clone()..)
+            .take_while(|f| f.starts_with(&prefix))
+            .filter(|f| !f[prefix.len()..].contains('/'))
+            .cloned()
+            .collect()
+    }
+
+    fn is_dir(&self, dir: &str) -> bool {
+        dir.is_empty() || self.dirs.contains(dir)
     }
 
     // --- Python ---
@@ -191,6 +217,51 @@ impl PathIndex {
     }
 }
 
+/// Which files make up a [`Scope`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ScopeKey {
+    /// A Go package: the files of `dir` declaring `package` (`None`: those that aren't tests).
+    Go {
+        dir: String,
+        package: Option<String>,
+    },
+}
+
+/// The files of a package or namespace, and what they define at the top.
+#[derive(Default)]
+struct Scope {
+    /// Every symbol (qualified) → the first file, by path, defining it.
+    symbols: HashMap<String, String>,
+    /// Top-level names that aren't symbols → the first file defining them.
+    names: HashMap<String, String>,
+}
+
+impl Scope {
+    /// What `name.rest…` means in the scope: the deepest symbol along it (a type's member may
+    /// sit in another file: a Go method, a C# partial class), else a name's module.
+    fn lookup(&self, name: &str, rest: &[String]) -> Option<Target> {
+        let mut found = self.symbols.get(name).map(|p| (p, name.to_string()));
+        let mut qualified = name.to_string();
+        for member in rest {
+            qualified = format!("{qualified}.{member}");
+            match self.symbols.get(&qualified) {
+                Some(path) => found = Some((path, qualified.clone())),
+                None => break,
+            }
+        }
+        match found {
+            Some((path, qualified)) => Some(Target::Symbol {
+                path: path.clone(),
+                qualified,
+            }),
+            None => self
+                .names
+                .get(name)
+                .map(|path| Target::Module { path: path.clone() }),
+        }
+    }
+}
+
 /// Resolves references across files, parsing unchanged files on demand.
 pub(crate) struct Resolver<'a, S: SourceProvider + ?Sized> {
     index: &'a PathIndex,
@@ -198,6 +269,9 @@ pub(crate) struct Resolver<'a, S: SourceProvider + ?Sized> {
     cache: RefCell<HashMap<String, Option<Rc<FileSyntax>>>>,
     /// Workspace packages (name, directory), longest name first; loaded on first use.
     packages: RefCell<Option<Vec<(String, String)>>>,
+    scopes: RefCell<HashMap<ScopeKey, Rc<Scope>>>,
+    /// Go modules (module path, directory), longest path first; loaded on first use.
+    go_modules: RefCell<Option<Vec<(String, String)>>>,
 }
 
 impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
@@ -213,7 +287,18 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             source,
             cache: RefCell::new(known),
             packages: RefCell::new(None),
+            scopes: RefCell::new(HashMap::new()),
+            go_modules: RefCell::new(None),
         }
+    }
+
+    fn read(&self, path: &str) -> Result<Option<String>, StructureError> {
+        self.source
+            .read_file(path)
+            .map_err(|source| StructureError::ReadFile {
+                path: path.to_string(),
+                source,
+            })
     }
 
     /// The syntax of a file at the revision, if it exists and parses.
@@ -268,13 +353,24 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             head == "this"
         };
         if is_self {
-            let (Some(class), Some((member, rest))) = (self_class, rest.split_first()) else {
+            let (Some(class), Some((member, members))) = (self_class, rest.split_first()) else {
                 return Ok(None);
             };
             let qualified = format!("{class}.{member}");
-            return Ok(syn
-                .has_symbol(&qualified)
-                .then(|| refine(path, syn, qualified, rest)));
+            if syn.has_symbol(&qualified) {
+                return Ok(Some(refine(path, syn, qualified, members)));
+            }
+            if syn.lang != Lang::Go {
+                return Ok(None);
+            }
+            // A method of the receiver's type in another file of the package.
+            let found = self.scope(go_own_package(path, syn))?.lookup(class, rest);
+            return Ok(found.filter(|t| match t {
+                Target::Symbol { qualified: q, .. } => {
+                    q == &qualified || q.starts_with(&format!("{qualified}."))
+                }
+                Target::Module { .. } => false,
+            }));
         }
         if syn.top_level_symbol(head).is_some() {
             return Ok(Some(refine(path, syn, head.clone(), rest)));
@@ -286,6 +382,9 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
             return Ok(Some(Target::Module {
                 path: path.to_string(),
             }));
+        }
+        if !syn.lang.is_python() {
+            return self.resolve_unimported(path, syn, head, rest);
         }
         for spec in &syn.wildcard_imports {
             let Some(file) = self
@@ -311,6 +410,15 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
         depth: usize,
     ) -> Result<Option<Target>, StructureError> {
         let rest = &chain[1..];
+        if lang == Lang::Go {
+            let (Some(dir), Some((name, rest))) =
+                (self.go_package_dir(&binding.spec)?, rest.split_first())
+            else {
+                return Ok(None);
+            };
+            let package = ScopeKey::Go { dir, package: None };
+            return Ok(self.scope(package)?.lookup(name, rest));
+        }
         if lang.is_python() {
             if binding.implicit_package {
                 // `import a.b.c` then `a.b.c.f`: the longest prefix of the chain that is a module.
@@ -514,6 +622,144 @@ impl<'a, S: SourceProvider + ?Sized> Resolver<'a, S> {
         let mut packages: Vec<(String, String)> = packages.into_iter().collect();
         packages.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
         Ok(packages)
+    }
+
+    /// A name `path` uses without defining or importing it: from its own package's other
+    /// files, a wildcard import, or (written fully qualified) anywhere.
+    fn resolve_unimported(
+        &self,
+        path: &str,
+        syn: &FileSyntax,
+        head: &str,
+        rest: &[String],
+    ) -> Result<Option<Target>, StructureError> {
+        match syn.lang {
+            Lang::Python | Lang::TypeScript | Lang::Tsx => Ok(None),
+            Lang::Go => {
+                if let Some(found) = self.scope(go_own_package(path, syn))?.lookup(head, rest) {
+                    return Ok(Some(found));
+                }
+                for spec in &syn.wildcard_imports {
+                    let Some(dir) = self.go_package_dir(spec)? else {
+                        continue;
+                    };
+                    let package = ScopeKey::Go { dir, package: None };
+                    if let Some(found) = self.scope(package)?.lookup(head, rest) {
+                        return Ok(Some(found));
+                    }
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    /// The [`Scope`] of a package or namespace, built on first use.
+    fn scope(&self, key: ScopeKey) -> Result<Rc<Scope>, StructureError> {
+        if let Some(scope) = self.scopes.borrow().get(&key) {
+            return Ok(Rc::clone(scope));
+        }
+        let candidates: Vec<String> = match &key {
+            ScopeKey::Go { dir, .. } => self
+                .index
+                .files_in(dir)
+                .into_iter()
+                .filter(|f| f.ends_with(".go"))
+                .collect(),
+        };
+        let mut scope = Scope::default();
+        for file in candidates {
+            let Some(syn) = self.syntax(&file)? else {
+                continue;
+            };
+            let admitted = match &key {
+                ScopeKey::Go {
+                    package: Some(package),
+                    ..
+                } => syn.package.as_ref() == Some(package),
+                ScopeKey::Go { package: None, .. } => {
+                    !file.ends_with("_test.go")
+                        && !syn.package.as_deref().unwrap_or("").ends_with("_test")
+                }
+            };
+            if !admitted {
+                continue;
+            }
+            for symbol in &syn.symbols {
+                (scope.symbols)
+                    .entry(symbol.qualified.clone())
+                    .or_insert_with(|| file.clone());
+            }
+            for name in &syn.top_level_names {
+                (scope.names)
+                    .entry(name.clone())
+                    .or_insert_with(|| file.clone());
+            }
+        }
+        let scope = Rc::new(scope);
+        self.scopes.borrow_mut().insert(key, Rc::clone(&scope));
+        Ok(scope)
+    }
+
+    /// The directory of the Go package imported as `import`, through the `go.mod` whose module
+    /// path prefixes it (the longest).
+    fn go_package_dir(&self, import: &str) -> Result<Option<String>, StructureError> {
+        if self.go_modules.borrow().is_none() {
+            let loaded = self.load_go_modules()?;
+            *self.go_modules.borrow_mut() = Some(loaded);
+        }
+        let modules = self.go_modules.borrow();
+        for (module, dir) in modules.iter().flatten() {
+            let rest = if import == module {
+                ""
+            } else {
+                match import
+                    .strip_prefix(module.as_str())
+                    .and_then(|r| r.strip_prefix('/'))
+                {
+                    Some(rest) => rest,
+                    None => continue,
+                }
+            };
+            let dir = join(dir, rest);
+            if self.index.is_dir(&dir) {
+                return Ok(Some(dir));
+            }
+        }
+        Ok(None)
+    }
+
+    fn load_go_modules(&self) -> Result<Vec<(String, String)>, StructureError> {
+        let manifests: Vec<&str> = self
+            .index
+            .files()
+            .filter(|p| p.rsplit('/').next() == Some("go.mod"))
+            .collect();
+        let mut modules = Vec::new();
+        for manifest in manifests {
+            let Some(text) = self.read(manifest)? else {
+                continue;
+            };
+            let module = text.lines().find_map(|line| {
+                let rest = line.trim().strip_prefix("module")?;
+                let rest = rest.split("//").next().unwrap_or(rest);
+                let module = rest.trim().trim_matches('"');
+                (rest.starts_with(char::is_whitespace) && !module.is_empty()).then_some(module)
+            });
+            if let Some(module) = module {
+                let dir = parent_dir(manifest).unwrap_or("").to_string();
+                modules.push((module.to_string(), dir));
+            }
+        }
+        modules.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.cmp(b)));
+        Ok(modules)
+    }
+}
+
+/// A Go file's own package: the files of its directory with its package clause.
+fn go_own_package(path: &str, syn: &FileSyntax) -> ScopeKey {
+    ScopeKey::Go {
+        dir: parent_dir(path).unwrap_or("").to_string(),
+        package: syn.package.clone(),
     }
 }
 

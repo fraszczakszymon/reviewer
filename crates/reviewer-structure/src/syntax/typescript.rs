@@ -20,6 +20,7 @@ const RULES: RefRules = RefRules {
         ("nested_type_identifier", "name"),
         ("nested_identifier", "name"),
     ],
+    members: &[],
     names: &[
         "identifier",
         "type_identifier",
@@ -47,6 +48,7 @@ const RULES: RefRules = RefRules {
         Some("alias") => true,
         _ => false,
     },
+    split: super::dotted,
 };
 
 const FUNCTION_LIKE: &[&str] = &[

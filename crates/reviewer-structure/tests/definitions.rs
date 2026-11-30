@@ -106,6 +106,13 @@ fn a_part_that_does_not_parse_keeps_the_rest() {
             .iter()
             .any(|(kind, name, ..)| *kind == Class && name == "Fine")
     );
+    let text = "package app\n\nfunc ok() int {\n\treturn 1\n}\n\nfunc broken( {\n}\n\ntype Fine struct{}\n";
+    let found = listed("app/mixed.go", text);
+    assert!(
+        found
+            .iter()
+            .any(|(kind, name, ..)| *kind == Function && name == "ok")
+    );
 }
 
 #[test]
@@ -171,18 +178,66 @@ fn java_kotlin_scala() {
 }
 
 #[test]
-fn go_rust_c_cpp() {
-    finds(
-        "billing/invoice.go",
-        "package billing\n\nconst Limit = 3\n\nvar registry = map[string]int{}\n\ntype Invoice struct {\n\tTotal int\n}\n\nfunc (i *Invoice) Pay() error { return nil }\n\nfunc Issue() *Invoice { return &Invoice{} }\n",
-        &[
-            (Variable, "Limit"),
-            (Variable, "registry"),
-            (Type, "Invoice"),
-            (Method, "Invoice.Pay"),
-            (Function, "Issue"),
-        ],
+fn go_structs_interfaces_methods_and_package_level_names() {
+    let text = r#"package billing
+
+import "fmt"
+
+const Limit = 3
+
+const (
+	Draft = iota
+	Sent
+)
+
+var registry = map[string]int{}
+
+// Invoice is a bill.
+type Invoice struct {
+	Base
+	Total, Tax int
+}
+
+type Payable interface {
+	fmt.Stringer
+	Pay() error
+}
+
+type (
+	ID    string
+	Cents = int
+)
+
+// Pay settles it.
+func (i *Invoice) Pay() error { return nil }
+
+func (s Stack[T]) Push(v T) {}
+
+func Issue() *Invoice { return &Invoice{} }
+"#;
+    assert_eq!(
+        listed("billing/invoice.go", text),
+        [
+            (Variable, "Limit".into(), 5, 5),
+            (Variable, "Draft".into(), 8, 8),
+            (Variable, "Sent".into(), 9, 9),
+            (Variable, "registry".into(), 12, 12),
+            (Class, "Invoice".into(), 15, 18),
+            (Field, "Invoice.Total".into(), 17, 17),
+            (Field, "Invoice.Tax".into(), 17, 17),
+            (Interface, "Payable".into(), 20, 23),
+            (Method, "Payable.Pay".into(), 22, 22),
+            (Type, "ID".into(), 26, 26),
+            (Type, "Cents".into(), 27, 27),
+            (Method, "Invoice.Pay".into(), 31, 31),
+            (Method, "Stack.Push".into(), 33, 33),
+            (Function, "Issue".into(), 35, 35),
+        ]
     );
+}
+
+#[test]
+fn rust_c_cpp() {
     finds(
         "src/invoice.rs",
         "pub struct Invoice { total: u32 }\n\nimpl<T> Invoice {\n    pub fn pay(&self) {}\n}\n\npub trait Payable { fn pay(&self); }\n\npub enum Status { Draft }\n\nmod tests {}\n\nfn issue() -> Invoice { Invoice { total: 1 } }\n",

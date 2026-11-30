@@ -14,6 +14,7 @@ use crate::lang::Lang;
 
 const RULES: RefRules = RefRules {
     chains: &[("attribute", "attribute")],
+    members: &[],
     names: &["identifier"],
     is_binding: |parent, field| {
         matches!(
@@ -29,6 +30,7 @@ const RULES: RefRules = RefRules {
                     | "class_definition"
             ))
     },
+    split: super::dotted,
 };
 
 const IMPORT_KINDS: &[&str] = &[

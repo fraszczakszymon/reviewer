@@ -1,8 +1,8 @@
 //! The definitions of one file, for the symbol index (stories 197, 198): what a reviewer can look
-//! up by name. Python, TS/TSX and JavaScript go through the flow's own parsing, tolerant here: a
-//! file with a part that doesn't parse still gives the definitions around it. Java, Kotlin, Go,
-//! Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell and HCL go through their
-//! grammar's tags query (`tags.rs`).
+//! up by name. Python, TS/TSX, JavaScript and Go go through the flow's own parsing, tolerant
+//! here: a file with a part that doesn't parse still gives the definitions around it. Java,
+//! Kotlin, Rust, C, C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell and HCL go through
+//! their grammar's tags query (`tags.rs`).
 
 use serde::{Deserialize, Serialize};
 
@@ -83,8 +83,8 @@ pub struct Definition {
 }
 
 /// Bump when [`definitions`] finds more or other definitions: indexes built with an older
-/// version read their files again.
-pub const DEFINITIONS_VERSION: u32 = 1;
+/// version read their files again. 2: the languages the flow parses beyond Python and TS.
+pub const DEFINITIONS_VERSION: u32 = 2;
 
 /// Whether [`definitions`] reads files at `path` (a language it knows).
 pub fn indexes(path: &str) -> bool {
@@ -114,6 +114,7 @@ fn engine_definitions(lang: Lang, text: &str) -> Option<Vec<Definition>> {
             qualified: symbol.qualified.clone(),
             kind: match symbol.kind {
                 SymbolKind::Class => DefinitionKind::Class,
+                SymbolKind::Interface => DefinitionKind::Interface,
                 SymbolKind::Function => DefinitionKind::Function,
                 SymbolKind::Method => DefinitionKind::Method,
                 SymbolKind::Component => DefinitionKind::Component,

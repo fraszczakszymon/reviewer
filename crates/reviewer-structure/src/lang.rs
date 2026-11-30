@@ -1,11 +1,12 @@
 //! Which files the engine parses, and with which tree-sitter grammar.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Lang {
     Python,
     TypeScript,
     /// TSX; also used for plain JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`).
     Tsx,
+    Go,
 }
 
 impl Lang {
@@ -16,6 +17,7 @@ impl Lang {
             "py" | "pyi" => Some(Lang::Python),
             "ts" | "mts" | "cts" => Some(Lang::TypeScript),
             "tsx" | "js" | "jsx" | "mjs" | "cjs" => Some(Lang::Tsx),
+            "go" => Some(Lang::Go),
             _ => None,
         }
     }
@@ -29,6 +31,7 @@ impl Lang {
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
+            Lang::Go => tree_sitter_go::LANGUAGE.into(),
         }
     }
 }

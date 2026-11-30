@@ -1,14 +1,14 @@
-//! Definitions in the languages the flow doesn't parse (story 198): Java, Kotlin, Go, Rust, C,
-//! C++, C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the
-//! symbol index only. Python and TypeScript keep their full extractors (`syntax`).
+//! Definitions in the languages the flow doesn't parse (story 198): Java, Kotlin, Rust, C, C++,
+//! C#, Swift, Ruby, PHP, Scala, Dart, Elixir, Lua, shell scripts and HCL (Terraform), for the
+//! symbol index only. The languages the flow parses (`syntax`) give their definitions from there.
 //!
 //! Each language runs a tree-sitter **tags query**, the one its grammar ships (GitHub's code
 //! navigation uses the same), plus a few patterns of ours for what it leaves out (Java and C#
-//! enums, records and properties, Go's package-level constants and variables), or one of ours
-//! where the grammar ships none (Kotlin, Scala, shell). A definition inside a class-like one (or a
-//! module or namespace) is named after it (`Invoice.total`); a function in a class is a method; a
-//! Rust `impl` names its functions after its type, a Go method after its receiver. HCL has no query: its blocks are
-//! named as Terraform addresses (`aws_s3_bucket.logs`, `module.vpc`, `var.region`).
+//! enums, records and properties), or one of ours where the grammar ships none (Kotlin, Scala,
+//! shell). A definition inside a class-like one (or a module or namespace) is named after it
+//! (`Invoice.total`); a function in a class is a method; a Rust `impl` names its functions after
+//! its type. HCL has no query: its blocks are named as Terraform addresses
+//! (`aws_s3_bucket.logs`, `module.vpc`, `var.region`).
 
 use std::sync::OnceLock;
 
@@ -21,7 +21,6 @@ use crate::definitions::{Definition, DefinitionKind};
 pub(crate) enum TagLang {
     Java,
     Kotlin,
-    Go,
     Rust,
     C,
     Cpp,
@@ -37,10 +36,9 @@ pub(crate) enum TagLang {
     Hcl,
 }
 
-const ALL: [TagLang; 16] = [
+const ALL: [TagLang; 15] = [
     TagLang::Java,
     TagLang::Kotlin,
-    TagLang::Go,
     TagLang::Rust,
     TagLang::C,
     TagLang::Cpp,
@@ -69,11 +67,6 @@ const CSHARP_EXTRA: &str = r#"
 (record_declaration name: (identifier) @name) @definition.class
 (property_declaration name: (identifier) @name) @definition.property
 (delegate_declaration name: (identifier) @name) @definition.type
-"#;
-
-const GO_EXTRA: &str = r#"
-(source_file (const_declaration (const_spec name: (identifier) @name) @definition.constant))
-(source_file (var_declaration (var_spec name: (identifier) @name) @definition.variable))
 "#;
 
 const KOTLIN: &str = r#"
@@ -116,7 +109,6 @@ impl TagLang {
         Some(match ext.as_str() {
             "java" => TagLang::Java,
             "kt" | "kts" => TagLang::Kotlin,
-            "go" => TagLang::Go,
             "rs" => TagLang::Rust,
             "c" => TagLang::C,
             // Headers: C++ reads C's too.
@@ -143,7 +135,6 @@ impl TagLang {
         match self {
             TagLang::Java => tree_sitter_java::LANGUAGE.into(),
             TagLang::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
-            TagLang::Go => tree_sitter_go::LANGUAGE.into(),
             TagLang::Rust => tree_sitter_rust::LANGUAGE.into(),
             TagLang::C => tree_sitter_c::LANGUAGE.into(),
             TagLang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
@@ -165,7 +156,6 @@ impl TagLang {
         Some(match self {
             TagLang::Java => (tree_sitter_java::TAGS_QUERY, JAVA_EXTRA),
             TagLang::Kotlin => (KOTLIN, ""),
-            TagLang::Go => (tree_sitter_go::TAGS_QUERY, GO_EXTRA),
             TagLang::Rust => (tree_sitter_rust::TAGS_QUERY, ""),
             TagLang::C => (tree_sitter_c::TAGS_QUERY, ""),
             TagLang::Cpp => (tree_sitter_cpp::TAGS_QUERY, ""),
@@ -185,7 +175,8 @@ impl TagLang {
     /// The compiled query, once per language: the grammar's with ours, or the grammar's alone
     /// if ours doesn't compile against this grammar version.
     fn query(self) -> Option<&'static Query> {
-        static QUERIES: [OnceLock<Option<Query>>; ALL.len()] = [const { OnceLock::new() }; 16];
+        static QUERIES: [OnceLock<Option<Query>>; ALL.len()] =
+            [const { OnceLock::new() }; ALL.len()];
         QUERIES[self.index()]
             .get_or_init(|| {
                 let (shipped, ours) = self.queries()?;
@@ -338,35 +329,23 @@ fn is_container(kind: DefinitionKind) -> bool {
     )
 }
 
-/// What holds a definition the query doesn't nest it in: a Rust `impl`'s type, a Go method's
-/// receiver type.
+/// What holds a definition the query doesn't nest it in: a Rust `impl`'s type.
 fn implicit_container(lang: TagLang, node: Node, text: &str) -> Option<String> {
-    match lang {
-        TagLang::Rust => {
-            let mut parent = node.parent();
-            while let Some(current) = parent {
-                if current.kind() == "impl_item" {
-                    let ty = current.child_by_field_name("type")?;
-                    return Some(base_type(node_text(ty, text)));
-                }
-                if current.kind() == "function_item" {
-                    return None;
-                }
-                parent = current.parent();
-            }
-            None
-        }
-        TagLang::Go if node.kind() == "method_declaration" => {
-            let receiver = node.child_by_field_name("receiver")?;
-            let mut cursor = receiver.walk();
-            let parameter = receiver
-                .named_children(&mut cursor)
-                .find(|child| child.kind() == "parameter_declaration")?;
-            let ty = parameter.child_by_field_name("type")?;
-            Some(base_type(node_text(ty, text)))
-        }
-        _ => None,
+    if lang != TagLang::Rust {
+        return None;
     }
+    let mut parent = node.parent();
+    while let Some(current) = parent {
+        if current.kind() == "impl_item" {
+            let ty = current.child_by_field_name("type")?;
+            return Some(base_type(node_text(ty, text)));
+        }
+        if current.kind() == "function_item" {
+            return None;
+        }
+        parent = current.parent();
+    }
+    None
 }
 
 /// `*Shift`, `Shift[T]`, `Shift<T>`, `&mut Shift` → `Shift`.
