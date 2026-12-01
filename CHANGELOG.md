@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.1.1 — 2026-12-01
+
+### Fixed
+- Reviewer works with git 2.36 and later, including the git that comes with Xcode's Command Line Tools on macOS 14 and 15 (2.39). Before, every PR failed with `unknown option: --attr-source`, because the diff used an option that git only has from 2.42. Older gits now read `.gitattributes` from your clone's checkout instead of the PR's commit.
+
+### Added
+- Settings › System shows the version of git Reviewer uses, and a git older than 2.36 gets a warning saying what to install instead of failing later.
+
+## 0.1.0 — 2026-11-30
+
+The first release, signed with a Developer ID and notarized by Apple.
+
+- **Guided view:** a reading order built from the code (new concepts, threads from each entry point, adoption, removals and tests) for Python, TypeScript, JavaScript, Go, Java, Kotlin, C# and PHP.
+- **Viewed state per hunk** that survives rebases: a reworked hunk reopens and shows what changed since you viewed it; hold ⌥ for the diff against the base.
+- **⌘O** finds any symbol, text or file in the repository and shows it without losing your place.
+- **Offline drafts, replies and reactions** that wait in an outbox until you publish them as one review; `@` suggests people to mention, and links to other PRs open in Reviewer.
+- **The keyboard for every step**: `j`/`k` between hunks, `v` to view and move on, ⌘F across the PR, ↑↓ and ↵ in the PR lists, ⌘↑/⌘↓ through a stack.
+- **A fixed list of GitHub operations**, an audit log of every write, and a read-only mode; your GitHub login through the GitHub CLI or a fine-grained token kept in the Keychain.
