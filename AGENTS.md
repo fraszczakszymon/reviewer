@@ -17,7 +17,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 | `crates/reviewer-github` | Operation catalog (single source of truth), `Transport` trait (graphql / rest), `gh` CLI transport, typed client (one method per catalog operation), `FakeGitHub` at typed-operation level that records writes, response parsing. |
 | `crates/reviewer-core` | The **core service API**: everything the UI can do, as plain Rust. Storage (SQLite), repository registry, follow/unfollow, review state, drafts, sync, publisher… It composes the other crates. Tests drive this API in-process. |
 | `crates/reviewer-structure` | M3: tree-sitter parsing (Python, TS/TSX/JS, Go, Java, Kotlin, C#, PHP) on both sides of a change, symbol nodes, edges (references, containment, inheritance, old-side references), and the generic Guided flow (concepts, threads, adoption groups, removals, compositions, test placement). No layer rules or naming conventions. |
-| `src-tauri` | Thin Tauri shell: PATH enrichment, Tauri commands that call `reviewer-core`, Keychain access, window setup. No business logic. |
+| `src-tauri` | Thin Tauri shell: PATH enrichment, Tauri commands that call `reviewer-core`, Keychain access, window setup, updates (`updates.rs`: the updater plugin against GitHub releases). No business logic. |
 | `src/`, `index.html`, `package.json`, Vite/Tailwind config | React UI. A thin client over the Tauri commands. |
 
 ## Conventions
@@ -29,7 +29,7 @@ Personal, offline-first macOS desktop app for reviewing GitHub pull requests. Ta
 - **Hashing:** SHA-256, hex-encoded.
 - **Never touch the user's working copy.** No checkout, no changes to HEAD, index or branches of any worktree. App refs live only under `refs/reviewer/`.
 - **Secrets** (the PAT) only in the macOS Keychain, never in SQLite or logs.
-- **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags (assignees, catalog W9, are the one exception). Only catalog operations reach GitHub.
+- **Never** merge, push, close or edit PRs, labels, or GitHub's "Viewed" flags (assignees, catalog W9, are the one exception). Only catalog operations reach GitHub, with one exception: the update check (`src-tauri/src/updates.rs`) downloads `latest.json` and the update from Reviewer's own public releases, anonymously (no token, no `gh`). Nothing else goes outside the catalog.
 
 ## Core wiring (how the crates come together)
 

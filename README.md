@@ -22,13 +22,26 @@ Then register a repository: pick any local folder of it (the main clone or one o
 
 ## Releasing
 
-A release is a signed and notarized `Reviewer.dmg`, built by `scripts/release.sh` from a clean commit. Once per Mac you need:
+A release is a signed and notarized `Reviewer.dmg`, and the update that installed copies download, built by `scripts/release.sh` from a clean commit. Once per Mac you need:
 
 - a **Developer ID Application** certificate (with its private key) in the login keychain, from developer.apple.com → Certificates;
 - a notarization profile in the Keychain, from an app-specific password made on appleid.apple.com:
-  `xcrun notarytool store-credentials reviewer-notary --apple-id <Apple ID> --team-id <Team ID>`.
+  `xcrun notarytool store-credentials reviewer-notary --apple-id <Apple ID> --team-id <Team ID>`;
+- the **update signing key** in the Keychain (service `reviewer-updater`). `scripts/updater-key.sh` makes it, once ever, and writes its public key into `src-tauri/tauri.conf.json`; keep a copy of the key and its password in a password manager, as the script says. On another Mac, put your copy back. A lost key means installed copies accept no more updates: each would need the next version installed by hand.
 
-Then `scripts/release.sh` builds the app signed with the Developer ID, notarizes and staples it, wraps it in `Reviewer.dmg` (signed, notarized and stapled too), checks both with `spctl`, and leaves the image in `target/release-dmg/<version>/`. Publish it as a GitHub release asset named `Reviewer.dmg`: the page links to `releases/latest/download/Reviewer.dmg`. The version comes from `src-tauri/tauri.conf.json`.
+Bump the version in `src-tauri/tauri.conf.json` and `package.json`, and give it a section in `CHANGELOG.md` (`## <version> — <date>`): its text becomes the release's notes, on GitHub and in the app's update dialog. Then `scripts/release.sh`:
+
+1. builds the app signed with the Developer ID, notarizes and staples it;
+2. packs that app as `Reviewer.app.tar.gz`, signs it with the update key (for this version) and checks the signature as the app will, then writes `latest.json` (the version, its notes, the archive's URL and signature) and `notes.md`;
+3. wraps the app in `Reviewer.dmg` (signed, notarized and stapled too), and checks the app, the image and the unpacked update with `spctl`.
+
+Everything lands in `target/release-dmg/<version>/`, and the script ends with the `gh release create` command that publishes the three assets. Their names are fixed: the page links to `releases/latest/download/Reviewer.dmg`, and the app checks `releases/latest/download/latest.json`.
+
+### Updates
+
+Reviewer checks that `latest.json` a few seconds after it opens and every few hours (Settings › About can turn that off, and checks on demand). The request is anonymous: no token, no `gh`. When there's a newer version, the sidebar shows it, and clicking it opens a dialog with its notes. "Install and Restart" downloads the archive, and the updater plugin checks it before replacing the app: it must be signed by the key whose public half is built into the app, for the version `latest.json` announces. The app then restarts, after any sync or publish that's running finishes. A draft release isn't `latest`, so `gh release create --draft` lets you look before anyone is offered the update.
+
+To try the whole flow without publishing, build a debug app (`npm run tauri build -- --debug --bundles app`) and run it with `REVIEWER_UPDATE_ENDPOINT=http://127.0.0.1:<port>/latest.json`. Only debug builds read that variable. The endpoint serves a `latest.json` for a higher version, whose archive is signed with a key matching the build's public key (`--config` can swap that in).
 
 ## Tests
 
@@ -48,14 +61,14 @@ Tests make no network calls: git runs for real on scripted fixture repositories,
 | `crates/reviewer-github` | The catalog of GitHub operations, the `gh` and token transports, a fake for tests |
 | `crates/reviewer-core` | The app's service API: storage (SQLite), following, sync, review state, drafts, publishing |
 | `crates/reviewer-structure` | The Guided view's engine: tree-sitter parsing and the reading flow |
-| `src-tauri` | The Tauri shell: commands, Keychain access, window |
+| `src-tauri` | The Tauri shell: commands, Keychain access, window, updates |
 | `src` | The React UI |
 
 [`AGENTS.md`](AGENTS.md) has the conventions for working on the code.
 
 ## Safety
 
-Every GitHub call goes through a fixed catalog of operations, listed in Settings with the permission each one needs; every write is recorded in an audit log, and a read-only mode refuses writes before anything is sent. The GitHub token, if you use one, lives only in the macOS Keychain.
+Every GitHub call goes through a fixed catalog of operations, listed in Settings with the permission each one needs; every write is recorded in an audit log, and a read-only mode refuses writes before anything is sent. The GitHub token, if you use one, lives only in the macOS Keychain. The one other request to GitHub is the update check: an anonymous download of `latest.json` from this repository's latest release.
 
 ## License
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Reviewer updates itself. It checks GitHub for a newer release when it opens and every few hours. When there is one, the sidebar shows it, and a click opens its notes and "Install and Restart". The update is checked against Reviewer's own signing key before it replaces the app, and the restart waits for a sync or publish that's running. Settings › About checks on demand, or stops the automatic checks. This version still needs installing by hand; the ones after it come this way.
+
 ## 0.1.2 — 2026-12-01
 
 ### Added
