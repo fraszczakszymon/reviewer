@@ -322,7 +322,12 @@ impl Repo {
     }
 
     fn run_diff(&self, from: &Oid, to: &Oid, format: &[&str]) -> Result<Vec<u8>> {
-        let mut args: Vec<String> = vec![format!("--attr-source={to}")];
+        let mut args: Vec<String> = Vec::new();
+        // Attributes (binary, -diff) from the head commit. Before git 2.42 (Apple's 2.39 among
+        // them) git reads them from the clone's checkout instead: close, and the best it can do.
+        if self.git().has(crate::command::ATTR_SOURCE) {
+            args.push(format!("--attr-source={to}"));
+        }
         for setting in DIFF_CONFIG {
             args.push("-c".into());
             args.push((*setting).into());

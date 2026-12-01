@@ -24,7 +24,8 @@
 //!   [`Repo::add_managed_worktree`] …).
 //!
 //! Every process is spawned through [`Git`], which takes the PATH to use.
-//! Requires git ≥ 2.40 ([`MIN_GIT_VERSION`]).
+//! Requires git ≥ 2.36 ([`MIN_GIT_VERSION`]). Newer gits read attributes from the commit being
+//! diffed (2.40, 2.42); older ones from the clone's checkout.
 
 mod blob;
 mod blocks;

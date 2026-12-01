@@ -1,7 +1,9 @@
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -87,7 +89,7 @@ impl Git {
     }
 
     /// The version of the `git` this spawner runs. This crate needs at least
-    /// [`MIN_GIT_VERSION`] (`--attr-source`, `check-attr --source`).
+    /// [`MIN_GIT_VERSION`]; newer features are used when the git has them (`Git::has`).
     pub fn version(&self) -> Result<GitVersion> {
         let text = self.run_text(Path::new("/"), ["version"])?;
         GitVersion::parse(&text).ok_or_else(|| Error::Parse(format!("git version {text:?}")))
@@ -196,12 +198,55 @@ pub struct GitVersion {
     pub patch: u32,
 }
 
-/// The oldest git this crate supports.
+/// The oldest git this crate supports: `worktree list -z` (2.36). Apple's git, 2.39 on macOS 14
+/// and 15, is newer than that.
 pub const MIN_GIT_VERSION: GitVersion = GitVersion {
+    major: 2,
+    minor: 36,
+    patch: 0,
+};
+
+/// `git --attr-source=<tree>`: a diff reads attributes from the commit, not the checkout.
+pub(crate) const ATTR_SOURCE: GitVersion = GitVersion {
+    major: 2,
+    minor: 42,
+    patch: 0,
+};
+
+/// `git check-attr --source <tree>`: attributes read from a commit.
+pub(crate) const CHECK_ATTR_SOURCE: GitVersion = GitVersion {
     major: 2,
     minor: 40,
     patch: 0,
 };
+
+/// Versions already read, per `PATH` the git is found on (`None`: the inherited one), so
+/// `git version` runs once per git rather than once per command.
+static VERSIONS: OnceLock<Mutex<HashMap<Option<OsString>, Option<GitVersion>>>> = OnceLock::new();
+
+impl Git {
+    /// This git's version, read once per `PATH`; `None` when it can't be read.
+    pub fn known_version(&self) -> Option<GitVersion> {
+        let cache = VERSIONS.get_or_init(Default::default);
+        let lock = || {
+            cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+        };
+        if let Some(version) = lock().get(&self.path) {
+            return *version;
+        }
+        let version = self.version().ok();
+        lock().insert(self.path.clone(), version);
+        version
+    }
+
+    /// Whether this git is `version` or newer. A version that can't be read counts as new: the
+    /// command then says itself what's wrong.
+    pub(crate) fn has(&self, version: GitVersion) -> bool {
+        self.known_version().is_none_or(|have| have >= version)
+    }
+}
 
 impl GitVersion {
     /// Parse `git version 2.54.0 (Apple Git-157)` and similar.
@@ -259,7 +304,11 @@ mod tests {
         let apple = GitVersion::parse("git version 2.54.0 (Apple Git-157)\n").unwrap();
         assert_eq!((apple.major, apple.minor, apple.patch), (2, 54, 0));
         assert!(apple.is_supported());
-        let old = GitVersion::parse("git version 2.39.5").unwrap();
+        // Apple's git on macOS 14 and 15 works (with attributes from the checkout)…
+        let apple_old = GitVersion::parse("git version 2.39.5 (Apple Git-154)").unwrap();
+        assert!(apple_old.is_supported());
+        // …a git without `worktree list -z` doesn't.
+        let old = GitVersion::parse("git version 2.35.1").unwrap();
         assert!(!old.is_supported());
         assert_eq!(
             GitVersion::parse("git version 2.45.windows.1").map(|v| v.minor),

@@ -235,26 +235,25 @@ impl Repo {
             result.insert(path.to_owned(), NoiseAttributes::default());
         }
         let git_dir = format!("--git-dir={}", self.git_dir().display());
-        let out = self.git().run(
-            self.git_dir(),
-            [
-                git_dir.as_str(),
-                // check-attr needs a work tree unless the repository is bare; with
-                // --source it reads attributes from the commit, so pretend.
-                "-c",
-                "core.bare=true",
-                "-c",
-                "core.attributesFile=/dev/null",
-                "check-attr",
-                "--source",
-                commit.as_str(),
-                "-z",
-                "--stdin",
-                "linguist-generated",
-                "diff",
-            ],
-            Some(&input),
-        )?;
+        let mut args = vec![
+            git_dir.as_str(),
+            // check-attr needs a work tree unless the repository is bare; it reads attributes
+            // from the commit (or the index), so pretend.
+            "-c",
+            "core.bare=true",
+            "-c",
+            "core.attributesFile=/dev/null",
+            "check-attr",
+        ];
+        // From the commit; before git 2.40 (`--source`) from the clone's index, i.e. the branch
+        // checked out: close, and the best an older git can do.
+        if self.git().has(crate::command::CHECK_ATTR_SOURCE) {
+            args.extend(["--source", commit.as_str()]);
+        } else {
+            args.push("--cached");
+        }
+        args.extend(["-z", "--stdin", "linguist-generated", "diff"]);
+        let out = self.git().run(self.git_dir(), args, Some(&input))?;
         let mut tokens = out.split(|b| *b == 0);
         while let (Some(path), Some(attr), Some(value)) =
             (tokens.next(), tokens.next(), tokens.next())
