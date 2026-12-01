@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 — 2026-12-01
+
+### Added
+- Settings › About: Reviewer's version and MIT license, and every piece of open-source software inside the app (Rust crates, npm packages, SQLite and the Rust standard library) with its full license text, searchable. The list is generated from the dependency tree, and a release stops if it's out of date.
+
 ## 0.1.1 — 2026-12-01
 
 ### Fixed
