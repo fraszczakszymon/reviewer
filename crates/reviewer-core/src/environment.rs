@@ -25,6 +25,10 @@ pub struct ToolStatus {
     pub path: Option<String>,
     /// How to fix it, when it's missing.
     pub missing_hint: Option<String>,
+    /// Its version (git only), e.g. `2.39.5`.
+    pub version: Option<String>,
+    /// What's wrong when it's installed but too old (git older than 2.36), and how to fix it.
+    pub outdated_hint: Option<String>,
 }
 
 impl Core {
@@ -52,9 +56,22 @@ impl Core {
             .tools
             .which(name)
             .map(|path| path.display().to_string());
+        // git's version: Reviewer needs 2.36 or later (`reviewer_git::MIN_GIT_VERSION`).
+        let version = (name == "git" && path.is_some())
+            .then(|| self.tools.git().known_version())
+            .flatten();
+        let outdated_hint = version.filter(|v| !v.is_supported()).map(|v| {
+            let min = reviewer_git::MIN_GIT_VERSION;
+            format!(
+                "git {}.{}.{} is too old: Reviewer needs {}.{} or later. Install a newer one with `brew install git`, then restart Reviewer.",
+                v.major, v.minor, v.patch, min.major, min.minor
+            )
+        });
         ToolStatus {
             name: name.to_string(),
             missing_hint: path.is_none().then(|| hint.to_string()),
+            version: version.map(|v| format!("{}.{}.{}", v.major, v.minor, v.patch)),
+            outdated_hint,
             path,
         }
     }

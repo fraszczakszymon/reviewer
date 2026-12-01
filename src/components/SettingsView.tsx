@@ -245,7 +245,18 @@ function ToolRow({ label, tool }: { label: string; tool: ToolStatus }) {
   return (
     <Row label={label}>
       {tool.path ? (
-        <span className="selectable font-mono text-xs">{displayPath(tool.path)}</span>
+        <span>
+          <span className="selectable font-mono text-xs">{displayPath(tool.path)}</span>
+          {tool.version && <span className="ml-2 text-xs text-muted">{tool.version}</span>}
+          {tool.outdatedHint && (
+            <span className="mt-1 block">
+              <Badge tone="warning">Too old</Badge>{" "}
+              <span className="text-muted">
+                <RichText text={tool.outdatedHint} />
+              </span>
+            </span>
+          )}
+        </span>
       ) : (
         <span>
           <Badge tone="warning">Not found</Badge>{" "}

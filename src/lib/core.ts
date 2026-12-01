@@ -98,6 +98,10 @@ export interface ToolStatus {
   path: string | null;
   /** How to fix it, when missing. */
   missingHint: string | null;
+  /** Its version (git only), e.g. "2.39.5". */
+  version: string | null;
+  /** What's wrong when it's installed but too old (git older than 2.36), and how to fix it. */
+  outdatedHint: string | null;
 }
 
 export interface Environment {

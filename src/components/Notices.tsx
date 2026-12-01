@@ -35,9 +35,9 @@ export function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: () => 
 }
 
 /**
- * Persistent warning when `git` or `gh` can't be found on the user's shell PATH, or `gh` isn't
- * logged in (`gh` only while Reviewer uses it, not with a personal access token). Being offline
- * isn't a warning: the app is built for it.
+ * Persistent warning when `git` or `gh` can't be found on the user's shell PATH, git is too old
+ * (before 2.36), or `gh` isn't logged in (`gh` only while Reviewer uses it, not with a personal
+ * access token). Being offline isn't a warning: the app is built for it.
  */
 export function ToolWarnings({
   environment,
@@ -54,11 +54,12 @@ export function ToolWarnings({
       : [environment.git, environment.gh]
     : [];
   const missing = tools.filter((t) => !t.path);
+  const outdated = tools.filter((t) => t.path && t.outdatedHint);
   const signInProblem =
     githubStatus?.state === "notAuthenticated" || githubStatus?.state === "error"
       ? githubStatus.message
       : null;
-  if (missing.length === 0 && !signInProblem) return null;
+  if (missing.length === 0 && outdated.length === 0 && !signInProblem) return null;
   return (
     <div className="space-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-sm">
       {missing.map((tool) => (
@@ -69,6 +70,14 @@ export function ToolWarnings({
               {tool.name === "gh" ? "GitHub CLI (gh)" : tool.name} not found.
             </span>{" "}
             {tool.missingHint && <RichText text={tool.missingHint} />}
+          </span>
+        </p>
+      ))}
+      {outdated.map((tool) => (
+        <p key={`${tool.name}-outdated`} className="flex items-start gap-2">
+          <WarningIcon className="mt-px shrink-0 text-warning" />
+          <span>
+            <RichText text={tool.outdatedHint ?? ""} />
           </span>
         </p>
       ))}
