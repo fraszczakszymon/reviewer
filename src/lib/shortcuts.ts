@@ -38,6 +38,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Global", keys: ["⌘", "0"], description: "Repositories" },
   { section: "Global", keys: ["⌘", "1–9"], description: "Open a repository (hold ⌘ to see their numbers)" },
   { section: "Global", keys: ["⌘", ","], description: "Settings" },
+  { section: "Global", keys: ["⌘", "F"], description: "Settings › About: filter the open-source software" },
   { section: "Global", keys: ["⌘", "⇧", "R"], description: "Sync now" },
   { section: "Global", keys: ["⌘", "⇧", "H"], description: "Home" },
   { section: "Global", keys: ["⌘", "⇧", "D"], description: "Show / hide the drafts panel" },

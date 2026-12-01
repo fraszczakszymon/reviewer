@@ -1,7 +1,8 @@
 /**
- * The PR lists' title filter (Home, a repository's Pull requests): a search field with an ×
- * that clears it, and `⌘F` shown while empty. Esc clears it, or leaves it when it's empty. `useFilterShortcut`
- * focuses it on ⌘F while its list is on screen; ↓ goes on to the list's first row.
+ * The PR lists' title filter (Home, a repository's Pull requests; also Settings › About's list of
+ * open-source software): a search field with an × that clears it, and `⌘F` shown while empty. Esc
+ * clears it, or leaves it when it's empty. `useFilterShortcut` focuses it on ⌘F while its list is
+ * on screen; ↓ goes on to the list's first row.
  */
 import { SearchIcon, XIcon } from "@primer/octicons-react";
 import clsx from "clsx";
@@ -14,10 +15,18 @@ export const FilterBox = forwardRef<
     value: string;
     onChange: (value: string) => void;
     placeholder?: string;
+    /** What it filters, for VoiceOver. */
+    label?: string;
     className?: string;
   }
 >(function FilterBox(
-  { value, onChange, placeholder = "Filter by title or #number", className },
+  {
+    value,
+    onChange,
+    placeholder = "Filter by title or #number",
+    label = "Filter pull requests by title or number",
+    className,
+  },
   ref,
 ) {
   const input = ref as RefObject<HTMLInputElement> | null;
@@ -44,7 +53,7 @@ export const FilterBox = forwardRef<
         placeholder={placeholder}
         // ↓ goes to the list's first row (`prs/rowNavigation.ts`).
         data-list-filter
-        aria-label="Filter pull requests by title or number"
+        aria-label={label}
         spellCheck={false}
         className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle"
       />

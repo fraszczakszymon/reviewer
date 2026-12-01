@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Select } from "./Select";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   editors as detectEditors,
   preferredEditor,
@@ -25,6 +25,9 @@ import { usePreference } from "./diff/preferences";
 const SETTINGS_TAB = "settings.tab";
 import { toggleShortcutsOverlay } from "./shortcuts/ShortcutsOverlay";
 
+/** Loaded when the tab first shows: its license texts stay out of the main bundle. */
+const AboutSection = lazy(() => import("./settings/AboutSection"));
+
 export type Loadable<T> =
   | { state: "loading" }
   | { state: "ready"; value: T }
@@ -36,12 +39,14 @@ const SETTINGS_TABS = [
   { id: "github", label: "GitHub" },
   { id: "audit", label: "Audit log" },
   { id: "system", label: "System" },
+  { id: "about", label: "About" },
 ] as const;
 type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
 
 /**
  * Settings, in tabs: General (Open in, the diff viewer), GitHub (access and the operation
- * catalog), Audit log and System (tools and storage).
+ * catalog), Audit log, System (tools and storage) and About (Reviewer's license and the
+ * open-source software in it).
  */
 export function SettingsView({
   catalog,
@@ -167,6 +172,11 @@ export function SettingsView({
             )}
             <StorageSection />
           </section>
+          )}
+          {tab === "about" && (
+            <Suspense fallback={<p className="text-muted">Loading…</p>}>
+              <AboutSection />
+            </Suspense>
           )}
         </div>
       </div>
