@@ -563,9 +563,11 @@ export function PullRequestList({
     if (refreshKey !== firstRefreshKey.current) void refresh();
   }, [refreshKey, refresh]);
 
-  // ⌘R refreshes while the list is on screen.
+  // ⌘R refreshes while the list is on screen. Not on Home: there it's Home's, refreshing every
+  // list (each list's own would stop the event, so only the first would refresh).
+  const ownRefreshShortcut = active && !home;
   useEffect(() => {
-    if (!active) return;
+    if (!ownRefreshShortcut) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
@@ -576,7 +578,7 @@ export function PullRequestList({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, refresh]);
+  }, [ownRefreshShortcut, refresh]);
 
   const follow = async (number: number, open = false) => {
     setFollowing((current) => new Set(current).add(number));

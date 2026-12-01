@@ -19,7 +19,7 @@
 import { CheckCircleIcon, CodeReviewIcon, InboxIcon, IssueDraftIcon } from "@primer/octicons-react";
 import clsx from "clsx";
 import { usePreference } from "./diff/preferences";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FollowedPr, Repository, RepositoryId } from "../lib/core";
 import type { FollowMany } from "./prs/followStack";
 import { RefreshIcon } from "./prs/icons";
@@ -89,6 +89,20 @@ export function HomeView({
   useFilterShortcut(input, active);
   // ↑↓ through every repository's PRs, ↵ opens one.
   useRowNavigation(content, "home", active);
+  // ⌘R: every list, as Refresh does (the lists don't take it themselves on Home).
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      const command = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      if (command && event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        setRefreshKey((key) => key + 1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active]);
 
   // Stable per repository, so the lists' count effects don't run on every render.
   const countSetters = useMemo(
