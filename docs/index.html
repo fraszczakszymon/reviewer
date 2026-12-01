@@ -446,12 +446,88 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
 .faq .a p { margin: 0 0 10px; }
 .faq .a p:last-child { margin-bottom: 0; }
 
+/* ── First screen: nav and hero fill the viewport ────────────────── */
+.first { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+.first > .wrap { flex: 1; width: 100%; display: flex; flex-direction: column; }
+.first .hero { flex: 1; align-content: center; padding-bottom: 40px; }
+.scroll-cue { align-self: center; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 0 26px; font-size: 13px; color: var(--subtle); }
+.scroll-cue:hover { color: var(--muted); text-decoration: none; }
+.scroll-cue svg { animation: cue 2.2s ease-in-out infinite; }
+@keyframes cue { 50% { transform: translateY(4px); } }
+
+/* ── Showcase: the app's window on a desktop, a carousel of short episodes ── */
+.showcase {
+  --sc-w: min(1080px, calc(100vw - 96px), calc((100svh - 250px) * 1.561));
+  position: relative; min-height: 100vh; min-height: 100svh; display: grid; place-items: center;
+  padding: 80px 0 60px; isolation: isolate;
+}
+/* The wallpaper: soft colour fields that fade into the page above and below. */
+.showcase::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(34% 52% at 8% 40%, rgba(61, 139, 255, 0.85), transparent 72%),
+    radial-gradient(30% 48% at 94% 28%, rgba(171, 125, 248, 0.8), transparent 72%),
+    radial-gradient(36% 40% at 78% 88%, rgba(54, 200, 170, 0.45), transparent 72%),
+    radial-gradient(32% 36% at 22% 90%, rgba(255, 140, 100, 0.32), transparent 72%),
+    radial-gradient(50% 40% at 50% 12%, rgba(110, 90, 255, 0.35), transparent 75%),
+    linear-gradient(160deg, #182452 0%, #261a58 45%, #0f2d45 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
+}
+.sc { width: var(--sc-w); }
+.sc-frame {
+  position: relative; aspect-ratio: 1920 / 1230; border-radius: 11px; overflow: hidden; cursor: pointer;
+  background: rgb(var(--w));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.13), 0 28px 70px -12px rgba(0, 0, 0, 0.7), 0 70px 160px -40px rgba(5, 8, 30, 0.8);
+}
+.sc-frame video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Stopped at an episode's start (after the last one, or with reduced motion): its poster, drawn over
+   the video, because a browser may keep showing the previous video's last frame until a new one plays. */
+.sc-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+.sc-frame.rest .sc-poster { display: block; }
+/* Paused by a click (or waiting for one, with reduced motion): a play button over the frame. */
+.sc-play { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 9, 14, 0.35); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.sc-play span { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; background: rgba(18, 18, 22, 0.78); border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+.sc-frame.paused .sc-play { opacity: 1; }
+.sc-cap .kbd { font-size: 15px; padding: 0 7px; margin: 0 1px; border-color: rgba(255, 255, 255, 0.38); background: rgba(255, 255, 255, 0.1); color: #fff; text-shadow: none; vertical-align: 1px; }
+.sc-cap { min-height: 3.1em; margin: 14px auto 0; max-width: 46em; text-align: center; font-size: 18px; font-weight: 500; line-height: 1.55; color: #fff; text-wrap: balance; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 22px rgba(4, 4, 12, 0.75); }
+/* The episode's timeline (it also says when the next one starts): drag it, or ←/→ on the window,
+   to go back over something. Drawn by hand over an invisible range input (which does the dragging
+   and the keys), so the knob only fades in under the pointer instead of flickering as it moves. */
+.sc-seek { position: relative; height: 20px; margin-top: 10px; }
+.sc-track { position: absolute; left: 0; right: 0; top: 8px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.2); }
+.sc-fill { height: 100%; background: rgba(255, 255, 255, 0.92); transform-origin: left; transform: scaleX(0); }
+.sc-knob { position: absolute; top: 3.5px; left: 6.5px; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity .12s ease-out; pointer-events: none; }
+.sc-seek:hover .sc-knob, .sc-seek.dragging .sc-knob, .sc-seek:focus-within .sc-knob { opacity: 1; }
+.sc-seek:has(input:focus-visible) .sc-knob { box-shadow: 0 0 0 3px var(--accent); }
+.sc-seek input { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.sc-seek input::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; }
+.sc-seek input::-moz-range-thumb { width: 13px; height: 13px; border: 0; }
+.sc-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; margin-top: 10px; }
+.sc-title { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-title b { color: var(--fg); font-weight: 600; }
+.sc-dots { display: flex; align-items: center; }
+/* Each dot's button reaches its neighbours' (20 px apart, 40 px tall), so a click needn't be precise. */
+.sc-dot { appearance: none; border: 0; background: none; padding: 16px 6px; margin: -6px 0; cursor: pointer; display: grid; place-items: center; }
+.sc-dot i { display: block; width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); transition: background .2s; }
+.sc-dot:hover i { background: rgba(255, 255, 255, 0.55); }
+.sc-dot[aria-current="true"] i { background: #fff; }
+.sc-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: 6px; }
+.sc-sound { justify-self: end; appearance: none; display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px 7px 11px; border-radius: 999px; cursor: pointer; font: 600 13px var(--sans); color: var(--fg); background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line-2); transition: background .15s; }
+.sc-sound:hover { background: rgba(255, 255, 255, 0.12); }
+.sc-sound:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sc-sound .on, .sc-sound.is-on .off { display: none; }
+.sc-sound.is-on .on { display: inline; }
+.showcase + section.feature { border-top: 0; }
+
 /* Reveal on scroll */
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s ease, transform .8s ease; }
 .reveal.in { opacity: 1; transform: none; }
 
 @media (max-width: 900px) {
   .hero, .feature-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .first, .showcase { min-height: 0; }
+  .scroll-cue { display: none; }
   .feature-grid.flip > :first-child { order: 0; }
   nav .links { display: none; }
   .shield-grid { grid-template-columns: 1fr; }
@@ -460,6 +536,10 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
 @media (max-width: 480px) {
   .wrap { padding: 0 16px; }
   .speed { grid-template-columns: 1fr; }
+  .showcase { --sc-w: calc(100vw - 32px); }
+  .sc-cap { font-size: 15px; }
+  .sc-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .sc-title { display: none; }
   .req-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -492,6 +572,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
 
 <div class="glow"></div>
 
+<div class="first">
 <div class="wrap">
   <nav>
     <img src="assets/icon.png" alt="">
@@ -532,10 +613,36 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
           <div class="keycast" id="h-key">v</div>
         </div>
       </div>
-      <p class="caption">Press <span class="kbd">v</span> and the hunk turns into the code it becomes; the next one is up. A file you've finished folds away.</p>
     </div>
   </header>
 </div>
+  <a class="scroll-cue" href="#showcase">See it in action<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-chev-down"/></svg></a>
+</div>
+
+<!-- The app at work: short narrated episodes (assets/showcase/episodes.js), muted until asked. -->
+<section class="showcase" id="showcase" aria-label="Reviewer in action">
+  <div class="sc">
+    <div class="sc-frame" id="sc-frame">
+      <video id="sc-video" muted playsinline preload="metadata"></video>
+      <img class="sc-poster" id="sc-poster" alt="">
+      <div class="sc-play" aria-hidden="true"><span><svg width="26" height="26" viewBox="0 0 16 16"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z" fill="#fff"/></svg></span></div>
+    </div>
+    <div class="sc-seek" id="sc-seekbox">
+      <div class="sc-track"><div class="sc-fill" id="sc-fill"></div></div>
+      <div class="sc-knob" id="sc-knob"></div>
+      <input id="sc-seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Position in this episode">
+    </div>
+    <p class="sc-cap" id="sc-cap" aria-hidden="true"></p>
+    <div class="sc-bar">
+      <span class="sc-title" id="sc-title"></span>
+      <div class="sc-dots" id="sc-dots" aria-label="Episodes"></div>
+      <button class="sc-sound" id="sc-sound" type="button">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6v4h2.6L8.5 13V3L5.1 6Z" fill="currentColor"/><g class="on"><path d="M10.8 5.6a3.4 3.4 0 0 1 0 4.8M12.7 3.8a6 6 0 0 1 0 8.4"/></g><g class="off"><path d="m11 6 3.5 4M14.5 6 11 10"/></g></svg>
+        <span class="off">Turn sound on</span><span class="on">Turn sound off</span>
+      </button>
+    </div>
+  </div>
+</section>
 
 <!-- 1. Guided view -->
 <section class="feature" id="guided">
@@ -1435,6 +1542,202 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   $("#home").innerHTML = `
     <div class="prh"><div class="lights"><i></i><i></i><i></i></div><b style="font-size:13px">Home</b></div>
     <div class="cards">${CARDS.map(([label, ic, count, band]) => `<div class="hc"><span class="lb">${icon(ic)}${label}</span><span class="ct">${count}</span><span class="band" style="background:${band}"></span></div>`).join("")}</div>`;
+})();
+</script>
+<script>
+// The showcase: short episodes (assets/showcase/episodes.js, made by the showcase's
+// episodes/build.py; a script rather than JSON so the page also works opened from disk) play one after another, muted, while the section is on screen. A click on the
+// window, a dot or the sound button turns the narration on and starts that episode over; with sound
+// on, a click on the window pauses. The captions are the narration, so it reads without sound too.
+(() => {
+  const root = document.getElementById("showcase");
+  if (!root) return;
+  const BASE = "assets/showcase/";
+  const frame = document.getElementById("sc-frame");
+  const video = document.getElementById("sc-video");
+  const cap = document.getElementById("sc-cap");
+  const title = document.getElementById("sc-title");
+  const dots = document.getElementById("sc-dots");
+  const sound = document.getElementById("sc-sound");
+  const poster = document.getElementById("sc-poster");
+  const seek = document.getElementById("sc-seek");
+  const seekBox = document.getElementById("sc-seekbox");
+  const fill = document.getElementById("sc-fill");
+  const knob = document.getElementById("sc-knob");
+  const drawSeek = () => {
+    const p = seek.value / 1000;
+    fill.style.transform = `scaleX(${p})`;
+    knob.style.left = `calc(6.5px + (100% - 13px) * ${p})`;
+  };
+  // With reduced motion nothing starts on its own: the first frame waits for a click.
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let eps = [];
+  let cur = 0;
+  let withSound = false;
+  let onScreen = false;
+  let held = reduce; // paused by the visitor
+  let raf = 0;
+  let resume = null; // while the seek bar is dragged: whether to play again after
+
+  const setSound = (on) => {
+    withSound = on;
+    video.muted = !on;
+    sound.classList.toggle("is-on", on);
+  };
+  const setHeld = (on) => {
+    held = on;
+    frame.classList.toggle("paused", on);
+  };
+
+  function show(i) {
+    cur = i;
+    const ep = eps[i];
+    video.poster = BASE + ep.poster;
+    poster.src = BASE + ep.poster;
+    video.src = BASE + ep.video;
+    frame.setAttribute("aria-label", `${ep.title}: play or pause`);
+    title.replaceChildren(Object.assign(document.createElement("b"), { textContent: `${i + 1}/${eps.length}` }), ` · ${ep.title}`);
+    [...dots.children].forEach((dot, j) => dot.setAttribute("aria-current", String(j === i)));
+    caption("");
+    seek.value = 0;
+    drawSeek();
+  }
+
+  function play(force = false) {
+    if (!force && (!onScreen || held || document.hidden)) return;
+    video.muted = !withSound;
+    const started = video.play();
+    // Sound without a recent click can be refused: carry on muted.
+    if (started) started.catch(() => { if (!video.muted) { setSound(false); video.play().catch(() => {}); } });
+  }
+
+  function render() {
+    const ep = eps[cur];
+    const t = video.currentTime;
+    if (resume === null) seek.value = Math.round(Math.min(1, t / (video.duration || ep.duration)) * 1000);
+    drawSeek();
+    const cue = ep.cues.find((c) => t >= c.start && t < c.end);
+    caption(cue ? cue.text : "");
+  }
+  // A cue marks shortcuts as {⌘O}: those show as keys.
+  function caption(text) {
+    if (cap.dataset.text === text) return;
+    cap.dataset.text = text;
+    cap.replaceChildren(...text.split(/\{([^}]+)\}/).map((part, i) =>
+      i % 2 ? Object.assign(document.createElement("span"), { className: "kbd", textContent: part }) : part));
+  }
+  function tick() {
+    render();
+    raf = requestAnimationFrame(tick);
+  }
+  video.addEventListener("play", () => {
+    frame.classList.remove("rest");
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(tick);
+  });
+  video.addEventListener("pause", () => cancelAnimationFrame(raf));
+  video.addEventListener("seeked", render);
+  video.addEventListener("loadedmetadata", render);
+
+  // Dragging the seek bar pauses the episode and plays it again on release.
+  const seekTo = () => {
+    video.currentTime = (seek.value / 1000) * (video.duration || eps[cur].duration);
+    render();
+  };
+  seek.addEventListener("pointerdown", () => {
+    resume = !video.paused;
+    seekBox.classList.add("dragging");
+    video.pause();
+  });
+  seek.addEventListener("input", seekTo);
+  // Released (a change, or a click where the value stays the same): play on if it was playing.
+  const release = () => {
+    if (resume === null) return;
+    seekTo();
+    if (resume) play(true);
+    resume = null;
+    seekBox.classList.remove("dragging");
+  };
+  seek.addEventListener("change", release);
+  seek.addEventListener("pointerup", release);
+  seek.addEventListener("pointercancel", release);
+  // On to the next episode; after the last one, back to the first, stopped (a click plays it again).
+  video.addEventListener("ended", () => {
+    if (cur + 1 < eps.length) { show(cur + 1); play(); return; }
+    show(0);
+    setHeld(true);
+    frame.classList.add("rest");
+  });
+
+  // Sound on: this episode from its start (unless it has only just begun).
+  function soundOn() {
+    setSound(true);
+    if (video.currentTime > 1.5) video.currentTime = 0;
+    setHeld(false);
+    play(true);
+  }
+  function toggle() {
+    if (!withSound) return soundOn();
+    if (video.paused) { setHeld(false); play(true); }
+    else { setHeld(true); video.pause(); }
+  }
+  frame.addEventListener("click", toggle);
+  frame.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      video.currentTime = Math.max(0, video.currentTime + (e.key === "ArrowLeft" ? -5 : 5));
+    }
+  });
+  sound.addEventListener("click", () => (withSound ? setSound(false) : soundOn()));
+  // "See it in action" (the first screen's link down here) asks for the narration too.
+  document.querySelector(".scroll-cue")?.addEventListener("click", () => {
+    if (!eps.length) return;
+    setSound(true);
+    video.currentTime = 0;
+    setHeld(false);
+    play(true);
+  });
+
+  new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    if (onScreen) play(); else video.pause();
+  }, { threshold: 0.45 }).observe(frame);
+  document.addEventListener("visibilitychange", () => (document.hidden ? video.pause() : play()));
+
+  const data = document.createElement("script");
+  data.src = BASE + "episodes.js";
+  data.onerror = () => { root.hidden = true; };
+  data.onload = () => {
+    const manifest = window.REVIEWER_SHOWCASE;
+    if (!manifest || !manifest.episodes.length) { root.hidden = true; return; }
+    {
+      eps = manifest.episodes;
+      eps.forEach((ep, j) => {
+        const dot = document.createElement("button");
+        dot.type = "button";
+        dot.className = "sc-dot";
+        dot.title = ep.title;
+        dot.setAttribute("aria-label", `${j + 1}. ${ep.title}`);
+        dot.append(document.createElement("i"));
+        dot.addEventListener("click", () => {
+          if (j !== cur) show(j);
+          else video.currentTime = 0;
+          setSound(true);
+          setHeld(false);
+          play(true);
+        });
+        dots.append(dot);
+      });
+      frame.tabIndex = 0;
+      frame.setAttribute("role", "button");
+      show(0);
+      setHeld(held);
+      frame.classList.toggle("rest", held);
+      play();
+    }
+  };
+  document.body.append(data);
 })();
 </script>
 </body>
