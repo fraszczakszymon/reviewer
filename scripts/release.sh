@@ -8,8 +8,9 @@
 # No secret lives in this repository or in the environment: notarytool reads the profile from
 # the Keychain.
 #
-# Steps: build Reviewer.app signed with the Developer ID (hardened runtime) -> notarize it and
-# staple the ticket (so a first launch works offline) -> put it in a disk image with a link to
+# Steps: check that the third-party licenses Settings lists match the dependencies -> build
+# Reviewer.app signed with the Developer ID (hardened runtime) -> notarize it and staple the
+# ticket (so a first launch works offline) -> put it in a disk image with a link to
 # /Applications -> sign, notarize and staple the image -> check both as Gatekeeper will. The
 # result is target/release-dmg/<version>/Reviewer.dmg: that name, because the page's download
 # link is .../releases/latest/download/Reviewer.dmg. The page's download buttons get the version.
@@ -22,6 +23,7 @@ PROFILE="${NOTARY_PROFILE:-reviewer-notary}"
 VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
 OUT="target/release-dmg/$VERSION"
 APP="target/release/bundle/macos/Reviewer.app"
+LICENSES="src/generated/third-party-licenses.json"
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -41,6 +43,11 @@ notarize() {
 
 step "Checks"
 [ -z "$(git status --porcelain)" ] || die "commit or stash your changes first: a release is built from a commit"
+# Settings › About lists the licenses of the third-party code that ships; they must match the
+# dependencies this release is built from.
+node scripts/third-party-licenses.mjs || die "couldn't list the third-party licenses (see above)"
+[ -z "$(git status --porcelain -- "$LICENSES")" ] ||
+  die "the dependencies changed since $LICENSES was generated: review and commit the regenerated file, then run the release again"
 IDENTITY=$(security find-identity -v -p codesigning |
   sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)
 [ -n "$IDENTITY" ] || die "no \"Developer ID Application\" certificate in the keychain"
