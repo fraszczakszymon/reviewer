@@ -257,11 +257,18 @@ function sqlite(metadata, closure) {
 
 /**
  * Dev dependencies whose output ships: Tailwind writes the app's stylesheet, base styles
- * ("preflight") included.
+ * ("preflight") included; Vite puts a few hundred bytes of its own code in the bundle. `license`
+ * trims a license file to what ships.
  */
 const SHIPPED_DEV_PACKAGES = {
-  "node_modules/tailwindcss":
-    "A build tool, but the stylesheet it generates (its preflight base styles included) is Reviewer's.",
+  "node_modules/tailwindcss": {
+    note: "A build tool, but the stylesheet it generates (its preflight base styles included) is Reviewer's.",
+  },
+  "node_modules/vite": {
+    note: "A build tool, but a few hundred bytes of its own code (the module-preload helper) are in Reviewer's bundle. Its LICENSE.md goes on with the licenses of the tools it bundles for building; those don't ship, so only Vite's own license is here.",
+    // Vite's LICENSE.md: its own MIT license, then the licenses of what it bundles for building.
+    license: (text) => text.split(/^# Licenses of bundled dependencies/m)[0],
+  },
 };
 
 function npmPackages() {
@@ -270,8 +277,9 @@ function npmPackages() {
   const seen = new Map();
   for (const [key, locked] of Object.entries(lock.packages)) {
     if (key === "" || locked.link) continue;
-    const note = SHIPPED_DEV_PACKAGES[key];
-    if (locked.dev && !note) continue;
+    const shipped = SHIPPED_DEV_PACKAGES[key];
+    const note = shipped?.note;
+    if (locked.dev && !shipped) continue;
     const name = locked.name ?? key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length);
     const dir = path.join(ROOT, key);
     if (!fs.existsSync(path.join(dir, "package.json"))) {
@@ -307,6 +315,7 @@ function npmPackages() {
         dir,
         authors: npmAuthors(manifest),
         note,
+        trim: shipped?.license,
       }),
     );
   }
@@ -374,7 +383,7 @@ function webUrl(url) {
  * One package: its license checked against the lists, its license files read (or, without any,
  * the standard text of its license), and where its source is when its license asks for that.
  */
-function entry({ where, name, version, ecosystem, expression, url, source, dir, authors, note }) {
+function entry({ where, name, version, ecosystem, expression, url, source, dir, authors, note, trim }) {
   let tree;
   try {
     tree = parseLicense(expression);
@@ -393,7 +402,7 @@ function entry({ where, name, version, ecosystem, expression, url, source, dir, 
   }
 
   const taken = choose(tree);
-  const files = dir ? licenseFiles(dir) : [];
+  const files = dir ? licenseFiles(dir, trim) : [];
   let standardText = false;
   const notes = note ? [note] : [];
   if (files.length === 0) {
@@ -438,13 +447,15 @@ function entry({ where, name, version, ecosystem, expression, url, source, dir, 
   return record;
 }
 
-function licenseFiles(dir) {
+/** The package's license files; `trim` keeps the part of each that applies to what ships. */
+function licenseFiles(dir, trim) {
   const files = [];
   for (const name of fs.readdirSync(dir).sort(compareText)) {
     if (!LICENSE_FILE.test(name) || NOT_A_TEXT.test(name)) continue;
     const file = path.join(dir, name);
     if (!fs.statSync(file).isFile()) continue;
-    files.push({ name, text: store(fs.readFileSync(file, "utf8")) });
+    const raw = fs.readFileSync(file, "utf8");
+    files.push({ name, text: store(trim ? trim(raw) : raw) });
   }
   return files;
 }
