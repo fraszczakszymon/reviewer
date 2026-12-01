@@ -485,6 +485,9 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
    the video, because a browser may keep showing the previous video's last frame until a new one plays. */
 .sc-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
 .sc-frame.rest .sc-poster { display: block; }
+/* Over a switch to another episode: the frame that was on screen, until the new episode's first
+   frame is (a video loading a new file shows nothing meanwhile, or its poster: a blink). */
+.sc-hold { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Paused by a click (or waiting for one, with reduced motion): a play button over the frame. */
 .sc-play { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8, 9, 14, 0.35); opacity: 0; transition: opacity .2s; pointer-events: none; }
 .sc-play span { width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center; background: rgba(18, 18, 22, 0.78); border: 1px solid rgba(255, 255, 255, 0.22); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
@@ -624,6 +627,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   <div class="sc">
     <div class="sc-frame" id="sc-frame">
       <video id="sc-video" muted playsinline preload="metadata"></video>
+      <canvas class="sc-hold" id="sc-hold" hidden></canvas>
       <img class="sc-poster" id="sc-poster" alt="">
       <div class="sc-play" aria-hidden="true"><span><svg width="26" height="26" viewBox="0 0 16 16"><path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z" fill="#fff"/></svg></span></div>
     </div>
@@ -1560,6 +1564,7 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
   const dots = document.getElementById("sc-dots");
   const sound = document.getElementById("sc-sound");
   const poster = document.getElementById("sc-poster");
+  const hold = document.getElementById("sc-hold");
   const seek = document.getElementById("sc-seek");
   const seekBox = document.getElementById("sc-seekbox");
   const fill = document.getElementById("sc-fill");
@@ -1589,12 +1594,31 @@ footer .brand { display: inline-flex; align-items: center; gap: 10px; color: var
     frame.classList.toggle("paused", on);
   };
 
+  // The frame on screen stays there until the next episode's first frame is: in between, the video
+  // shows nothing, so the switch would blink. (No poster on the video either: a poster is a frame
+  // from the middle of an episode, and the browser shows the one it has, often the last episode's.)
+  // Some episodes start where the one before ends, so those run on without a seam.
+  function holdFrame() {
+    if (video.readyState < 2) return; // nothing on screen yet (or it's already held)
+    hold.width = video.videoWidth;
+    hold.height = video.videoHeight;
+    hold.getContext("2d").drawImage(video, 0, 0);
+    hold.hidden = false;
+  }
+  function releaseOnFirstFrame() {
+    if (hold.hidden) return;
+    const release = () => { hold.hidden = true; };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(release);
+    else video.addEventListener("loadeddata", () => requestAnimationFrame(release), { once: true });
+  }
+
   function show(i) {
     cur = i;
     const ep = eps[i];
-    video.poster = BASE + ep.poster;
+    holdFrame();
     poster.src = BASE + ep.poster;
     video.src = BASE + ep.video;
+    releaseOnFirstFrame();
     frame.setAttribute("aria-label", `${ep.title}: play or pause`);
     title.replaceChildren(Object.assign(document.createElement("b"), { textContent: `${i + 1}/${eps.length}` }), ` · ${ep.title}`);
     [...dots.children].forEach((dot, j) => dot.setAttribute("aria-current", String(j === i)));
