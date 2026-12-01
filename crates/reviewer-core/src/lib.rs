@@ -24,7 +24,8 @@
 //!   badge), [`publisher`] (publishing drafts as one GitHub review), [`audit`] (the local log of
 //!   every GitHub write), [`outbox`] (queued replies, resolve actions and top-level comments,
 //!   sent with the review or right away), [`adopt`] (your pending review on github.com, imported
-//!   as drafts and queued replies, and replaced when publishing).
+//!   as drafts and queued replies, and replaced when publishing), [`quitting`] (holding writes
+//!   off so the app can quit, to finish an update, without cutting one off).
 //!
 //! Integration seams:
 //! - **GitHub client** — any [`reviewer_github::GitHub`] implementation goes into [`CoreConfig`]
@@ -55,6 +56,7 @@ pub mod mentions;
 pub mod outbox;
 pub mod publisher;
 pub mod pull_requests;
+pub mod quitting;
 pub mod reactions;
 pub mod registry;
 pub mod repo_settings;
@@ -114,6 +116,7 @@ pub use pull_requests::{
     CiState, CiSummary, PrAssignee, PrAuthor, PrFilter, PrSize, PrStack, PrStackNode, PrVerdict,
     PullRequestList, PullRequestRow,
 };
+pub use quitting::WritesHeld;
 pub use reactions::Reaction;
 pub use registry::{Registration, RegistrationOutcome, Repository, RepositoryFolder, RepositoryId};
 pub use repo_settings::{NoiseFile, NoiseSettings, NoiseSource};
