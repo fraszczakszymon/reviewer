@@ -5,7 +5,7 @@ An offline-first macOS app for reviewing GitHub pull requests. It works on the c
 ## Requirements
 
 - macOS 11 or later (the built app is for Apple Silicon).
-- [`git`](https://git-scm.com) 2.40 or later on your shell's PATH (Homebrew, or Xcode's Command Line Tools).
+- [`git`](https://git-scm.com) 2.36 or later on your shell's PATH: Xcode's Command Line Tools (`xcode-select --install`) or Homebrew. With git 2.42 or later, diffs read `.gitattributes` from the PR's commit; older gits read them from your clone's checkout.
 - A local clone of each repository you review, with a github.com remote (GitHub Enterprise isn't supported). PRs are fetched into it with your own git credentials (an SSH key or a credential helper), which must work without a password prompt.
 - Access to GitHub: the GitHub CLI [`gh`](https://cli.github.com), logged in (`gh auth login`), or a fine-grained personal access token kept in the macOS Keychain (Settings › GitHub access). With a token, `gh` isn't needed.
 - To build: [Rust](https://rustup.rs) 1.88 or later (edition 2024, let chains) and [Node.js](https://nodejs.org) 18 or later.
