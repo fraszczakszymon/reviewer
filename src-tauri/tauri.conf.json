@@ -53,7 +53,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "(scripts/updater-key.sh writes the public key here)",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEExRjZGOENDNDBCNUZEQjQKUldTMC9iVkF6UGoyb1RiUE5FYjVWOGx4aEI0aVg2NjNhQkhzdXl1YjBacHFYUVY2V3NFK2Z6QTcK",
       "endpoints": [
         "https://github.com/fraszczakszymon/reviewer/releases/latest/download/latest.json"
       ],
