@@ -1,5 +1,6 @@
 /**
- * Settings › About (story 230): Reviewer's version, copyright and license, and the open-source
+ * Settings › About (story 230): Reviewer's version (with "Check for Updates" and whether it checks
+ * on its own, see `updates/store.ts`), copyright and license, and the open-source
  * software that ships in it, each with its license texts (and NOTICE files). The list comes from
  * `src/generated/third-party-licenses.json`, which `scripts/third-party-licenses.mjs` writes from
  * the real dependency tree (`npm run licenses`). SettingsView loads this module lazily, so the
@@ -10,9 +11,11 @@ import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import generated from "../../generated/third-party-licenses.json";
 import { core } from "../../lib/core";
+import { usePreference } from "../diff/preferences";
 import { FilterBox, useFilterShortcut } from "../FilterBox";
 import { ChevronDownIcon } from "../icons";
 import { Badge, Button, focusRing } from "../ui";
+import { CHECK_FOR_UPDATES, checkForUpdate, openUpdateDialog, useUpdate } from "../updates/store";
 
 /** A package (or other code) that ships in Reviewer, as the generator writes it. */
 interface LicensedPackage {
@@ -73,9 +76,15 @@ function ReviewerSection() {
       </h2>
       <dl className="mt-3 divide-y divide-separator rounded-lg border border-separator">
         <Row label="Version">
-          <span className="selectable tabular-nums">
-            {version === undefined ? "…" : (version ?? "—")}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="selectable tabular-nums">
+              {version === undefined ? "…" : (version ?? "—")}
+            </span>
+            <UpdateStatus />
           </span>
+        </Row>
+        <Row label="Updates">
+          <AutomaticChecks />
         </Row>
         <Row label="Copyright">
           <span className="selectable">{reviewer.copyright.replace("(c)", "©")}</span>
@@ -103,6 +112,59 @@ function ReviewerSection() {
         </Row>
       </dl>
     </section>
+  );
+}
+
+/** What the last check said, and the button for the next step: check, or install. */
+function UpdateStatus() {
+  const { available, checking, checked, error } = useUpdate();
+  return (
+    <>
+      {checking ? (
+        <span className="text-muted">Checking for updates…</span>
+      ) : available ? (
+        <span className="text-accent">Reviewer {available.version} is available.</span>
+      ) : error ? (
+        <span className="selectable text-danger">{error}</span>
+      ) : checked ? (
+        <span className="text-muted">Reviewer is up to date.</span>
+      ) : null}
+      {available ? (
+        <Button variant="primary" className="ml-auto h-6 px-2 text-xs" onClick={openUpdateDialog}>
+          Install {available.version}…
+        </Button>
+      ) : (
+        <Button
+          className="ml-auto h-6 px-2 text-xs"
+          disabled={checking}
+          onClick={() => void checkForUpdate()}
+        >
+          Check for Updates
+        </Button>
+      )}
+    </>
+  );
+}
+
+function AutomaticChecks() {
+  const [automatic, setAutomatic] = usePreference(CHECK_FOR_UPDATES, true);
+  return (
+    <label className="flex items-start gap-2">
+      <input
+        type="checkbox"
+        className="mt-0.5 accent-[rgb(var(--accent))]"
+        checked={automatic}
+        onChange={(event) => setAutomatic(event.target.checked)}
+      />
+      <span>
+        Check for updates automatically
+        <span className="block text-muted">
+          When Reviewer opens and every few hours, it looks at the latest release on GitHub. That
+          request goes without your token or login. A new version shows in the sidebar, and
+          installs only when you say so.
+        </span>
+      </span>
+    </label>
   );
 }
 

@@ -37,6 +37,7 @@ use crate::shell_path;
 use crate::state::AppState;
 use crate::sync::{SyncProgress, SyncWorker};
 use crate::terminals::{self, Terminals};
+use crate::updates::{self, AvailableUpdate};
 
 async fn with_core<T, F>(app: AppHandle, f: F) -> Result<T, ErrorMessage>
 where
@@ -1265,4 +1266,19 @@ pub async fn find_in_revision(
     request: reviewer_core::FindRequest,
 ) -> Result<reviewer_core::FindResult, ErrorMessage> {
     with_core(app, move |core| core.find_in_revision(repository, &request)).await
+}
+
+// ─── Updates ────────────────────────────────────────────────────────────────
+
+/// Asks GitHub's latest release of Reviewer whether there's a newer version (see `updates`).
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> Result<Option<AvailableUpdate>, ErrorMessage> {
+    updates::check(&app).await
+}
+
+/// Installs the update the last check found and restarts; returns only on failure. Progress
+/// comes as `update-progress` events.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<(), ErrorMessage> {
+    updates::install(app).await
 }

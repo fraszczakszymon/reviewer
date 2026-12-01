@@ -1572,6 +1572,26 @@ export interface OpenedInEditor {
   location: EditorLocation;
 }
 
+// ─── Updates (mirror src-tauri `updates`) ───────────────────────────────────
+
+/** A newer version of Reviewer, from the latest GitHub release. */
+export interface AvailableUpdate {
+  version: string;
+  /** The version running now. */
+  currentVersion: string;
+  /** What's new: the version's section of CHANGELOG.md (markdown). */
+  notes: string | null;
+  /** When it was released (RFC 3339). */
+  date: string | null;
+}
+
+/** How installing an update goes (`update-progress` events). `restarting`: waiting for a
+ * sync, publish or "Send now" that's running to finish, then restarting. */
+export type UpdateProgress =
+  | { phase: "downloading"; downloaded: number; total: number | null }
+  | { phase: "installing" }
+  | { phase: "restarting" };
+
 // ─── Errors ─────────────────────────────────────────────────────────────────
 
 export class CoreError extends Error {
@@ -1959,6 +1979,12 @@ export const core = {
   /** ⌘F across a PR: the lines of `paths` at the head commit holding the phrase (git grep). */
   findInRevision: (repository: RepositoryId, request: FindRequest) =>
     call<FindResult>("find_in_revision", { repository, request }),
+  /** Asks the latest GitHub release whether there's a newer version; null when there isn't.
+   * Anonymous: no token, no `gh`. */
+  checkForUpdate: () => call<AvailableUpdate | null>("check_for_update"),
+  /** Installs the update the last check found and restarts the app, so it only settles when it
+   * fails. Its progress comes through `onUpdateProgress`. */
+  installUpdate: () => call<void>("install_update"),
 };
 
 /** A file on this Mac (a cached attachment) as a URL the webview loads: the asset protocol,
@@ -1973,6 +1999,11 @@ export function localFileUrl(path: string): string {
 /** Called when a background sync starts and when it finishes. Resolves to an unsubscribe. */
 export function onSyncProgress(handler: (progress: SyncProgress) => void): Promise<UnlistenFn> {
   return listen<SyncProgress>("sync-progress", (event) => handler(event.payload));
+}
+
+/** Called as an update downloads, installs and restarts the app. Resolves to an unsubscribe. */
+export function onUpdateProgress(handler: (progress: UpdateProgress) => void): Promise<UnlistenFn> {
+  return listen<UpdateProgress>("update-progress", (event) => handler(event.payload));
 }
 
 /** Called as each step of a publish starts. Resolves to an unsubscribe. */

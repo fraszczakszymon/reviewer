@@ -10,15 +10,19 @@ mod shell_path;
 mod state;
 mod sync;
 mod terminals;
+mod updates;
 
 use tauri::Manager;
 
 use state::AppState;
 use sync::SyncWorker;
+use updates::Updates;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // Checks and installs updates from GitHub releases (see `updates`).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             github_token::set_service(&app.config().identifier);
             // `~/Library/Application Support/io.fraszczakszymon.reviewer`.
@@ -35,6 +39,7 @@ pub fn run() {
             // Followed PRs sync in the background while the app runs (ticket 10).
             app.manage(SyncWorker::new());
             sync::start(app.handle().clone());
+            app.manage(Updates::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -127,6 +132,8 @@ pub fn run() {
             commands::send_now,
             commands::send_outbox_item_now,
             commands::find_in_revision,
+            commands::check_for_update,
+            commands::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Reviewer");

@@ -24,6 +24,8 @@ import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
+import { UpdateDialogHost } from "./components/updates/UpdateDialog";
+import { useAutomaticUpdateChecks } from "./components/updates/store";
 import { toggleViewerPanel } from "./components/diff/viewerPanel";
 import { repositoryForDigit } from "./components/repositoryShortcuts";
 import {
@@ -139,6 +141,7 @@ export default function App() {
     [reloadFollowedQuietly, showNotice],
   );
   const { progress: syncProgress, syncNow } = useSync(onSynced);
+  useAutomaticUpdateChecks();
   // Followed PRs count their drafts (waiting for triage; left on a merged or closed PR).
   useDraftsChanged(reloadFollowedQuietly);
 
@@ -508,6 +511,7 @@ export default function App() {
       <Tooltips />
       <MenuHost />
       <DialogHost />
+      <UpdateDialogHost />
       <Sidebar
         repositories={repositories}
         homeOpen={view === "home"}

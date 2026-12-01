@@ -1,5 +1,6 @@
 /**
- * The sidebar: Home, followed PRs (as stack trees), and the footer (sync, drafts, settings).
+ * The sidebar: Home, followed PRs (as stack trees), and the footer (sync, a newer version of
+ * Reviewer when there is one, drafts, settings).
  * Repositories are managed on the Repositories page (its button, or ⌘0; ⌘1–⌘9 open
  * one, and holding ⌘ shows their numbers on the groups of followed PRs). Its width is dragged at its right edge and remembered on this Mac (double-click the
  * edge for the default). It collapses (its button, or ⌘⇧S) to a rail of the footer's icons, to
@@ -12,6 +13,7 @@ import type { FollowedPr, GitHubStatus, Repository, SyncProgress } from "../lib/
 import { DraftsFooterButton } from "./drafts/DraftsButtons";
 import { FollowedPrsSection, type PrKey } from "./prs/FollowedPrsSection";
 import { SyncFooter, SyncRailButton } from "./prs/sync";
+import { UpdateFooterButton } from "./updates/UpdateButton";
 import { GearIcon, HomeIcon, RepoIcon } from "@primer/octicons-react";
 import { SidebarIcon } from "./diff/icons";
 import { usePreference } from "./diff/preferences";
@@ -109,6 +111,7 @@ export function Sidebar({
         <div data-tauri-drag-region className="w-full flex-1" />
         <div className="flex flex-col items-center gap-1 pb-3">
           <SyncRailButton progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
+          <UpdateFooterButton compact />
           <DraftsFooterButton followed={followed} compact />
           <RailButton label="Settings (⌘,)" current={settingsOpen} onClick={onOpenSettings}>
             <GearIcon size={16} />
@@ -160,6 +163,7 @@ export function Sidebar({
 
       <div className="border-t border-separator p-2">
         <SyncFooter progress={sync} githubStatus={githubStatus} onSyncNow={onSyncNow} />
+        <UpdateFooterButton />
         <DraftsFooterButton followed={followed} />
         <button
           type="button"

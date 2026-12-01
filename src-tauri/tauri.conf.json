@@ -51,5 +51,13 @@
       "minimumSystemVersion": "11.0"
     }
   },
-  "plugins": {}
+  "plugins": {
+    "updater": {
+      "pubkey": "(scripts/updater-key.sh writes the public key here)",
+      "endpoints": [
+        "https://github.com/fraszczakszymon/reviewer/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true
+    }
+  }
 }
