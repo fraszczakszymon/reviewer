@@ -60,3 +60,5 @@ Every GitHub call goes through a fixed catalog of operations, listed in Settings
 ## License
 
 [MIT](LICENSE) © 2026 Szymon Fraszczak. Use it, change it and share it however you like; keep the copyright notice.
+
+The app lists the open-source software it ships with, and each one's license, in Settings › About; after changing dependencies, regenerate that list with `npm run licenses` (needs `cargo` and an installed `node_modules`) and commit `src/generated/third-party-licenses.json`, which `scripts/release.sh` checks.
