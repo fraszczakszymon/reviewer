@@ -76,7 +76,6 @@ use reviewer_github::{Client, GitHub};
 pub use access::{AccessMode, ConnectionCheck, ConnectionTest, GitHubAccess};
 pub use adopt::{AdoptedReview, PendingReviewCheck};
 pub use assignees::{Assignable, AssigneeChange};
-pub use mentions::MentionCandidate;
 pub use attachments::{
     AttachedFile, AttachmentFetchError, AttachmentFetcher, AttachmentKind, AttachmentStatus,
     AttachmentSweep, CachedAttachment, HttpAttachmentFetcher, LOCAL_LINK, MAX_UPLOAD_IMAGE_BYTES,
@@ -102,6 +101,7 @@ pub use error::{CoreError, ErrorMessage, Result};
 pub use find::{FindRequest, FindResult, FoundFile, FoundLine};
 pub use follow::{FollowedPr, MoveReport, PrLabel, PrState, RevisionInfo};
 pub use github::GitHubStatus;
+pub use mentions::MentionCandidate;
 pub use outbox::{
     NewOutboxItem, OutboxEdit, OutboxItem, OutboxItemId, OutboxKind, OutboxThread,
     PullRequestOutbox, ReactionSubject, ReactionSubjectKind, SentNow, ThreadAction,

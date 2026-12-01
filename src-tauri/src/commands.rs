@@ -10,7 +10,9 @@ use reviewer_core::PullRequestThreads;
 use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
 use reviewer_core::{AdoptedReview, PendingReviewCheck};
-use reviewer_core::{Assignable, MentionCandidate, AssigneeChange, NoiseFile, NoiseSettings, TestSettings};
+use reviewer_core::{
+    Assignable, AssigneeChange, MentionCandidate, NoiseFile, NoiseSettings, TestSettings,
+};
 use reviewer_core::{AuditEntry, PublishFailure, PublishPreview, PublishProgress};
 use reviewer_core::{Avatar, AvatarSource, CachedAttachment, ReviewData, SyncReport};
 use reviewer_core::{
