@@ -48,9 +48,12 @@ export function RepositoryView({
   onFollowedByAssignment,
   onUnfollow,
   onClearReview,
+  active = true,
 }: {
   repository: Repository;
   banner?: ReactNode;
+  /** On screen and taking keys: false while it only shows under a PR being swiped away. */
+  active?: boolean;
   onRemove: () => void;
   onError: (error: unknown) => void;
   /** PRs of this repository that are followed. */
@@ -73,10 +76,14 @@ export function RepositoryView({
   const scroller = useRef<HTMLDivElement>(null);
   const listPanel = useRef<HTMLDivElement>(null);
   useScrollAnchor(scroller, listPanel);
-  // Mounted only while it shows (App), so always active.
-  const search = useSymbolSearch({ type: "mainClone", repository }, true);
+  // Mounted while it shows (App), and under a PR the back swipe slides away (inactive then).
+  const search = useSymbolSearch({ type: "mainClone", repository }, active);
   // ↑↓ through the PRs, ↵ opens one.
-  useRowNavigation(listPanel, `repository:${repository.id}`, tab === "pullRequests" && !search.open);
+  useRowNavigation(
+    listPanel,
+    `repository:${repository.id}`,
+    active && tab === "pullRequests" && !search.open,
+  );
   return (
     <div className="flex h-full flex-col">
       {search.element}
@@ -164,7 +171,7 @@ export function RepositoryView({
         >
           <PullRequestList
             repository={repository}
-            active={tab === "pullRequests" && !search.open}
+            active={active && tab === "pullRequests" && !search.open}
             followedNumbers={followedNumbers}
             onFollow={onFollow}
             onFollowMany={onFollowMany}

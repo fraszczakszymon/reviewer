@@ -24,6 +24,7 @@ import { FollowedPrView } from "./components/prs/FollowedPrView";
 import { samePr, type PrKey } from "./components/prs/FollowedPrsSection";
 import { loadOpenPr, saveOpenPr, touchRecent } from "./components/prs/openPrState";
 import { FollowedPrsContext, useSync } from "./components/prs/sync";
+import type { SwipeBackdrop } from "./components/prs/swipeBack";
 import { UpdateDialogHost } from "./components/updates/UpdateDialog";
 import { useAutomaticUpdateChecks } from "./components/updates/store";
 import { toggleViewerPanel } from "./components/diff/viewerPanel";
@@ -99,6 +100,11 @@ export default function App() {
     view: "home",
     repositoryId: null,
   });
+  // The back swipe slides an open PR away over the view Back returns to: Home (mounted already)
+  // or a repository's view, mounted (inactive) under the PR while a swipe is under way, `peekingAt`.
+  const homeLayer = useRef<HTMLDivElement>(null);
+  const repositoryLayer = useRef<HTMLDivElement>(null);
+  const [peekingAt, setPeekingAt] = useState<RepositoryId | null>(null);
   const here = useRef({ view, selectedId, selectedPr });
   here.current = { view, selectedId, selectedPr };
 
@@ -486,6 +492,56 @@ export default function App() {
     void reloadRepositories().catch(() => {});
   }, [reloadRepositories]);
 
+  const prBackdrop = useMemo<SwipeBackdrop>(
+    () => ({
+      prepare: () => {
+        const { view, repositoryId } = backTo.current;
+        if (view === "home") setHomeMounted(true);
+        else if (view === "repositories" && repositoryId !== null) setPeekingAt(repositoryId);
+      },
+      element: () => {
+        const { view } = backTo.current;
+        if (view === "home") return homeLayer.current;
+        return view === "repositories" ? repositoryLayer.current : null;
+      },
+      release: () => setPeekingAt(null),
+    }),
+    [],
+  );
+  const peekRepository =
+    peekingAt === null ? null : (repositories?.find((r) => r.id === peekingAt) ?? null);
+  // One element for the repository's view whether it shows or only peeks under a PR, so the one a
+  // swipe uncovered stays (no reload) once the PR is gone.
+  const repositoryView = (repository: Repository, active: boolean) => (
+    <div ref={repositoryLayer} className="h-full">
+      <FollowedPrsContext.Provider value={followed}>
+        <RepositoryView
+          repository={repository}
+          active={active}
+          banner={banner}
+          onRemove={() => void removeRepository(repository)}
+          onError={showError}
+          followedNumbers={
+            repository.id === selectedId ? followedNumbers : followedNumbersOf(repository.id)
+          }
+          onFollow={(number) => followPr(repository.id, number)}
+          onFollowMany={(numbers, onProgress) => followPrs(repository.id, numbers, onProgress)}
+          onOpenPr={(number) => selectPr({ repositoryId: repository.id, number })}
+          onListLoaded={reloadRepositoriesQuietly}
+          onUnfollow={(number) => unfollowByNumber(repository.id, number)}
+          onClearReview={(number) => void clearReview(repository.id, number)}
+          onFollowedByAssignment={(pr) => {
+            reloadFollowedQuietly();
+            showNotice(
+              "info",
+              `Assigned to you and following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
+            );
+          }}
+        />
+      </FollowedPrsContext.Provider>
+    </div>
+  );
+
   // Links in comments to PRs Reviewer has open them here (story 227, `conversation/links.tsx`).
   const prLinks = useMemo<PrLinkHost>(
     () => ({
@@ -552,6 +608,7 @@ export default function App() {
                   onRevisionMoved={reloadFollowedQuietly}
                   onSeen={reloadFollowedQuietly}
                   onSynced={reloadFollowedQuietly}
+                  backdrop={prBackdrop}
                   stackLinks={{
                     followedNumbers: followedNumbersOf(pr.repositoryId),
                     onOpen: (number) => selectPr({ repositoryId: pr.repositoryId, number }),
@@ -569,7 +626,7 @@ export default function App() {
             );
           })}
           {homeMounted && repositories && repositories.length > 0 && (
-            <div className={clsx("absolute inset-0", view !== "home" && "hidden")}>
+            <div ref={homeLayer} className={clsx("absolute inset-0", view !== "home" && "hidden")}>
               <FollowedPrsContext.Provider value={followed}>
                 <HomeView
                   repositories={repositories}
@@ -613,30 +670,10 @@ export default function App() {
               banner={banner}
               onClose={closeAside}
             />
-          ) : openPr ? null : selected ? (
-            <FollowedPrsContext.Provider value={followed}>
-            <RepositoryView
-              repository={selected}
-              banner={banner}
-              onRemove={() => void removeRepository(selected)}
-              onError={showError}
-              followedNumbers={followedNumbers}
-              onFollow={(number) => followPr(selected.id, number)}
-              onFollowMany={(numbers, onProgress) => followPrs(selected.id, numbers, onProgress)}
-              onOpenPr={(number) => selectPr({ repositoryId: selected.id, number })}
-              onListLoaded={reloadRepositoriesQuietly}
-              onUnfollow={(number) => unfollowByNumber(selected.id, number)}
-              onClearReview={(number) => void clearReview(selected.id, number)}
-              onFollowedByAssignment={(pr) => {
-                reloadFollowedQuietly();
-                showNotice(
-                  "info",
-                  `Assigned to you and following #${pr.number}: revision ${pr.pinnedRevision.headOid.slice(0, 7)} is on this machine, ready offline.`,
-                );
-              }}
-            />
-            </FollowedPrsContext.Provider>
-          ) : repositories ? (
+          ) : openPr ? (
+            peekRepository && repositoryView(peekRepository, false)
+          ) : selected ? (
+            repositoryView(selected, true)          ) : repositories ? (
             <WelcomeView banner={banner} adding={adding} onAdd={() => void addRepository()} />
           ) : (
             <div data-tauri-drag-region className="h-11" />

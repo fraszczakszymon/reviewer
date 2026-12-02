@@ -6,9 +6,10 @@
  *
  * Clicking a commit opens its **commit view** (`CommitView` below): the diff from its parent (the
  * first one, for a merge) in the shared viewer's Tree view, read-only: no applied state, drafts or
- * threads, but ⌘F, `f` (full file), the file tree and ⌘O (the code as that commit left it, ⌘J
- * jumping to its change) all work, and `h` (one hunk at a time). `[` / `]` step to the previous / next commit of the list; Esc,
- * ⌘⌫, the back button or the back swipe return to the list, scrolled where it was.
+ * threads, but ⌘F, `f` (full file), the file tree, `h` (one hunk at a time) and ⌘O (the code as
+ * that commit left it, ⌘J jumping to its change) all work. ⌘← / ⌘→ (or `[` / `]`) step to the
+ * previous / next commit of the list; Esc, ⌘⌫ and the back button return to the list, scrolled
+ * where it was, and so does the back swipe, sliding the commit away over the list.
  */
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -26,6 +27,7 @@ import { BackIcon, ChevronIcon } from "../diff/icons";
 import { ONE_HUNK_AT_A_TIME, togglePreference } from "../diff/preferences";
 import { isEditable, type LineReveal } from "../diff/ReviewStream";
 import { absoluteTime, branches, relativeTime, revisionName, shortOid, useNow } from "../prs/format";
+import { useSwipeBack, type SwipeBackdrop } from "../prs/swipeBack";
 import { useSymbolSearch } from "../symbols/SymbolSearch";
 import { Badge, IconButton, focusRing } from "../ui";
 import { CopyChip } from "./CopyChip";
@@ -108,6 +110,24 @@ export function CommitsTab({
   onSearchOpen: (open: boolean) => void;
 }) {
   const local = useLocalCommits(pr, active);
+  // The back swipe slides the commit's view away over the list (paused while its ⌘O is open).
+  const [searchOpen, setSearchOpen] = useState(false);
+  const onCommitSearchOpen = useCallback(
+    (open: boolean) => {
+      setSearchOpen(open);
+      onSearchOpen(open);
+    },
+    [onSearchOpen],
+  );
+  const listLayer = useRef<HTMLDivElement>(null);
+  const commitLayer = useRef<HTMLDivElement>(null);
+  const listBackdrop = useMemo<SwipeBackdrop>(() => ({ element: () => listLayer.current }), []);
+  useSwipeBack(
+    active && open !== null && !searchOpen,
+    () => onOpen(null),
+    commitLayer,
+    listBackdrop,
+  );
   const entries = useMemo<CommitEntry[]>(
     () => [
       ...(loaded.state === "ready" ? loaded.commits : []).map((commit) => ({
@@ -122,13 +142,14 @@ export function CommitsTab({
     <div className="relative h-full">
       {/* Hidden, not unmounted, under a commit's view: back to the list where it was. */}
       <div
+        ref={listLayer}
         aria-hidden={open !== null}
         className={clsx("absolute inset-0", open && "pointer-events-none invisible")}
       >
         <CommitList pr={pr} loaded={loaded} local={local} entries={entries} onOpen={onOpen} />
       </div>
       {open && (
-        <div className="absolute inset-0 flex flex-col">
+        <div ref={commitLayer} className="absolute inset-0 flex flex-col bg-window">
           <CommitView
             key={open.commit.oid}
             pr={pr}
@@ -137,7 +158,7 @@ export function CommitsTab({
             branch={local?.branch ?? branches(pr).head}
             active={active}
             onOpen={onOpen}
-            onSearchOpen={onSearchOpen}
+            onSearchOpen={onCommitSearchOpen}
           />
         </div>
       )}

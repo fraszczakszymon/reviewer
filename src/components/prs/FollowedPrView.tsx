@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSwipeBack } from "./swipeBack";
+import { useSwipeBack, type SwipeBackdrop } from "./swipeBack";
 import { core, type DiffView, type FollowedPr, type Repository } from "../../lib/core";
 import { conversationCount, useConversation } from "../conversation/ConversationPanel";
 import { DraftsHeaderButton } from "../drafts/DraftsButtons";
@@ -63,6 +63,7 @@ export function FollowedPrView({
   onRevisionMoved,
   onSeen,
   onSynced,
+  backdrop,
 }: {
   pr: FollowedPr;
   repository: Repository | null;
@@ -82,6 +83,8 @@ export function FollowedPrView({
   onSeen?: () => void;
   /** The PR was synced on its own (after publishing a review): reload the followed PRs. */
   onSynced?: () => void;
+  /** What the back swipe uncovers: the view Back returns to. */
+  backdrop?: SwipeBackdrop;
 }) {
   // After a move, show the PR as the move left it until the host's copy catches up.
   const [moved, setMoved] = useState<FollowedPr | null>(null);
@@ -209,9 +212,10 @@ export function FollowedPrView({
   const refresh = usePrRefresh(pr, onSynced);
   // The PR's stack: the header's dropdown, and ⌘↑ / ⌘↓.
   const chain = useStackChain(pr, stackLinks);
-  // The trackpad's back swipe leaves the PR, like Back (a commit's view: back to the commits).
-  const closeCommit = useCallback(() => setOpenCommit(null), []);
-  useSwipeBack(reviewing, commitShown ? closeCommit : onBack);
+  // The trackpad's back swipe slides the PR away, like Back (a commit's view has its own, back to
+  // the commits: `CommitsTab`).
+  const root = useRef<HTMLDivElement>(null);
+  useSwipeBack(reviewing && !commitShown, onBack, root, backdrop);
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR; ⌘T opens it on GitHub;
   // ⌘↑ / ⌘↓ the previous / next followed PR of its stack; ⌘⌫ goes back (as the back swipe).
@@ -341,7 +345,7 @@ export function FollowedPrView({
 
   return (
     <CurrentPr.Provider value={currentPr}>
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={root} className="flex h-full min-h-0 flex-col bg-window">
       <PrHeader
         pr={pr}
         onBack={onBack}
