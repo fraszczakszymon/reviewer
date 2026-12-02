@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-12-02
+
+### Added
+- Click a commit in a PR's Commits tab to see only its changes, in the Tree view. ⌘F, `f` (full file), `h` (one hunk at a time) and ⌘O (the code as that commit left it) work there; ⌘← / ⌘→ (or `[` / `]`) step to the previous / next commit, and Esc goes back to the list where you left it.
+- The commits you've made on your local copy of the PR's branch and haven't pushed yet show at the end of the Commits list, marked "Not pushed", and open like the others. If you've rewritten the branch locally (an amend, a rebase), the list says so.
+- The back swipe (two fingers to the right) moves the view with your fingers, as in Safari: the view it goes back to shows underneath. Let go past a third of the width, or with a flick, to go back; short of that the view springs back. One swipe goes back once, however hard.
+
 ## 0.1.3 — 2026-12-01
 
 ### Added
