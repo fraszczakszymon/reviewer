@@ -1,8 +1,12 @@
-//! A followed PR's Commits tab: the commits of its pinned revision, through the core service API
-//! (real git via `reviewer-testkit`, `FakeGitHub`, no network).
+//! A followed PR's Commits tab: the commits of its pinned revision, and those of your local copy
+//! of its head branch that aren't pushed yet, through the core service API (real git via
+//! `reviewer-testkit`, `FakeGitHub`, no network).
 
 mod support;
 
+use std::path::Path;
+
+use reviewer_core::{Core, LocalCommits, RepositoryId};
 use reviewer_testkit::write;
 use support::scenario::Scenario;
 
@@ -73,4 +77,182 @@ fn a_missing_commit_is_explained() {
     revision.head = reviewer_git::Oid::new(&"1".repeat(40)).unwrap();
     let error = core.revision_commits(repository, &revision).unwrap_err();
     assert!(error.to_string().contains(&"1".repeat(40)), "{error}");
+}
+
+/// A commit made in a worktree of the user's clone, as they'd make it; returns its id.
+fn commit_in(s: &Scenario, worktree: &Path, file: &str, message: &str) -> String {
+    std::fs::write(worktree.join(file), format!("{message}\n")).expect("write");
+    s.fx.user_git(worktree, &["add", "--all"]);
+    s.fx.user_git(worktree, &["commit", "--quiet", "--message", message]);
+    s.fx.user_git(worktree, &["rev-parse", "HEAD"])
+}
+
+fn local(core: &Core, repository: RepositoryId, number: u64) -> Option<LocalCommits> {
+    core.local_commits(repository, number)
+        .expect("local commits")
+}
+
+fn subjects(local: &LocalCommits) -> Vec<&str> {
+    local.commits.iter().map(|c| c.subject.as_str()).collect()
+}
+
+#[test]
+fn lists_the_local_branchs_commits_until_they_are_pushed() {
+    let s = Scenario::new();
+    s.fx.create_branch("feature", "main");
+    let pushed =
+        s.fx.commit("feature", "Pushed work", vec![write("a.txt", "a\n")]);
+    let number = s.fx.open_pr("feature", "main");
+    s.publish(number);
+    let (core, repository) = s.core_with_repository();
+    core.follow_pull_request(repository, number)
+        .expect("follow");
+    assert_eq!(
+        local(&core, repository, number),
+        None,
+        "no branch of that name yet"
+    );
+
+    let worktree = s.fx.add_worktree_branch("wt", "feature", "origin/feature");
+    let even = local(&core, repository, number).expect("the branch");
+    assert_eq!(even.branch, "feature");
+    assert!(even.commits.is_empty());
+    assert!(even.contains_pinned_head);
+
+    let first = commit_in(&s, &worktree, "b.txt", "Local work");
+    let second = commit_in(&s, &worktree, "c.txt", "More local work");
+    // From the clone only.
+    s.set_offline(true);
+    let ahead = local(&core, repository, number).expect("the branch");
+    let oids: Vec<&str> = ahead.commits.iter().map(|c| c.oid.as_str()).collect();
+    assert_eq!(oids, [first.as_str(), second.as_str()], "oldest first");
+    assert_eq!(subjects(&ahead), ["Local work", "More local work"]);
+    assert_eq!(ahead.commits[0].parents, [pushed.as_str()]);
+    assert!(ahead.contains_pinned_head);
+    s.set_offline(false);
+
+    // A `git push` moves `origin/feature` (the scenario's remote takes no pushes, so it's moved
+    // here as the push would): nothing is left to push, though Reviewer hasn't fetched the new
+    // revision yet.
+    s.fx.clone_git(&["update-ref", "refs/remotes/origin/feature", &second]);
+    assert!(
+        local(&core, repository, number)
+            .expect("the branch")
+            .commits
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_branch_rewritten_locally_no_longer_holds_the_pinned_head() {
+    let s = Scenario::new();
+    s.fx.create_branch("feature", "main");
+    s.fx.commit("feature", "Typo in the mesage", vec![write("a.txt", "a\n")]);
+    let number = s.fx.open_pr("feature", "main");
+    s.publish(number);
+    let (core, repository) = s.core_with_repository();
+    core.follow_pull_request(repository, number)
+        .expect("follow");
+
+    let worktree = s.fx.add_worktree_branch("wt", "feature", "origin/feature");
+    s.fx.user_git(
+        &worktree,
+        &[
+            "commit",
+            "--quiet",
+            "--amend",
+            "--message",
+            "No typo in the message",
+        ],
+    );
+    let amended = local(&core, repository, number).expect("the branch");
+    assert_eq!(subjects(&amended), ["No typo in the message"]);
+    assert!(!amended.contains_pinned_head);
+}
+
+#[test]
+fn the_base_branchs_commits_are_not_the_prs() {
+    let s = Scenario::new();
+    s.fx.create_branch("lower", "main");
+    s.fx.commit("lower", "Lower work", vec![write("lower.txt", "l\n")]);
+    s.fx.create_branch("upper", "lower");
+    s.fx.commit("upper", "Upper work", vec![write("upper.txt", "u\n")]);
+    let lower = s.fx.open_pr("lower", "main");
+    let upper = s.fx.open_pr("upper", "lower");
+    s.publish(lower);
+    s.publish(upper);
+    let (core, repository) = s.core_with_repository();
+    core.follow_pull_request(repository, upper).expect("follow");
+
+    // The stack reworked locally: a commit on the lower branch, the upper one rebased on it.
+    let lower_tree =
+        s.fx.add_worktree_branch("lower-wt", "lower", "origin/lower");
+    commit_in(&s, &lower_tree, "lower2.txt", "Lower fix");
+    let upper_tree =
+        s.fx.add_worktree_branch("upper-wt", "upper", "origin/upper");
+    s.fx.user_git(&upper_tree, &["rebase", "--quiet", "lower"]);
+
+    let rebased = local(&core, repository, upper).expect("the branch");
+    assert_eq!(
+        subjects(&rebased),
+        ["Upper work"],
+        "not the lower branch's fix"
+    );
+    assert!(!rebased.contains_pinned_head);
+}
+
+#[test]
+fn a_fork_has_no_local_branch() {
+    let s = Scenario::new();
+    let number =
+        s.fx.open_fork_pr("main", "From a fork", vec![write("f.txt", "f\n")]);
+    s.publish(number);
+    let (core, repository) = s.core_with_repository();
+    core.follow_pull_request(repository, number)
+        .expect("follow");
+    // A branch of the same name here is another one.
+    let head = s.fx.pr_head(number);
+    s.fx.clone_git(&[
+        "fetch",
+        "--quiet",
+        "origin",
+        &format!("refs/pull/{number}/head"),
+    ]);
+    s.fx.clone_git(&["branch", &format!("patch-{number}"), &head]);
+    assert_eq!(local(&core, repository, number), None);
+}
+
+#[test]
+fn a_commit_shows_as_the_diff_from_its_parent() {
+    let s = Scenario::new();
+    s.fx.create_branch("feature", "main");
+    let first = s.fx.commit("feature", "Add a", vec![write("a.txt", "a\n")]);
+    let second = s.fx.commit(
+        "feature",
+        "Change a, add b",
+        vec![write("a.txt", "a2\n"), write("b.txt", "b\n")],
+    );
+    let number = s.fx.open_pr("feature", "main");
+    s.publish(number);
+    let (core, repository) = s.core_with_repository();
+    core.follow_pull_request(repository, number)
+        .expect("follow");
+
+    // The commits view's revision: the parent as base and merge base, the commit as head.
+    s.set_offline(true);
+    let commit = reviewer_core::DiffCommits {
+        head: second.clone(),
+        base: first.clone(),
+        merge_base: first,
+    };
+    let view = core
+        .diff_revision(repository, &commit.to_revision().unwrap())
+        .expect("diff");
+    let files: Vec<(&str, u32, u32)> = view
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.additions, f.deletions))
+        .collect();
+    assert_eq!(files, [("a.txt", 1, 1), ("b.txt", 1, 0)]);
+    assert_eq!(view.commits.head, second);
 }

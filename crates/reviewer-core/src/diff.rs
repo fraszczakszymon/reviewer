@@ -740,7 +740,7 @@ fn resolve_ref(repo: &git::Repo, name: &str) -> Result<git::Oid> {
         .ok_or_else(missing)
 }
 
-fn parse_oid(value: &str) -> Result<git::Oid> {
+pub(crate) fn parse_oid(value: &str) -> Result<git::Oid> {
     git::Oid::new(value).map_err(|_| CoreError::Git {
         command: "reading the diff".into(),
         stderr: format!("{value:?} isn't a commit id"),

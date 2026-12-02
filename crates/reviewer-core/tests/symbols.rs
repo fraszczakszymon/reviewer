@@ -288,10 +288,10 @@ fn files_rank_by_how_their_path_matches() {
 fn the_main_clone_is_searched_at_the_commit_it_has_checked_out() {
     let pr = pr();
     let (core, id) = (&pr.core, pr.id);
-    let main = CodeAt::MainClone;
+    let main = || CodeAt::MainClone;
     // The clone has `main` as it was cloned: only the README.
     assert!(
-        core.search_files(id, main, "services", 50)
+        core.search_files(id, main(), "services", 50)
             .unwrap()
             .files
             .is_empty()
@@ -301,7 +301,7 @@ fn the_main_clone_is_searched_at_the_commit_it_has_checked_out() {
     pr.s.fx
         .clone_git(&["merge", "--quiet", "--ff-only", "origin/main"]);
     pr.s.set_offline(true);
-    let index = core.index_symbols(id, main).unwrap();
+    let index = core.index_symbols(id, main()).unwrap();
     assert_eq!(index.head, pr.s.fx.clone_rev_parse("HEAD"));
     // The PR's head was indexed already: its files that `main` shares aren't read again.
     core.index_symbols(id, pr.at()).unwrap();
@@ -314,15 +314,15 @@ fn the_main_clone_is_searched_at_the_commit_it_has_checked_out() {
             .collect()
     };
     assert_eq!(
-        names(main, "plan_shifts"),
+        names(main(), "plan_shifts"),
         ["plan_shifts", "plan_shifts_helper"]
     );
-    assert!(names(main, "evaluate_onboarding").is_empty());
+    assert!(names(main(), "evaluate_onboarding").is_empty());
     assert_eq!(
         names(pr.at(), "evaluate_onboarding"),
         ["evaluate_onboarding"]
     );
-    let found = core.search_files(id, main, "services", 50).unwrap();
+    let found = core.search_files(id, main(), "services", 50).unwrap();
     assert_eq!(found.files[0].path, "app/services.py");
     assert_eq!(found.head, index.head);
     let lines = |at: CodeAt| {
@@ -331,8 +331,8 @@ fn the_main_clone_is_searched_at_the_commit_it_has_checked_out() {
             .matches
             .len()
     };
-    assert_eq!((lines(main), lines(pr.at())), (0, 1));
-    let file = core.symbol_file(id, main, "app/services.py").unwrap();
+    assert_eq!((lines(main()), lines(pr.at())), (0, 1));
+    let file = core.symbol_file(id, main(), "app/services.py").unwrap();
     assert_eq!(file.head, index.head);
     assert!(
         !file
@@ -344,10 +344,63 @@ fn the_main_clone_is_searched_at_the_commit_it_has_checked_out() {
     // Checking out another branch there is seen at the next search.
     pr.s.fx
         .clone_git(&["checkout", "--quiet", "--detach", "origin/feature"]);
-    assert_eq!(names(main, "evaluate_onboarding"), ["evaluate_onboarding"]);
-    let moved = core.index_symbols(id, main).unwrap();
+    assert_eq!(
+        names(main(), "evaluate_onboarding"),
+        ["evaluate_onboarding"]
+    );
+    let moved = core.index_symbols(id, main()).unwrap();
     assert_eq!(
         (moved.head, moved.parsed),
         (pr.s.fx.clone_rev_parse("HEAD"), 0)
     );
+}
+
+#[test]
+fn a_commit_is_searched_as_it_left_the_code() {
+    let pr = pr();
+    let (core, id) = (&pr.core, pr.id);
+    pr.s.set_offline(true);
+    let pinned = core.pinned_revision(id, pr.number).unwrap();
+    let names = |commit: &reviewer_git::Oid, query: &str| -> Vec<String> {
+        core.search_symbols(id, CodeAt::Commit(commit.clone()), query, 50)
+            .unwrap()
+            .symbols
+            .into_iter()
+            .map(|symbol| symbol.qualified)
+            .collect()
+    };
+    // The PR's one commit adds the function; its parent (the merge base) doesn't have it.
+    assert_eq!(
+        names(&pinned.head, "evaluate_onboarding"),
+        ["evaluate_onboarding"]
+    );
+    assert!(names(&pinned.merge_base, "evaluate_onboarding").is_empty());
+    let before = CodeAt::Commit(pinned.merge_base.clone());
+    let file = core
+        .symbol_file(id, before.clone(), "app/services.py")
+        .unwrap();
+    assert_eq!(file.head, pinned.merge_base.to_string());
+    assert!(
+        core.search_text(id, before, "onboarding")
+            .unwrap()
+            .matches
+            .is_empty()
+    );
+
+    // The app's commands name it by its id; one the clone doesn't have is explained.
+    let hex = pinned.head.to_string();
+    assert_eq!(
+        CodeAt::from_args(Some(pr.number), Some(&hex)).unwrap(),
+        CodeAt::Commit(pinned.head.clone())
+    );
+    assert_eq!(
+        CodeAt::from_args(Some(pr.number), None).unwrap(),
+        CodeAt::PullRequest(pr.number)
+    );
+    assert!(CodeAt::from_args(None, Some("HEAD")).is_err());
+    let missing = "1".repeat(40);
+    let error = core
+        .index_symbols(id, CodeAt::from_args(None, Some(&missing)).unwrap())
+        .unwrap_err();
+    assert!(error.to_string().contains(&missing), "{error}");
 }

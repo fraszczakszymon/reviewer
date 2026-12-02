@@ -86,7 +86,7 @@ pub use attachments::{
 pub use audit::AuditEntry;
 pub use avatars::{Avatar, AvatarFetcher, AvatarSource, FetchError, HttpAvatarFetcher};
 pub use catalog::CatalogOperation;
-pub use commits::RevisionCommit;
+pub use commits::{LocalCommits, RevisionCommit};
 pub use conversation::{Conversation, ConversationItem, ItemKind};
 pub use diff::{
     ContextRequest, DiffBlock, DiffBlockKind, DiffCommits, DiffFile, DiffFileStatus, DiffGap,

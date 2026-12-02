@@ -1,7 +1,8 @@
 //! The symbol index and ⌘O's search (story 197).
 //!
-//! **Where.** A followed PR's pinned head, or the commit checked out in the repository's main
-//! clone, to read the code without following a PR (story 201): see [`CodeAt`].
+//! **Where.** A followed PR's pinned head, the commit checked out in the repository's main
+//! clone, to read the code without following a PR (story 201), or one commit of a PR, from its
+//! commit view: see [`CodeAt`].
 //!
 //! **Index.** Every source file at that commit in a language
 //! `reviewer_structure::definitions` knows (Python, TypeScript, JavaScript, Go, Java, Kotlin, C#
@@ -53,19 +54,30 @@ const MAX_TEXT_RESULTS_PER_FILE: usize = 20;
 const CACHED_INDEXES: usize = 4;
 
 /// Where ⌘O and ⌘⇧O read a repository's code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CodeAt {
     /// A followed PR's pinned head.
     PullRequest(u64),
     /// The commit checked out in the main clone (story 201): the code, with no PR followed. Read
     /// when asked, so checking out another branch there is seen at the next search.
     MainClone,
+    /// One commit, as a PR's commit view shows it: the code as that commit left it.
+    Commit(git::Oid),
 }
 
 impl CodeAt {
     /// A PR's number, or `None` for the main clone (how the app's commands name it).
     pub fn from_number(number: Option<u64>) -> Self {
         number.map_or(Self::MainClone, Self::PullRequest)
+    }
+
+    /// How the app's commands name it: a commit when one is given, else as
+    /// [`CodeAt::from_number`]. Fails on a commit that isn't a full object id.
+    pub fn from_args(number: Option<u64>, commit: Option<&str>) -> Result<Self> {
+        match commit {
+            Some(commit) => Ok(Self::Commit(crate::diff::parse_oid(commit)?)),
+            None => Ok(Self::from_number(number)),
+        }
     }
 }
 
@@ -296,6 +308,13 @@ impl Core {
     pub(crate) fn code_head(&self, repository_id: RepositoryId, at: CodeAt) -> Result<git::Oid> {
         match at {
             CodeAt::PullRequest(number) => Ok(self.pinned_revision(repository_id, number)?.head),
+            CodeAt::Commit(commit) => {
+                let repo = self.open_git_repo(repository_id)?;
+                if !repo.has_commit(&commit).map_err(git_error)? {
+                    return Err(crate::diff::missing_commit(commit.as_str()));
+                }
+                Ok(commit)
+            }
             CodeAt::MainClone => self
                 .open_git_repo(repository_id)?
                 .resolve_commit("HEAD")

@@ -6,6 +6,7 @@
 use reviewer_core::AttachedFile;
 use reviewer_core::CodeAt;
 use reviewer_core::EditorLocation;
+use reviewer_core::LocalCommits;
 use reviewer_core::PullRequestThreads;
 use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
@@ -471,6 +472,17 @@ pub async fn diff_context(
     with_core(app, move |core| core.diff_context(repository, &request)).await
 }
 
+/// The commits on your local copy of a followed PR's head branch that aren't pushed yet (the
+/// Commits tab); none when the clone has no such branch. Works offline.
+#[tauri::command]
+pub async fn local_commits(
+    app: AppHandle,
+    repository: RepositoryId,
+    number: u64,
+) -> Result<Option<LocalCommits>, ErrorMessage> {
+    with_core(app, move |core| core.local_commits(repository, number)).await
+}
+
 /// The commits of a revision (a followed PR's Commits tab), oldest first. Works offline.
 #[tauri::command]
 pub async fn revision_commits(
@@ -760,9 +772,10 @@ pub async fn index_symbols(
     app: AppHandle,
     repository_id: RepositoryId,
     number: Option<u64>,
+    commit: Option<String>,
 ) -> Result<reviewer_core::SymbolIndexStatus, ErrorMessage> {
     with_core(app, move |core| {
-        core.index_symbols(repository_id, CodeAt::from_number(number))
+        core.index_symbols(repository_id, CodeAt::from_args(number, commit.as_deref())?)
     })
     .await
 }
@@ -773,13 +786,14 @@ pub async fn search_symbols(
     app: AppHandle,
     repository_id: RepositoryId,
     number: Option<u64>,
+    commit: Option<String>,
     query: String,
     limit: Option<u32>,
 ) -> Result<reviewer_core::SymbolSearch, ErrorMessage> {
     with_core(app, move |core| {
         core.search_symbols(
             repository_id,
-            CodeAt::from_number(number),
+            CodeAt::from_args(number, commit.as_deref())?,
             &query,
             limit.unwrap_or(200),
         )
@@ -793,10 +807,15 @@ pub async fn search_text(
     app: AppHandle,
     repository_id: RepositoryId,
     number: Option<u64>,
+    commit: Option<String>,
     query: String,
 ) -> Result<reviewer_core::TextSearch, ErrorMessage> {
     with_core(app, move |core| {
-        core.search_text(repository_id, CodeAt::from_number(number), &query)
+        core.search_text(
+            repository_id,
+            CodeAt::from_args(number, commit.as_deref())?,
+            &query,
+        )
     })
     .await
 }
@@ -807,13 +826,14 @@ pub async fn search_files(
     app: AppHandle,
     repository_id: RepositoryId,
     number: Option<u64>,
+    commit: Option<String>,
     query: String,
     limit: Option<u32>,
 ) -> Result<reviewer_core::FileSearch, ErrorMessage> {
     with_core(app, move |core| {
         core.search_files(
             repository_id,
-            CodeAt::from_number(number),
+            CodeAt::from_args(number, commit.as_deref())?,
             &query,
             limit.unwrap_or(200),
         )
@@ -827,10 +847,15 @@ pub async fn symbol_file(
     app: AppHandle,
     repository_id: RepositoryId,
     number: Option<u64>,
+    commit: Option<String>,
     path: String,
 ) -> Result<reviewer_core::SymbolFile, ErrorMessage> {
     with_core(app, move |core| {
-        core.symbol_file(repository_id, CodeAt::from_number(number), &path)
+        core.symbol_file(
+            repository_id,
+            CodeAt::from_args(number, commit.as_deref())?,
+            &path,
+        )
     })
     .await
 }
