@@ -7,7 +7,7 @@
  * Clicking a commit opens its **commit view** (`CommitView` below): the diff from its parent (the
  * first one, for a merge) in the shared viewer's Tree view, read-only: no applied state, drafts or
  * threads, but ⌘F, `f` (full file), the file tree and ⌘O (the code as that commit left it, ⌘J
- * jumping to its change) all work. `[` / `]` step to the previous / next commit of the list; Esc,
+ * jumping to its change) all work, and `h` (one hunk at a time). `[` / `]` step to the previous / next commit of the list; Esc,
  * ⌘⌫, the back button or the back swipe return to the list, scrolled where it was.
  */
 import clsx from "clsx";
@@ -23,6 +23,7 @@ import {
 import { codeLinksOf } from "../diff/codeLinks";
 import { DiffViewer, type DiffSource } from "../diff/DiffViewer";
 import { BackIcon, ChevronIcon } from "../diff/icons";
+import { ONE_HUNK_AT_A_TIME, togglePreference } from "../diff/preferences";
 import { isEditable, type LineReveal } from "../diff/ReviewStream";
 import { absoluteTime, branches, relativeTime, revisionName, shortOid, useNow } from "../prs/format";
 import { useSymbolSearch } from "../symbols/SymbolSearch";
@@ -390,8 +391,9 @@ function CommitView({
   useEffect(() => () => onSearchOpen(false), [onSearchOpen]);
   const viewing = active && !searchOpen;
 
-  // Esc and ⌘⌫ back to the list; `[` / `]` the previous / next commit. On the document's bubble
-  // phase: after the find bar's Esc (which closes it first), before the app's (which leaves the PR).
+  // Esc and ⌘⌫ back to the list; `[` / `]` the previous / next commit; `h` one hunk at a time.
+  // On the document's bubble phase: after the find bar's Esc (which closes it first), before the
+  // app's (which leaves the PR).
   const latest = useRef({ previous, next, onOpen });
   latest.current = { previous, next, onOpen };
   useEffect(() => {
@@ -411,6 +413,9 @@ function CommitView({
         if (previous) onOpen(previous);
       } else if (plain && event.key === "]") {
         if (next) onOpen(next);
+      } else if (plain && !event.shiftKey && event.key === "h") {
+        // As in Changes (`ChangesView`): one hunk at a time, or every hunk.
+        togglePreference(ONE_HUNK_AT_A_TIME, false);
       } else {
         return;
       }
