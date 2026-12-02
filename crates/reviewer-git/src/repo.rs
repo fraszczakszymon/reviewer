@@ -262,6 +262,25 @@ impl Repo {
         self.resolve_commit(&format!("refs/heads/{name}"))
     }
 
+    /// The commits the clone's remote-tracking branches named `name` point at
+    /// (`refs/remotes/<remote>/<name>`, one per remote that has one), as the last fetch or push
+    /// left them.
+    pub fn remote_branches(&self, name: &str) -> Result<Vec<Oid>> {
+        check_branch_name(name)?;
+        // A branch name holds no glob characters, so the pattern matches that name only; `*`
+        // stands for one path component (the remote).
+        self.git_text(&[
+            "for-each-ref",
+            "--format=%(objectname)",
+            &format!("refs/remotes/*/{name}"),
+        ])?
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(Oid::new)
+        .collect()
+    }
+
     /// Whether `ancestor` is reachable from `descendant` (a commit is its own ancestor).
     pub fn is_ancestor(&self, ancestor: &Oid, descendant: &Oid) -> Result<bool> {
         let (output, command) = self.git.output(

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- A commit you've pushed stays in a PR's Commits tab until your review has it, marked "Pushed, not in your review yet". Before, it disappeared from the list between the push and moving the review to the new revision. "Not pushed" marks the commits no remote has.
+
 ## 0.1.4 — 2026-12-02
 
 ### Added

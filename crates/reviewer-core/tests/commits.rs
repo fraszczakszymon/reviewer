@@ -1,5 +1,5 @@
 //! A followed PR's Commits tab: the commits of its pinned revision, and those of your local copy
-//! of its head branch that aren't pushed yet, through the core service API (real git via
+//! of its head branch beyond it, pushed or not yet, through the core service API (real git via
 //! `reviewer-testkit`, `FakeGitHub`, no network).
 
 mod support;
@@ -8,6 +8,7 @@ use std::path::Path;
 
 use reviewer_core::{Core, LocalCommits, RepositoryId};
 use reviewer_testkit::write;
+use support::review::sync_new_revision;
 use support::scenario::Scenario;
 
 #[test]
@@ -93,11 +94,24 @@ fn local(core: &Core, repository: RepositoryId, number: u64) -> Option<LocalComm
 }
 
 fn subjects(local: &LocalCommits) -> Vec<&str> {
-    local.commits.iter().map(|c| c.subject.as_str()).collect()
+    local
+        .commits
+        .iter()
+        .map(|c| c.commit.subject.as_str())
+        .collect()
+}
+
+/// Each commit's subject and whether it's pushed.
+fn marked(local: &LocalCommits) -> Vec<(&str, bool)> {
+    local
+        .commits
+        .iter()
+        .map(|c| (c.commit.subject.as_str(), c.pushed))
+        .collect()
 }
 
 #[test]
-fn lists_the_local_branchs_commits_until_they_are_pushed() {
+fn lists_the_local_branchs_commits_pushed_or_not() {
     let s = Scenario::new();
     s.fx.create_branch("feature", "main");
     let pushed =
@@ -124,22 +138,92 @@ fn lists_the_local_branchs_commits_until_they_are_pushed() {
     // From the clone only.
     s.set_offline(true);
     let ahead = local(&core, repository, number).expect("the branch");
-    let oids: Vec<&str> = ahead.commits.iter().map(|c| c.oid.as_str()).collect();
+    let oids: Vec<&str> = ahead
+        .commits
+        .iter()
+        .map(|c| c.commit.oid.as_str())
+        .collect();
     assert_eq!(oids, [first.as_str(), second.as_str()], "oldest first");
-    assert_eq!(subjects(&ahead), ["Local work", "More local work"]);
-    assert_eq!(ahead.commits[0].parents, [pushed.as_str()]);
+    assert_eq!(
+        marked(&ahead),
+        [("Local work", false), ("More local work", false)]
+    );
+    assert_eq!(ahead.commits[0].commit.parents, [pushed.as_str()]);
     assert!(ahead.contains_pinned_head);
-    s.set_offline(false);
 
-    // A `git push` moves `origin/feature` (the scenario's remote takes no pushes, so it's moved
-    // here as the push would): nothing is left to push, though Reviewer hasn't fetched the new
-    // revision yet.
+    // A `git push` of the first one moves `origin/feature` (the scenario's remote takes no
+    // pushes, so it's moved here as the push would). Reviewer hasn't fetched the new revision
+    // yet, and the review is still on the old one: both stay listed, the first one pushed.
+    s.fx.clone_git(&["update-ref", "refs/remotes/origin/feature", &first]);
+    assert_eq!(
+        marked(&local(&core, repository, number).expect("the branch")),
+        [("Local work", true), ("More local work", false)]
+    );
     s.fx.clone_git(&["update-ref", "refs/remotes/origin/feature", &second]);
+    assert_eq!(
+        marked(&local(&core, repository, number).expect("the branch")),
+        [("Local work", true), ("More local work", true)]
+    );
+}
+
+#[test]
+fn a_pushed_commit_leaves_the_list_once_the_review_has_it() {
+    let s = Scenario::new();
+    s.fx.create_branch("feature", "main");
+    s.fx.commit("feature", "First", vec![write("a.txt", "a\n")]);
+    let number = s.fx.open_pr("feature", "main");
+    let pr = s.publish(number);
+    let (core, repository) = s.core_with_repository();
+    core.follow_pull_request(repository, number)
+        .expect("follow");
+    let worktree = s.fx.add_worktree_branch("wt", "feature", "origin/feature");
+
+    // Pushed (the scenario's remote takes no pushes from the clone: the commit lands on the
+    // remote, and the branch picks it up), and fetched by a sync: a new revision waits.
+    let second =
+        s.fx.push_to_pr(number, "Second", vec![write("b.txt", "b\n")]);
+    s.github.push(&pr, &second);
+    let revision = sync_new_revision(&core, number);
+    s.fx.user_git(&worktree, &["merge", "--quiet", "--ff-only", &second]);
+    assert_eq!(
+        marked(&local(&core, repository, number).expect("the branch")),
+        [("Second", true)],
+        "not in the review yet"
+    );
+
+    core.move_to_revision(repository, number, revision)
+        .expect("move");
     assert!(
         local(&core, repository, number)
             .expect("the branch")
             .commits
-            .is_empty()
+            .is_empty(),
+        "in the review now"
+    );
+}
+
+#[test]
+fn a_base_merged_in_locally_is_not_the_prs_work() {
+    let s = Scenario::new();
+    s.fx.create_branch("feature", "main");
+    s.fx.commit("feature", "Feature work", vec![write("a.txt", "a\n")]);
+    let number = s.fx.open_pr("feature", "main");
+    s.publish(number);
+    let (core, repository) = s.core_with_repository();
+    core.follow_pull_request(repository, number)
+        .expect("follow");
+    s.fx.commit("main", "Base work", vec![write("base.txt", "b\n")]);
+
+    // Fetched into `origin/main` only (the clone's own `main` stays behind), then merged.
+    s.fx.clone_git(&["fetch", "--quiet", "origin"]);
+    let worktree = s.fx.add_worktree_branch("wt", "feature", "origin/feature");
+    s.fx.user_git(&worktree, &["merge", "--quiet", "--no-edit", "origin/main"]);
+    assert_eq!(
+        marked(&local(&core, repository, number).expect("the branch")),
+        [(
+            "Merge remote-tracking branch 'origin/main' into feature",
+            false
+        )]
     );
 }
 

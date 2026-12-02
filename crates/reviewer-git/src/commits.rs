@@ -1,5 +1,7 @@
 //! The commits of a range (`git log from..to`), for a PR's Commits tab, and the commits of a
-//! local branch that were never pushed.
+//! local branch, pushed or not.
+
+use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +33,14 @@ pub struct CommitInfo {
     pub body: String,
 }
 
+/// A commit of a local branch, as [`Repo::branch_commits`] lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchCommit {
+    pub commit: CommitInfo,
+    /// GitHub has it as far as the clone knows; false: it was never pushed.
+    pub pushed: bool,
+}
+
 impl Repo {
     /// The commits reachable from `to` but not from `from` (`git log
     /// from..to`), oldest first like GitHub's Commits tab. For a revision pass
@@ -56,13 +66,15 @@ impl Repo {
         parse_log(&out)
     }
 
-    /// The commits reachable from `tip` that GitHub doesn't have as far as this clone knows: on
-    /// no remote-tracking branch, under none of Reviewer's refs (`refs/reviewer/`: every PR head
-    /// and revision it fetched) and not reachable from any of `hidden` (say, the base branch).
-    /// `git log tip --not --remotes --glob=refs/reviewer/* hidden…`, oldest first like
-    /// [`Repo::commits_between`]. Local objects only; nothing is fetched.
-    pub fn unpushed_commits(&self, tip: &Oid, hidden: &[Oid]) -> Result<Vec<CommitInfo>> {
-        let mut args = vec![
+    /// The commits reachable from `tip` but not from any of `hidden` (say, the base branch, or a
+    /// revision's head), oldest first like [`Repo::commits_between`], each with whether GitHub has
+    /// it as far as this clone knows: on a remote-tracking branch (a `git push` updates those) or
+    /// under one of Reviewer's refs (`refs/reviewer/`: every PR head and revision it fetched).
+    /// Local objects only; nothing is fetched.
+    pub fn branch_commits(&self, tip: &Oid, hidden: &[Oid]) -> Result<Vec<BranchCommit>> {
+        // Object ids only (never options), so no `--end-of-options`: it would make `--not`,
+        // `--remotes` and `--glob` revisions too.
+        let mut log = vec![
             "-c",
             "log.showSignature=false",
             "-c",
@@ -75,16 +87,39 @@ impl Repo {
             "--reverse",
             "--encoding=UTF-8",
             FORMAT,
-            // Object ids only (never options), so no `--end-of-options`: it would make `--not`
-            // and `--remotes` revisions too.
+            tip.as_str(),
+            "--not",
+        ];
+        log.extend(hidden.iter().map(Oid::as_str));
+        log.push("--");
+        let commits = parse_log(&self.git_bytes(&log)?)?;
+        if commits.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Those no remote has: `git rev-list tip --not --remotes --glob=refs/reviewer/* hidden…`.
+        let mut never = vec![
+            "rev-list",
             tip.as_str(),
             "--not",
             "--remotes",
             "--glob=refs/reviewer/*",
         ];
-        args.extend(hidden.iter().map(Oid::as_str));
-        args.push("--");
-        parse_log(&self.git_bytes(&args)?)
+        never.extend(hidden.iter().map(Oid::as_str));
+        never.push("--");
+        let never_pushed: HashSet<String> = self
+            .git_text(&never)?
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        Ok(commits
+            .into_iter()
+            .map(|commit| BranchCommit {
+                pushed: !never_pushed.contains(commit.oid.as_str()),
+                commit,
+            })
+            .collect())
     }
 }
 

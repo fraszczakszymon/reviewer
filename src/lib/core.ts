@@ -631,11 +631,20 @@ export interface RevisionCommit {
  * Commits on your local copy of a followed PR's head branch that GitHub doesn't have yet (the
  * Commits tab lists them under the revision's, marked "Not pushed").
  */
+/** A commit on your local copy of a followed PR's head branch that the pinned revision doesn't have. */
+export interface LocalCommit extends RevisionCommit {
+  /**
+   * GitHub has it (on a remote-tracking branch, or in a PR head Reviewer fetched): pushed, in a
+   * newer revision than the one you review. False: not pushed yet.
+   */
+  pushed: boolean;
+}
+
 export interface LocalCommits {
   /** The local branch read: the PR's head branch, by name. */
   branch: string;
-  /** Never pushed: on no remote-tracking branch, in no PR head Reviewer fetched, not on the base. Oldest first. */
-  commits: RevisionCommit[];
+  /** Its commits the pinned revision doesn't have, not on the base branch either. Oldest first. */
+  commits: LocalCommit[];
   /** The branch holds the pinned revision's head; false after a local rebase, amend or reset. */
   containsPinnedHead: boolean;
 }

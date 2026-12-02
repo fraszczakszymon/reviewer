@@ -46,18 +46,32 @@ impl From<git::CommitInfo> for RevisionCommit {
     }
 }
 
-/// What your clone has of a followed PR's head branch that GitHub doesn't: commits made locally
-/// and not pushed yet.
+/// What your clone's copy of a followed PR's head branch has beyond the pinned revision: commits
+/// made locally and not pushed yet, and commits pushed but not in your review yet (until you move
+/// it to the revision that has them).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalCommits {
     /// The local branch read: the PR's head branch, by name.
     pub branch: String,
-    /// Its commits that were never pushed (see [`Core::local_commits`]), oldest first.
-    pub commits: Vec<RevisionCommit>,
+    /// Its commits the pinned revision doesn't have (see [`Core::local_commits`]), oldest first.
+    pub commits: Vec<LocalCommit>,
     /// The branch holds the pinned revision's head. When it doesn't (rebased, amended or reset
     /// locally), pushing it replaces some of the revision's commits instead of adding to them.
     pub contains_pinned_head: bool,
+}
+
+/// A commit on your local copy of a followed PR's head branch that its pinned revision doesn't
+/// have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalCommit {
+    #[serde(flatten)]
+    pub commit: RevisionCommit,
+    /// GitHub has it as far as the clone knows (on a remote-tracking branch, or in a PR head
+    /// Reviewer fetched): it's pushed, in a newer revision of the PR than the one you review.
+    /// False: made locally and not pushed yet.
+    pub pushed: bool,
 }
 
 impl Core {
@@ -83,11 +97,11 @@ impl Core {
     }
 
     /// The commits on your local copy of a followed PR's head branch (`refs/heads/<head
-    /// branch>`, shared by every worktree of the clone) that GitHub doesn't have as far as the
-    /// clone knows: on no remote-tracking branch (a `git push` updates those), in no PR head or
-    /// revision Reviewer fetched, and not on the base branch (yours or the one fetched). `None`
-    /// when the clone has no branch of that name, or the head branch lives in a fork (a branch
-    /// of the same name here would be another one). Reads the clone only; never fetches.
+    /// branch>`, shared by every worktree of the clone) that its pinned revision doesn't have and
+    /// that aren't on the base branch (yours, a remote's, or the one Reviewer fetched), each
+    /// marked pushed or not (see [`LocalCommit`]). `None` when the clone has no branch of that
+    /// name, or the head branch lives in a fork (a branch of the same name here would be another
+    /// one). Reads the clone only; never fetches.
     pub fn local_commits(
         &self,
         repository: RepositoryId,
@@ -108,25 +122,36 @@ impl Core {
             return Ok(None);
         };
         let pinned = self.pinned_revision(repository, number)?;
-        let mut hidden = Vec::new();
-        for commit in [
+        // What's in the review already, and the base branch wherever the clone has it: a base
+        // merged into the branch locally isn't the PR's work.
+        let mut candidates = vec![
+            Some(pinned.head.clone()),
             Some(pinned.base),
             Some(pinned.merge_base),
             local_branch(&pr.base_ref_name)?,
-        ]
-        .into_iter()
-        .flatten()
-        {
+            repo.resolve_commit(&git::refs::base(number))
+                .map_err(git_error)?,
+        ];
+        match repo.remote_branches(&pr.base_ref_name) {
+            Ok(tips) => candidates.extend(tips.into_iter().map(Some)),
+            Err(git::Error::Invalid { .. }) => {}
+            Err(error) => return Err(git_error(error)),
+        }
+        let mut hidden = Vec::new();
+        for commit in candidates.into_iter().flatten() {
             // Gone after the PR's refs were deleted: `git log` would fail on it.
-            if repo.has_commit(&commit).map_err(git_error)? {
+            if !hidden.contains(&commit) && repo.has_commit(&commit).map_err(git_error)? {
                 hidden.push(commit);
             }
         }
         let commits = repo
-            .unpushed_commits(&tip, &hidden)
+            .branch_commits(&tip, &hidden)
             .map_err(git_error)?
             .into_iter()
-            .map(RevisionCommit::from)
+            .map(|branch| LocalCommit {
+                commit: RevisionCommit::from(branch.commit),
+                pushed: branch.pushed,
+            })
             .collect();
         let contains_pinned_head = repo.has_commit(&pinned.head).map_err(git_error)?
             && repo.is_ancestor(&pinned.head, &tip).map_err(git_error)?;

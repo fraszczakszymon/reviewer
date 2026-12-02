@@ -1,8 +1,9 @@
 /**
  * A followed PR's Commits tab: the pinned revision's commits, oldest first, then the commits on
- * your local copy of its head branch that aren't pushed yet, marked "Not pushed" (read from the
- * clone again when the tab shows and when the app comes back to the front, so a commit made in a
- * terminal shows up).
+ * your local copy of its head branch that the revision doesn't have: "Pushed, not in your review
+ * yet" (until you move the review to the revision that has them) or "Not pushed". Read from the
+ * clone again when the tab shows and when the app comes back to the front, so a commit made or
+ * pushed in a terminal shows up as it is.
  *
  * Clicking a commit opens its **commit view** (`CommitView` below): the diff from its parent (the
  * first one, for a merge) in the shared viewer's Tree view, read-only: no applied state, drafts or
@@ -37,10 +38,15 @@ export type CommitsState =
   | { state: "ready"; commits: RevisionCommit[] }
   | { state: "error"; message: string };
 
-/** A row of the tab: a commit of the pinned revision, or one on your local branch (`local`). */
+/**
+ * A row of the tab: a commit of the pinned revision, or one on your local branch beyond it
+ * (`local`), pushed or not.
+ */
 export interface CommitEntry {
   commit: RevisionCommit;
   local: boolean;
+  /** For a local one: GitHub has it, in a newer revision than the one you review. */
+  pushed: boolean;
 }
 
 /** The pinned revision's commits (`git log mergeBase..head`), read from the clone (offline). */
@@ -64,9 +70,9 @@ export function useRevisionCommits(pr: FollowedPr): CommitsState {
 }
 
 /**
- * The commits on your local copy of the PR's head branch not pushed yet; null while unknown,
- * without such a branch, or when reading it failed (the tab then lists the revision's alone).
- * Read again whenever the tab shows and when the window comes back to the front.
+ * The commits on your local copy of the PR's head branch beyond the pinned revision; null while
+ * unknown, without such a branch, or when reading it failed (the tab then lists the revision's
+ * alone). Read again whenever the tab shows and when the window comes back to the front.
  */
 function useLocalCommits(pr: FollowedPr, shown: boolean): LocalCommits | null {
   const [local, setLocal] = useState<LocalCommits | null>(null);
@@ -133,8 +139,9 @@ export function CommitsTab({
       ...(loaded.state === "ready" ? loaded.commits : []).map((commit) => ({
         commit,
         local: false,
+        pushed: true,
       })),
-      ...(local?.commits ?? []).map((commit) => ({ commit, local: true })),
+      ...(local?.commits ?? []).map(({ pushed, ...commit }) => ({ commit, local: true, pushed })),
     ],
     [loaded, local],
   );
@@ -181,7 +188,8 @@ function CommitList({
 }) {
   const now = useNow();
   const { base, head } = branches(pr);
-  const unpushed = local?.commits.length ?? 0;
+  const pushed = local?.commits.filter((commit) => commit.pushed).length ?? 0;
+  const unpushed = (local?.commits.length ?? 0) - pushed;
   return (
     <div className="page-scroll h-full">
       <div className="mx-auto max-w-4xl p-4">
@@ -194,19 +202,26 @@ function CommitList({
               <span className="font-mono">{head}</span> since it branched from{" "}
               <span className="font-mono">{base}</span>, as of revision{" "}
               <span className="font-mono">{revisionName(pr.pinnedRevision, pr.latest)}</span>
-              {local && unpushed > 0 && (
+              {local && pushed + unpushed > 0 && (
                 <>
-                  ; {unpushed} more on your local <span className="font-mono">{local.branch}</span>
-                  , not pushed yet
+                  ; {pushed + unpushed} more on your local{" "}
+                  <span className="font-mono">{local.branch}</span>,{" "}
+                  {pushed > 0 && unpushed > 0
+                    ? `${pushed} pushed but not in your review yet and ${unpushed} not pushed yet`
+                    : pushed > 0
+                      ? "pushed but not in your review yet"
+                      : "not pushed yet"}
                 </>
               )}
               . Click a commit to see its changes.
             </p>
-            {local && unpushed > 0 && !local.containsPinnedHead && (
+            {local && pushed + unpushed > 0 && !local.containsPinnedHead && (
               <p className="mb-2 text-xs text-warning">
                 Your local <span className="font-mono">{local.branch}</span> doesn't hold this
-                revision's head (rebased, amended or reset locally): pushing it replaces commits
-                above instead of adding to them.
+                revision's head (rebased, amended or reset locally):{" "}
+                {unpushed > 0
+                  ? "pushing it replaces commits above instead of adding to them."
+                  : "the pushed commits replace some above instead of adding to them."}
               </p>
             )}
             {entries.length === 0 ? (
@@ -231,11 +246,21 @@ function CommitList({
   );
 }
 
-/** The "Not pushed" mark of a commit on your local branch. */
-function NotPushed({ branch }: { branch: string }) {
+/** The mark of a commit on your local branch that the pinned revision doesn't have. */
+function LocalMark({ pushed, branch }: { pushed: boolean; branch: string }) {
+  if (!pushed) {
+    return (
+      <span title={`On your local branch ${branch}, not pushed to GitHub yet`}>
+        <Badge tone="warning">Not pushed</Badge>
+      </span>
+    );
+  }
+  const title =
+    `On your local branch ${branch} and pushed, but not in the revision you're reviewing: ` +
+    "move the review to the newer revision to review it";
   return (
-    <span title={`On your local branch ${branch}, not pushed to GitHub yet`}>
-      <Badge tone="warning">Not pushed</Badge>
+    <span title={title}>
+      <Badge tone="accent">Pushed, not in your review yet</Badge>
     </span>
   );
 }
@@ -254,7 +279,7 @@ function CommitRow({
   now: number;
   onOpen: () => void;
 }) {
-  const { commit, local } = entry;
+  const { commit, local, pushed } = entry;
   const [expanded, setExpanded] = useState(false);
   const hasBody = commit.body.trim().length > 0;
   const openable = canOpen(commit);
@@ -262,7 +287,7 @@ function CommitRow({
   // the id keep their own clicks.
   const own = (event: { stopPropagation: () => void }) => event.stopPropagation();
   return (
-    <li className={clsx(local && "bg-warning/[0.04]")}>
+    <li className={clsx(local && (pushed ? "bg-accent/[0.04]" : "bg-warning/[0.04]"))}>
       <div
         role={openable ? "button" : undefined}
         tabIndex={openable ? 0 : undefined}
@@ -316,7 +341,7 @@ function CommitRow({
             </span>
           </p>
         </div>
-        {local && <NotPushed branch={branch} />}
+        {local && <LocalMark pushed={pushed} branch={branch} />}
         {commit.parents.length > 1 && <Badge>merge</Badge>}
         <span className="shrink-0" onClick={own} onKeyDown={own}>
           <CopyChip
@@ -354,14 +379,15 @@ function CommitView({
   entry: CommitEntry;
   /** The tab's list, for ⌘← / ⌘→. */
   entries: CommitEntry[];
-  /** Your local branch's name, for the "Not pushed" mark. */
+  /** Your local branch's name, for the mark of a commit beyond the review. */
   branch: string;
   active: boolean;
   onOpen: (entry: CommitEntry | null) => void;
   onSearchOpen: (open: boolean) => void;
 }) {
-  const { commit, local } = entry;
+  const { commit, local, pushed } = entry;
   const now = useNow();
+  const unpushed = local && !pushed;
   const parent = commit.parents[0];
   const source = useMemo<DiffSource>(
     () => ({ kind: "revision", commits: { head: commit.oid, base: parent, mergeBase: parent } }),
@@ -395,7 +421,7 @@ function CommitView({
       type: "commit",
       repositoryId: pr.repositoryId,
       commit: commit.oid,
-      label: `#${pr.number}, commit ${shortOid(commit.oid)}${local ? " (not pushed)" : ""}`,
+      label: `#${pr.number}, commit ${shortOid(commit.oid)}${unpushed ? " (not pushed)" : ""}`,
     },
     active,
     { changed, onJump: (path, line) => setLineReveal({ path, line }) },
@@ -457,7 +483,7 @@ function CommitView({
         <span className="selectable min-w-0 truncate text-sm font-medium" title={message}>
           {commit.subject || <span className="text-muted">(no message)</span>}
         </span>
-        {local && <NotPushed branch={branch} />}
+        {local && <LocalMark pushed={pushed} branch={branch} />}
         {commit.parents.length > 1 && (
           <span title="A merge commit: its changes against its first parent">
             <Badge>merge</Badge>
@@ -505,7 +531,7 @@ function CommitView({
           active={viewing}
           onViewChange={onViewChange}
           // An unpushed commit isn't on GitHub: no links to it there.
-          links={local ? undefined : { repoUrl: codeLinksOf(pr).repoUrl, prUrl: null }}
+          links={unpushed ? undefined : { repoUrl: codeLinksOf(pr).repoUrl, prUrl: null }}
           reveal={reveal}
           emptyMessage="No changes: this commit changes no files."
         />

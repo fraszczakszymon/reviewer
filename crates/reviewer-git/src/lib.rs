@@ -45,7 +45,7 @@ mod worktree;
 pub use blob::{LineSlice, looks_binary, split_lines};
 pub use blocks::{AppliedState, BlockId, BlockKind, ChangeBlock, block_hash};
 pub use command::{Git, GitVersion, MIN_GIT_VERSION};
-pub use commits::CommitInfo;
+pub use commits::{BranchCommit, CommitInfo};
 pub use diff::{
     Diff, DiffDelta, DiffLine, DiffOptions, DisplayHunk, FileDiff, FileStatus, LineKind,
 };

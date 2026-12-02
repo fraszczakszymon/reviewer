@@ -4,6 +4,7 @@
 mod common;
 
 use common::{follow, open};
+use reviewer_git::Oid;
 use reviewer_testkit::{Fixture, write};
 
 #[test]
@@ -67,7 +68,7 @@ fn an_empty_range_has_no_commits() {
 }
 
 #[test]
-fn a_local_branch_lists_what_no_remote_has() {
+fn a_local_branch_lists_its_commits_and_whether_a_remote_has_them() {
     let fx = Fixture::new();
     fx.create_branch("feature", "main");
     let pushed = fx.commit("feature", "Pushed work", vec![write("a.txt", "a\n")]);
@@ -83,21 +84,46 @@ fn a_local_branch_lists_what_no_remote_has() {
     fx.user_git(&worktree, &["commit", "--quiet", "--message", "Local work"]);
     let tip = repo.local_branch("feature").unwrap().expect("the branch");
 
-    let unpushed = repo.unpushed_commits(&tip, &[]).unwrap();
-    assert_eq!(unpushed.len(), 1);
-    assert_eq!(unpushed[0].oid, tip);
-    assert_eq!(unpushed[0].subject, "Local work");
-    assert_eq!(unpushed[0].parents[0].as_str(), pushed);
-    // Hidden commits and what they reach are left out.
-    assert!(
-        repo.unpushed_commits(&tip, std::slice::from_ref(&tip))
+    let shown = |hidden: &[Oid]| -> Vec<(String, bool)> {
+        repo.branch_commits(&tip, hidden)
             .unwrap()
-            .is_empty()
+            .into_iter()
+            .map(|c| (c.commit.subject, c.pushed))
+            .collect()
+    };
+    let main = repo.resolve_commit("origin/main").unwrap().unwrap();
+    assert_eq!(
+        shown(std::slice::from_ref(&main)),
+        [
+            ("Pushed work".to_owned(), true),
+            ("Local work".to_owned(), false)
+        ]
     );
+    let local = repo
+        .branch_commits(&tip, std::slice::from_ref(&revision.head))
+        .unwrap();
+    assert_eq!(local.len(), 1);
+    assert_eq!(local[0].commit.oid, tip);
+    assert_eq!(local[0].commit.parents[0].as_str(), pushed);
+    // Hidden commits and what they reach are left out.
+    assert!(shown(std::slice::from_ref(&tip)).is_empty());
     assert!(repo.is_ancestor(&revision.head, &tip).unwrap());
     assert!(!repo.is_ancestor(&tip, &revision.head).unwrap());
     assert!(repo.is_ancestor(&tip, &tip).unwrap());
 
+    assert_eq!(
+        repo.remote_branches("feature").unwrap(),
+        std::slice::from_ref(&revision.head)
+    );
     fx.user_git(&worktree, &["push", "--quiet", "origin", "feature"]);
-    assert!(repo.unpushed_commits(&tip, &[]).unwrap().is_empty());
+    assert_eq!(
+        shown(std::slice::from_ref(&revision.head)),
+        [("Local work".to_owned(), true)]
+    );
+    assert_eq!(
+        repo.remote_branches("feature").unwrap(),
+        std::slice::from_ref(&tip)
+    );
+    assert!(repo.remote_branches("nothing-here").unwrap().is_empty());
+    assert!(repo.remote_branches("*").is_err());
 }
