@@ -255,6 +255,32 @@ impl Repo {
         Ok(self.resolve_commit(oid.as_str())?.is_some())
     }
 
+    /// The commit a local branch (`refs/heads/<name>`) points at, if the clone has that branch.
+    /// Branches are shared by every worktree of the clone.
+    pub fn local_branch(&self, name: &str) -> Result<Option<Oid>> {
+        check_branch_name(name)?;
+        self.resolve_commit(&format!("refs/heads/{name}"))
+    }
+
+    /// Whether `ancestor` is reachable from `descendant` (a commit is its own ancestor).
+    pub fn is_ancestor(&self, ancestor: &Oid, descendant: &Oid) -> Result<bool> {
+        let (output, command) = self.git.output(
+            &self.git_dir,
+            [
+                "merge-base",
+                "--is-ancestor",
+                ancestor.as_str(),
+                descendant.as_str(),
+            ],
+            None,
+        )?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) if output.stderr.is_empty() => Ok(false),
+            _ => Err(crate::command::command_error(command, &output)),
+        }
+    }
+
     /// Create `refs/reviewer/pr/<N>/rev/<number>` at the revision's head.
     /// Numbering is the caller's job. Revision refs are immutable: recording
     /// the same head again is a no-op, a different head is an error.

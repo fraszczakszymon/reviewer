@@ -65,3 +65,39 @@ fn an_empty_range_has_no_commits() {
     let main = repo.resolve_commit("origin/main").unwrap().unwrap();
     assert!(repo.commits_between(&main, &main).unwrap().is_empty());
 }
+
+#[test]
+fn a_local_branch_lists_what_no_remote_has() {
+    let fx = Fixture::new();
+    fx.create_branch("feature", "main");
+    let pushed = fx.commit("feature", "Pushed work", vec![write("a.txt", "a\n")]);
+    let pr = fx.open_pr("feature", "main");
+    let repo = open(&fx);
+    let revision = follow(&fx, &repo, pr);
+    assert_eq!(repo.local_branch("feature").unwrap(), None);
+    assert!(repo.local_branch("-bad").is_err());
+
+    let worktree = fx.add_worktree_branch("wt", "feature", "origin/feature");
+    std::fs::write(worktree.join("b.txt"), "b\n").unwrap();
+    fx.user_git(&worktree, &["add", "--all"]);
+    fx.user_git(&worktree, &["commit", "--quiet", "--message", "Local work"]);
+    let tip = repo.local_branch("feature").unwrap().expect("the branch");
+
+    let unpushed = repo.unpushed_commits(&tip, &[]).unwrap();
+    assert_eq!(unpushed.len(), 1);
+    assert_eq!(unpushed[0].oid, tip);
+    assert_eq!(unpushed[0].subject, "Local work");
+    assert_eq!(unpushed[0].parents[0].as_str(), pushed);
+    // Hidden commits and what they reach are left out.
+    assert!(
+        repo.unpushed_commits(&tip, std::slice::from_ref(&tip))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(repo.is_ancestor(&revision.head, &tip).unwrap());
+    assert!(!repo.is_ancestor(&tip, &revision.head).unwrap());
+    assert!(repo.is_ancestor(&tip, &tip).unwrap());
+
+    fx.user_git(&worktree, &["push", "--quiet", "origin", "feature"]);
+    assert!(repo.unpushed_commits(&tip, &[]).unwrap().is_empty());
+}

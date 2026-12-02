@@ -1,4 +1,5 @@
-//! The commits of a range (`git log from..to`), for a PR's Commits tab.
+//! The commits of a range (`git log from..to`), for a PR's Commits tab, and the commits of a
+//! local branch that were never pushed.
 
 use serde::{Deserialize, Serialize};
 
@@ -53,6 +54,37 @@ impl Repo {
             "--",
         ])?;
         parse_log(&out)
+    }
+
+    /// The commits reachable from `tip` that GitHub doesn't have as far as this clone knows: on
+    /// no remote-tracking branch, under none of Reviewer's refs (`refs/reviewer/`: every PR head
+    /// and revision it fetched) and not reachable from any of `hidden` (say, the base branch).
+    /// `git log tip --not --remotes --glob=refs/reviewer/* hidden…`, oldest first like
+    /// [`Repo::commits_between`]. Local objects only; nothing is fetched.
+    pub fn unpushed_commits(&self, tip: &Oid, hidden: &[Oid]) -> Result<Vec<CommitInfo>> {
+        let mut args = vec![
+            "-c",
+            "log.showSignature=false",
+            "-c",
+            "i18n.logOutputEncoding=UTF-8",
+            "log",
+            "-z",
+            "--no-color",
+            "--no-mailmap",
+            "--topo-order",
+            "--reverse",
+            "--encoding=UTF-8",
+            FORMAT,
+            // Object ids only (never options), so no `--end-of-options`: it would make `--not`
+            // and `--remotes` revisions too.
+            tip.as_str(),
+            "--not",
+            "--remotes",
+            "--glob=refs/reviewer/*",
+        ];
+        args.extend(hidden.iter().map(Oid::as_str));
+        args.push("--");
+        parse_log(&self.git_bytes(&args)?)
     }
 }
 
