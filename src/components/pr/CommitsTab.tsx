@@ -235,16 +235,43 @@ function CommitRow({
   const { commit, local } = entry;
   const [expanded, setExpanded] = useState(false);
   const hasBody = commit.body.trim().length > 0;
+  const openable = canOpen(commit);
+  // The whole row opens the commit, as a PR's row in the PR list opens the PR; the chevron and
+  // the id keep their own clicks.
+  const own = (event: { stopPropagation: () => void }) => event.stopPropagation();
   return (
     <li className={clsx(local && "bg-warning/[0.04]")}>
-      <div className="flex items-start gap-3 px-3 py-2">
+      <div
+        role={openable ? "button" : undefined}
+        tabIndex={openable ? 0 : undefined}
+        title={
+          openable
+            ? undefined
+            : "The repository's first commit: there's nothing to compare it with"
+        }
+        onClick={openable ? onOpen : undefined}
+        onKeyDown={(event) => {
+          if (!openable || event.target !== event.currentTarget) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onOpen();
+          }
+        }}
+        className={clsx(
+          "group flex items-start gap-3 px-3 py-2 focus:outline-none focus-visible:bg-accent/10",
+          openable && "cursor-pointer hover:bg-fg/[0.03]",
+        )}
+      >
         <button
           type="button"
           disabled={!hasBody}
           aria-expanded={hasBody ? expanded : undefined}
           aria-label={expanded ? "Hide the message" : "Show the full message"}
           title={hasBody ? (expanded ? "Hide the message" : "Show the full message") : undefined}
-          onClick={() => setExpanded(!expanded)}
+          onClick={(event) => {
+            own(event);
+            setExpanded(!expanded);
+          }}
           className={clsx(
             "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted hover:text-fg disabled:invisible",
             focusRing,
@@ -256,21 +283,8 @@ function CommitRow({
             className={clsx("transition-transform", expanded && "rotate-90")}
           />
         </button>
-        <button
-          type="button"
-          disabled={!canOpen(commit)}
-          onClick={onOpen}
-          title={
-            canOpen(commit)
-              ? "Show this commit's changes"
-              : "The repository's first commit: there's nothing to compare it with"
-          }
-          className={clsx(
-            "group min-w-0 flex-1 rounded text-left disabled:cursor-default",
-            focusRing,
-          )}
-        >
-          <p className="truncate font-medium group-enabled:group-hover:text-accent group-enabled:group-hover:underline">
+        <div className="min-w-0 flex-1">
+          <p className={clsx("truncate font-medium", openable && "group-hover:underline")}>
             {commit.subject || <span className="text-muted">(no message)</span>}
           </p>
           <p className="text-xs text-muted">
@@ -279,16 +293,18 @@ function CommitRow({
               {relativeTime(commit.authoredAt, now)}
             </span>
           </p>
-        </button>
+        </div>
         {local && <NotPushed branch={branch} />}
         {commit.parents.length > 1 && <Badge>merge</Badge>}
-        <CopyChip
-          text={commit.oid}
-          title={`${commit.oid}\nClick to copy`}
-          className="shrink-0 text-muted hover:bg-fg/10 hover:text-fg"
-        >
-          {shortOid(commit.oid)}
-        </CopyChip>
+        <span className="shrink-0" onClick={own} onKeyDown={own}>
+          <CopyChip
+            text={commit.oid}
+            title={`${commit.oid}\nClick to copy`}
+            className="text-muted hover:bg-fg/10 hover:text-fg"
+          >
+            {shortOid(commit.oid)}
+          </CopyChip>
+        </span>
       </div>
       {expanded && hasBody && (
         <pre className="selectable whitespace-pre-wrap break-words border-t border-separator bg-fg/[0.03] px-10 py-2 font-mono text-xs">
