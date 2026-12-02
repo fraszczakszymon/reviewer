@@ -331,7 +331,7 @@ function CommitView({
 }: {
   pr: FollowedPr;
   entry: CommitEntry;
-  /** The tab's list, for `[` / `]`. */
+  /** The tab's list, for ⌘← / ⌘→. */
   entries: CommitEntry[];
   /** Your local branch's name, for the "Not pushed" mark. */
   branch: string;
@@ -346,7 +346,7 @@ function CommitView({
     () => ({ kind: "revision", commits: { head: commit.oid, base: parent, mergeBase: parent } }),
     [commit.oid, parent],
   );
-  // `[` / `]` skip a root commit (nothing to compare it with); a commit no longer listed (amended
+  // ⌘← / ⌘→ skip a root commit (nothing to compare it with); a commit no longer listed (amended
   // locally, or the review moved) has neither.
   const index = entries.findIndex(
     (other) => other.commit.oid === commit.oid && other.local === local,
@@ -391,7 +391,8 @@ function CommitView({
   useEffect(() => () => onSearchOpen(false), [onSearchOpen]);
   const viewing = active && !searchOpen;
 
-  // Esc and ⌘⌫ back to the list; `[` / `]` the previous / next commit; `h` one hunk at a time.
+  // Esc and ⌘⌫ back to the list; ⌘← / ⌘→ (or `[` / `]`) the previous / next commit; `h` one hunk
+  // at a time.
   // On the document's bubble phase: after the find bar's Esc (which closes it first), before the
   // app's (which leaves the PR).
   const latest = useRef({ previous, next, onOpen });
@@ -409,9 +410,9 @@ function CommitView({
         (command && event.key === "Backspace");
       if (back) {
         onOpen(null);
-      } else if (plain && event.key === "[") {
+      } else if ((command && event.key === "ArrowLeft") || (plain && event.key === "[")) {
         if (previous) onOpen(previous);
-      } else if (plain && event.key === "]") {
+      } else if ((command && event.key === "ArrowRight") || (plain && event.key === "]")) {
         if (next) onOpen(next);
       } else if (plain && !event.shiftKey && event.key === "h") {
         // As in Changes (`ChangesView`): one hunk at a time, or every hunk.
@@ -461,14 +462,14 @@ function CommitView({
             </span>
           )}
           <IconButton
-            label="Previous commit ([)"
+            label="Previous commit (⌘←)"
             disabled={!previous}
             onClick={() => previous && onOpen(previous)}
           >
             <ChevronIcon className="rotate-180" />
           </IconButton>
           <IconButton
-            label="Next commit (])"
+            label="Next commit (⌘→)"
             disabled={!next}
             onClick={() => next && onOpen(next)}
           >

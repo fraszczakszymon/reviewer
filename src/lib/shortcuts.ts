@@ -71,7 +71,7 @@ export const SHORTCUTS: Shortcut[] = [
   { section: "Pull request", keys: ["←", "→"], description: "Move between PR view tabs" },
   { section: "Pull request", keys: ["⌘", "↵"], description: "Review: publish your drafts" },
   { section: "Pull request", keys: ["Esc"], description: "Back to the repository (a commit's view: back to the commits)" },
-  { section: "Pull request", keys: ["[", "]"], description: "Commit view: previous / next commit" },
+  { section: "Pull request", keys: ["⌘", "← / →"], description: "Commit view: previous / next commit (also [ / ])" },
 
   { section: "Diff", keys: ["j", "k"], description: "Next / previous hunk" },
   { section: "Diff", keys: ["n", "p"], description: "Next / previous file" },
