@@ -6,7 +6,7 @@
 use reviewer_core::AttachedFile;
 use reviewer_core::CodeAt;
 use reviewer_core::EditorLocation;
-use reviewer_core::LocalCommits;
+use reviewer_core::NewerCommits;
 use reviewer_core::PullRequestThreads;
 use reviewer_core::disk_usage::DiskUsage;
 use reviewer_core::{AccessMode, ConnectionTest};
@@ -472,15 +472,15 @@ pub async fn diff_context(
     with_core(app, move |core| core.diff_context(repository, &request)).await
 }
 
-/// The commits on your local copy of a followed PR's head branch that aren't pushed yet (the
-/// Commits tab); none when the clone has no such branch. Works offline.
+/// The commits a followed PR's pinned revision doesn't have, from its newest revision and your
+/// local copy of its head branch, pushed or not yet (the Commits tab). Works offline.
 #[tauri::command]
-pub async fn local_commits(
+pub async fn newer_commits(
     app: AppHandle,
     repository: RepositoryId,
     number: u64,
-) -> Result<Option<LocalCommits>, ErrorMessage> {
-    with_core(app, move |core| core.local_commits(repository, number)).await
+) -> Result<NewerCommits, ErrorMessage> {
+    with_core(app, move |core| core.newer_commits(repository, number)).await
 }
 
 /// The commits of a revision (a followed PR's Commits tab), oldest first. Works offline.

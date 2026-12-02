@@ -66,12 +66,16 @@ impl Repo {
         parse_log(&out)
     }
 
-    /// The commits reachable from `tip` but not from any of `hidden` (say, the base branch, or a
-    /// revision's head), oldest first like [`Repo::commits_between`], each with whether GitHub has
-    /// it as far as this clone knows: on a remote-tracking branch (a `git push` updates those) or
-    /// under one of Reviewer's refs (`refs/reviewer/`: every PR head and revision it fetched).
-    /// Local objects only; nothing is fetched.
-    pub fn branch_commits(&self, tip: &Oid, hidden: &[Oid]) -> Result<Vec<BranchCommit>> {
+    /// The commits reachable from any of `tips` (a local branch, a newer revision's head) but not
+    /// from any of `hidden` (say, the base branch, or a revision's head), oldest first like
+    /// [`Repo::commits_between`], each once, with whether GitHub has it as far as this clone
+    /// knows: on a remote-tracking branch (a `git push` updates those) or under one of Reviewer's
+    /// refs (`refs/reviewer/`: every PR head and revision it fetched). Local objects only;
+    /// nothing is fetched.
+    pub fn branch_commits(&self, tips: &[Oid], hidden: &[Oid]) -> Result<Vec<BranchCommit>> {
+        if tips.is_empty() {
+            return Ok(Vec::new());
+        }
         // Object ids only (never options), so no `--end-of-options`: it would make `--not`,
         // `--remotes` and `--glob` revisions too.
         let mut log = vec![
@@ -87,23 +91,19 @@ impl Repo {
             "--reverse",
             "--encoding=UTF-8",
             FORMAT,
-            tip.as_str(),
-            "--not",
         ];
+        log.extend(tips.iter().map(Oid::as_str));
+        log.push("--not");
         log.extend(hidden.iter().map(Oid::as_str));
         log.push("--");
         let commits = parse_log(&self.git_bytes(&log)?)?;
         if commits.is_empty() {
             return Ok(Vec::new());
         }
-        // Those no remote has: `git rev-list tip --not --remotes --glob=refs/reviewer/* hidden…`.
-        let mut never = vec![
-            "rev-list",
-            tip.as_str(),
-            "--not",
-            "--remotes",
-            "--glob=refs/reviewer/*",
-        ];
+        // Those no remote has: `git rev-list tips… --not --remotes --glob=refs/reviewer/* hidden…`.
+        let mut never = vec!["rev-list"];
+        never.extend(tips.iter().map(Oid::as_str));
+        never.extend(["--not", "--remotes", "--glob=refs/reviewer/*"]);
         never.extend(hidden.iter().map(Oid::as_str));
         never.push("--");
         let never_pushed: HashSet<String> = self

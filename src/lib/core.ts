@@ -631,22 +631,26 @@ export interface RevisionCommit {
  * Commits on your local copy of a followed PR's head branch that GitHub doesn't have yet (the
  * Commits tab lists them under the revision's, marked "Not pushed").
  */
-/** A commit on your local copy of a followed PR's head branch that the pinned revision doesn't have. */
-export interface LocalCommit extends RevisionCommit {
-  /**
-   * GitHub has it (on a remote-tracking branch, or in a PR head Reviewer fetched): pushed, in a
-   * newer revision than the one you review. False: not pushed yet.
-   */
-  pushed: boolean;
+/**
+ * What the Commits tab lists after the pinned revision's commits: the commits that revision doesn't
+ * have, from the newest revision Reviewer fetched (the one "Move" takes the review to) and from your
+ * local copy of the PR's head branch, pushed or not yet.
+ */
+export interface NewerCommits {
+  /** Your local copy of the PR's head branch, by name; null without one, or for a fork's PR. */
+  localBranch: string | null;
+  /** Oldest first, each once. */
+  commits: NewerCommit[];
+  /** Your local branch was rebased, amended or reset since the pinned revision (not just behind). */
+  localRewritten: boolean;
+  /** The newest revision doesn't hold the pinned head: rebased or amended, then force-pushed. */
+  newestRewritten: boolean;
 }
 
-export interface LocalCommits {
-  /** The local branch read: the PR's head branch, by name. */
-  branch: string;
-  /** Its commits the pinned revision doesn't have, not on the base branch either. Oldest first. */
-  commits: LocalCommit[];
-  /** The branch holds the pinned revision's head; false after a local rebase, amend or reset. */
-  containsPinnedHead: boolean;
+/** A commit the pinned revision doesn't have. */
+export interface NewerCommit extends RevisionCommit {
+  /** GitHub has it (fetched, or on a remote-tracking branch); false: only on your local branch. */
+  pushed: boolean;
 }
 
 /**
@@ -1814,8 +1818,8 @@ export const core = {
    * Commits on your local copy of the PR's head branch not pushed yet; null when the clone has
    * no branch of that name (or the head branch is a fork's). Offline.
    */
-  localCommits: (repository: RepositoryId, number: number) =>
-    call<LocalCommits | null>("local_commits", { repository, number }),
+  newerCommits: (repository: RepositoryId, number: number) =>
+    call<NewerCommits>("newer_commits", { repository, number }),
   /** Unchanged lines around hunks, read from the object store. */
   diffContext: (repository: RepositoryId, request: ContextRequest) =>
     call<DiffLine[]>("diff_context", { repository, request }),

@@ -420,7 +420,7 @@ pub(crate) fn git_store_failure(repository: &Repository, error: reviewer_git::Er
 }
 
 /// A stored revision as `reviewer_git` takes it.
-fn git_revision(number: u64, info: &RevisionInfo) -> Result<Revision> {
+pub(crate) fn git_revision(number: u64, info: &RevisionInfo) -> Result<Revision> {
     let oid = |hex: &str| {
         Oid::new(hex).map_err(|error| CoreError::GitStore {
             message: format!(

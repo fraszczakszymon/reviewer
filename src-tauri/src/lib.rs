@@ -81,7 +81,7 @@ pub fn run() {
             commands::diff_context,
             commands::diff_full_file,
             commands::revision_commits,
-            commands::local_commits,
+            commands::newer_commits,
             commands::sync_now,
             commands::sync_followed_pull_request,
             commands::queue_reaction,

@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Changed
-- A commit you've pushed stays in a PR's Commits tab until your review has it, marked "Pushed, not in your review yet". Before, it disappeared from the list between the push and moving the review to the new revision. "Not pushed" marks the commits no remote has.
+- A PR's Commits tab lists the newer commits your review doesn't have yet, marked "Pushed, not in your review yet": those of a newer revision (once a sync has found one, the one "Move" takes you to) and those you've pushed from your local branch. They become the revision's own when you move the review. Before, a commit you pushed disappeared from the list until then, and a newer revision's commits didn't show at all. "Not pushed" marks the commits no remote has, and a line says when a force-push replaced commits.
 
 ## 0.1.4 — 2026-12-02
 

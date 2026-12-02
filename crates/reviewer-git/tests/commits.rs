@@ -85,7 +85,7 @@ fn a_local_branch_lists_its_commits_and_whether_a_remote_has_them() {
     let tip = repo.local_branch("feature").unwrap().expect("the branch");
 
     let shown = |hidden: &[Oid]| -> Vec<(String, bool)> {
-        repo.branch_commits(&tip, hidden)
+        repo.branch_commits(std::slice::from_ref(&tip), hidden)
             .unwrap()
             .into_iter()
             .map(|c| (c.commit.subject, c.pushed))
@@ -100,13 +100,25 @@ fn a_local_branch_lists_its_commits_and_whether_a_remote_has_them() {
         ]
     );
     let local = repo
-        .branch_commits(&tip, std::slice::from_ref(&revision.head))
+        .branch_commits(
+            std::slice::from_ref(&tip),
+            std::slice::from_ref(&revision.head),
+        )
         .unwrap();
     assert_eq!(local.len(), 1);
     assert_eq!(local[0].commit.oid, tip);
     assert_eq!(local[0].commit.parents[0].as_str(), pushed);
     // Hidden commits and what they reach are left out.
     assert!(shown(std::slice::from_ref(&tip)).is_empty());
+    // Several tips list what any of them reaches, each commit once.
+    let both = repo
+        .branch_commits(
+            &[tip.clone(), revision.head.clone()],
+            std::slice::from_ref(&main),
+        )
+        .unwrap();
+    assert_eq!(both.len(), 2);
+    assert!(repo.branch_commits(&[], &[]).unwrap().is_empty());
     assert!(repo.is_ancestor(&revision.head, &tip).unwrap());
     assert!(!repo.is_ancestor(&tip, &revision.head).unwrap());
     assert!(repo.is_ancestor(&tip, &tip).unwrap());
