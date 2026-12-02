@@ -5,7 +5,7 @@ import { conversationCount, useConversation } from "../conversation/Conversation
 import { DraftsHeaderButton } from "../drafts/DraftsButtons";
 import { useDraftReveal, usePrDrafts } from "../drafts/store";
 import type { DraftsSource } from "../drafts/useComments";
-import { CommitsTab, useRevisionCommits } from "../pr/CommitsTab";
+import { CommitsTab, useRevisionCommits, type CommitEntry } from "../pr/CommitsTab";
 import { DiscussionsTab } from "../pr/DiscussionsTab";
 import { OverviewTab } from "../pr/OverviewTab";
 import { PrHeader, usePrRefresh } from "../pr/PrHeader";
@@ -41,7 +41,7 @@ import { isEditable, type LineReveal } from "../diff/ReviewStream";
  * "Review (N)" counts drafts and queued items.
  *
  * ⌘O finds a symbol or text in the whole repository at the pinned head, over the review
- * (`../symbols/SymbolSearch.tsx`).
+ * (`../symbols/SymbolSearch.tsx`); in a commit's view (Commits tab), at that commit.
  *
  * `⌘T` opens the PR on GitHub; `⌘↑` / `⌘↓` open the previous / next followed PR of its stack
  * (story 214); `⌘⌫` goes back, like the back swipe and Esc (story 215).
@@ -113,6 +113,11 @@ export function FollowedPrView({
 
   const conversation = useConversation(pr);
   const commits = useRevisionCommits(pr);
+  // The Commits tab's commit view (it has its own ⌘O, at the commit): the PR's ⌘O, Esc and the
+  // back swipe give way to it while it shows, and its ⌘O box pauses the PR's keys like the PR's.
+  const [openCommit, setOpenCommit] = useState<CommitEntry | null>(null);
+  const [commitSearchOpen, setCommitSearchOpen] = useState(false);
+  const commitShown = tab === "commits" && openCommit !== null;
   const [diff, setDiff] = useState<DiffView | null>(null);
 
   // Drafts (ticket 12): written in Changes, counted in the header. A jump from the drafts panel
@@ -135,7 +140,7 @@ export function FollowedPrView({
     () => (diff ? new Set(diff.files.map((file) => file.path)) : null),
     [diff],
   );
-  const symbolSearch = useSymbolSearch({ type: "pr", pr }, active, {
+  const symbolSearch = useSymbolSearch({ type: "pr", pr }, active && !commitShown, {
     changed: changedPaths,
     onJump: (path, line) => {
       selectTab("changes");
@@ -147,7 +152,7 @@ export function FollowedPrView({
     () => (lineReveal ? { at: lineReveal, onRevealed: onLineRevealed } : null),
     [lineReveal, onLineRevealed],
   );
-  const reviewing = active && !symbolSearch.open;
+  const reviewing = active && !symbolSearch.open && !commitSearchOpen;
 
   // Review threads (ticket 14): inline in Changes, placed on the pinned revision. Showing the PR
   // marks its replies seen (once the threads loaded, so this visit still marks the new ones).
@@ -204,8 +209,9 @@ export function FollowedPrView({
   const refresh = usePrRefresh(pr, onSynced);
   // The PR's stack: the header's dropdown, and ⌘↑ / ⌘↓.
   const chain = useStackChain(pr, stackLinks);
-  // The trackpad's back swipe leaves the PR, like Back.
-  useSwipeBack(reviewing, onBack);
+  // The trackpad's back swipe leaves the PR, like Back (a commit's view: back to the commits).
+  const closeCommit = useCallback(() => setOpenCommit(null), []);
+  useSwipeBack(reviewing, commitShown ? closeCommit : onBack);
 
   // ⌥⌘1–⌥⌘4 pick a tab; ⌘⇧C toggles Discussions; ⌘R refreshes the PR; ⌘T opens it on GitHub;
   // ⌘↑ / ⌘↓ the previous / next followed PR of its stack; ⌘⌫ goes back (as the back swipe).
@@ -294,7 +300,16 @@ export function FollowedPrView({
           />
         );
       case "commits":
-        return <CommitsTab pr={pr} loaded={commits} />;
+        return (
+          <CommitsTab
+            pr={pr}
+            loaded={commits}
+            active={active && !symbolSearch.open && tab === "commits"}
+            open={openCommit}
+            onOpen={setOpenCommit}
+            onSearchOpen={setCommitSearchOpen}
+          />
+        );
       case "discussions":
         return (
           <DiscussionsTab

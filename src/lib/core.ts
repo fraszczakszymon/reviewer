@@ -627,6 +627,32 @@ export interface RevisionCommit {
   body: string;
 }
 
+/**
+ * Commits on your local copy of a followed PR's head branch that GitHub doesn't have yet (the
+ * Commits tab lists them under the revision's, marked "Not pushed").
+ */
+export interface LocalCommits {
+  /** The local branch read: the PR's head branch, by name. */
+  branch: string;
+  /** Never pushed: on no remote-tracking branch, in no PR head Reviewer fetched, not on the base. Oldest first. */
+  commits: RevisionCommit[];
+  /** The branch holds the pinned revision's head; false after a local rebase, amend or reset. */
+  containsPinnedHead: boolean;
+}
+
+/**
+ * Where ⌘O reads a repository's code: a followed PR's pinned head (its number), one commit (a PR's
+ * commit view), or `null` for the commit the main clone has checked out.
+ */
+export type CodeAt = number | { commit: string } | null;
+
+/** How the core's commands take a `CodeAt`. */
+function codeAtArgs(at: CodeAt): { number: number | null; commit: string | null } {
+  return at !== null && typeof at === "object"
+    ? { number: null, commit: at.commit }
+    : { number: at, commit: null };
+}
+
 export interface ContextRequest {
   /** The diff's head commit. */
   commit: string;
@@ -1775,6 +1801,12 @@ export const core = {
   /** The commits of a revision (`git log mergeBase..head`), oldest first. Works offline. */
   revisionCommits: (repository: RepositoryId, commits: DiffCommits) =>
     call<RevisionCommit[]>("revision_commits", { repository, commits }),
+  /**
+   * Commits on your local copy of the PR's head branch not pushed yet; null when the clone has
+   * no branch of that name (or the head branch is a fork's). Offline.
+   */
+  localCommits: (repository: RepositoryId, number: number) =>
+    call<LocalCommits | null>("local_commits", { repository, number }),
   /** Unchanged lines around hunks, read from the object store. */
   diffContext: (repository: RepositoryId, request: ContextRequest) =>
     call<DiffLine[]>("diff_context", { repository, request }),
@@ -1888,32 +1920,34 @@ export const core = {
     call<PrStructure>("pr_structure", { repositoryId, number, direction }),
 
   /**
-   * Indexes the definitions at a followed PR's pinned head, or the main clone's checked-out commit
-   * (`number` null), reading files not read before. Offline.
+   * Indexes the definitions of the code `at` (a PR's pinned head, a commit, or the main clone's
+   * checked-out commit), reading files not read before. Offline.
    */
-  indexSymbols: (repositoryId: RepositoryId, number: number | null) =>
-    call<SymbolIndexStatus>("index_symbols", { repositoryId, number }),
-  /** Definitions whose name matches `query`, best first (`number` null: the main clone). */
-  searchSymbols: (
-    repositoryId: RepositoryId,
-    number: number | null,
-    query: string,
-    limit?: number,
-  ) => call<SymbolSearch>("search_symbols", { repositoryId, number, query, limit: limit ?? null }),
-  /** Lines holding `query` in every file (case matters with a capital; `number` null: the main clone). */
-  searchText: (repositoryId: RepositoryId, number: number | null, query: string) =>
-    call<TextSearch>("search_text", { repositoryId, number, query }),
-  /** Files whose path matches `query` (⌘⇧O; `number` null: the main clone). */
-  searchFiles: (
-    repositoryId: RepositoryId,
-    number: number | null,
-    query: string,
-    limit?: number,
-  ) => call<FileSearch>("search_files", { repositoryId, number, query, limit: limit ?? null }),
+  indexSymbols: (repositoryId: RepositoryId, at: CodeAt) =>
+    call<SymbolIndexStatus>("index_symbols", { repositoryId, ...codeAtArgs(at) }),
+  /** Definitions of the code `at` whose name matches `query`, best first. */
+  searchSymbols: (repositoryId: RepositoryId, at: CodeAt, query: string, limit?: number) =>
+    call<SymbolSearch>("search_symbols", {
+      repositoryId,
+      ...codeAtArgs(at),
+      query,
+      limit: limit ?? null,
+    }),
+  /** Lines holding `query` in every file of the code `at` (case matters with a capital). */
+  searchText: (repositoryId: RepositoryId, at: CodeAt, query: string) =>
+    call<TextSearch>("search_text", { repositoryId, ...codeAtArgs(at), query }),
+  /** Files of the code `at` whose path matches `query` (⌘⇧O). */
+  searchFiles: (repositoryId: RepositoryId, at: CodeAt, query: string, limit?: number) =>
+    call<FileSearch>("search_files", {
+      repositoryId,
+      ...codeAtArgs(at),
+      query,
+      limit: limit ?? null,
+    }),
 
-  /** A file, for the symbol viewer (`number` null: the main clone). */
-  symbolFile: (repositoryId: RepositoryId, number: number | null, path: string) =>
-    call<SymbolFile>("symbol_file", { repositoryId, number, path }),
+  /** A file of the code `at`, for the symbol viewer. */
+  symbolFile: (repositoryId: RepositoryId, at: CodeAt, path: string) =>
+    call<SymbolFile>("symbol_file", { repositoryId, ...codeAtArgs(at), path }),
 
   /**
    * Where a file of a followed PR opens in an editor: your worktree at exactly the pinned head,

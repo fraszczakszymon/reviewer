@@ -5,9 +5,9 @@
  * The PR around it (title, branches, revision) is the host's header; the toolbar holds the
  * counts, "Hide whitespace", the file tree toggle and whatever the host adds (`toolbarExtras`).
  *
- * It renders whatever `source` names: today a branch compared with the default branch (the
- * temporary entry point in the repository view), and a followed PR's pinned revision once those
- * exist (`{ kind: "revision", commits }`). Everything the reviewer expands or toggles is kept
+ * It renders whatever `source` names: two refs (`{ kind: "refs" }`), or a revision
+ * (`{ kind: "revision", commits }`): a followed PR's pinned revision, or one commit against its
+ * parent (the Commits tab's commit view, read-only). Everything the reviewer expands or toggles is kept
  * here for as long as the viewer stays mounted; context and full files are read lazily, file by
  * file, as they're asked for or scroll into view.
  *
@@ -112,6 +112,7 @@ export function DiffViewer({
   threads,
   links,
   reveal = null,
+  emptyMessage = "No changes: the branches point at the same content.",
 }: {
   repositoryId: RepositoryId;
   source: DiffSource;
@@ -133,6 +134,8 @@ export function DiffViewer({
   links?: CodeLinks;
   /** A place to show (⌘O's Jump to change). */
   reveal?: RevealRequest | null;
+  /** What an empty diff says. */
+  emptyMessage?: string;
 }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -201,7 +204,7 @@ export function DiffViewer({
           </Button>
         </Centered>
       ) : load.view.files.length === 0 ? (
-        <Centered>No changes: the branches point at the same content.</Centered>
+        <Centered>{emptyMessage}</Centered>
       ) : (
         <LoadedDiff
           key={`${sourceKey}:${load.view.options.ignoreWhitespace}`}

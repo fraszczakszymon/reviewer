@@ -2,7 +2,8 @@
  * ⌘O in a followed PR (story 197): look up a symbol, or any text, in the whole repository at the
  * pinned head without leaving the review. In a repository's view (no PR open) the same box reads
  * the commit the main clone has checked out, so the code can be read without following a PR
- * (story 201); checking out another branch there shows at the next search.
+ * (story 201); checking out another branch there shows at the next search. In a PR's commit view
+ * it reads that commit, and Jump to change shows the commit's own change.
  *
  * ⌘O opens a Spotlight-like box over the PR. As you type it lists **Symbols** (definitions from
  * the symbol index: classes, functions, methods, fields, constants, TS types…, best match first)
@@ -49,6 +50,7 @@ import {
 import {
   core,
   errorMessage,
+  type CodeAt,
   type DefinitionKind,
   type FileMatch,
   type FileSearch,
@@ -112,10 +114,12 @@ const PLACEHOLDER: Record<Kind, (where: string) => string> = {
   files: (where) => `Find a file in ${where} by path (dir/name, name:line)…`,
 };
 
-/** Where the box reads the code: a followed PR's pinned head, or the main clone's checkout. */
+/** Where the box reads the code: a followed PR's pinned head, the main clone's checkout, or one
+ * commit (a PR's commit view; `label` names it in the viewer's header). */
 export type CodeSource =
   | { type: "pr"; pr: FollowedPr }
-  | { type: "mainClone"; repository: Repository };
+  | { type: "mainClone"; repository: Repository }
+  | { type: "commit"; repositoryId: RepositoryId; commit: string; label: string };
 
 export interface SymbolSearchHandle {
   /** The box or the viewer is open: the review's keys should pause. */
@@ -126,11 +130,11 @@ export interface SymbolSearchHandle {
   element: ReactNode;
 }
 
-/** In a PR: the files it changes, and how to show a place in Changes (⌘J). */
+/** In a PR (or one of its commits): the files it changes, and how to show a place in its diff (⌘J). */
 export interface JumpToChange {
-  /** Paths the PR changes, as its diff keys them; null while the diff loads. */
+  /** Paths the PR (or commit) changes, as its diff keys them; null while the diff loads. */
   changed: ReadonlySet<string> | null;
-  /** Closes nothing itself: shows `path` (at `line`, or its first change) in Changes. */
+  /** Closes nothing itself: shows `path` (at `line`, or its first change) in the diff. */
   onJump: (path: string, line: number | null) => void;
 }
 
@@ -152,17 +156,34 @@ export function useSymbolSearch(
   active: boolean,
   jump: JumpToChange | null = null,
 ): SymbolSearchHandle {
-  const repositoryId = source.type === "pr" ? source.pr.repositoryId : source.repository.id;
-  /** The PR, or null for the main clone (the core's commands take it so). */
+  const repositoryId =
+    source.type === "pr"
+      ? source.pr.repositoryId
+      : source.type === "commit"
+        ? source.repositoryId
+        : source.repository.id;
+  /** The PR, or null for the main clone or a commit. */
   const number = source.type === "pr" ? source.pr.number : null;
+  const commit = source.type === "commit" ? source.commit : null;
+  const mainClone = source.type === "mainClone";
+  /** As the core's commands take it. */
+  const codeAt = useMemo<CodeAt>(
+    () => (commit !== null ? { commit } : number),
+    [commit, number],
+  );
   const mainBranch =
     source.type === "mainClone"
       ? (source.repository.folders.find((folder) => folder.isMain)?.branch ?? null)
       : null;
-  const where = source.type === "pr" ? `#${source.pr.number}` : source.repository.name;
+  const where =
+    source.type === "pr"
+      ? `#${source.pr.number}`
+      : source.type === "commit"
+        ? `commit ${source.commit.slice(0, 7)}`
+        : source.repository.name;
   // The main clone's commit is whatever it has checked out when asked: the latest one seen.
   const [seenHead, setSeenHead] = useState<string | null>(null);
-  const head = source.type === "pr" ? source.pr.pinnedRevision.headOid : seenHead;
+  const head = source.type === "pr" ? source.pr.pinnedRevision.headOid : (commit ?? seenHead);
   const [mode, setMode] = useState<Mode>("closed");
   const [kind, setKind] = useState<Kind>("symbols");
   const [query, setQuery] = useState("");
@@ -186,7 +207,7 @@ export function useSymbolSearch(
   // Index in the background once the PR shows (and whenever the reviewed head changes): the
   // first search is then quick. Cheap when it's indexed already. The main clone's checkout may
   // have moved while the app was in the background: again on coming back.
-  const prHead = source.type === "pr" ? source.pr.pinnedRevision.headOid : null;
+  const prHead = source.type === "pr" ? source.pr.pinnedRevision.headOid : commit;
   // A repository's view stays mounted when another repository opens in it: start over there.
   useEffect(() => {
     setSeenHead(null);
@@ -194,20 +215,21 @@ export function useSymbolSearch(
     setMode("closed");
   }, [repositoryId]);
   useEffect(() => {
-    if (!active) return;
+    // A commit's view is often only stepped through: its index is built by the first search.
+    if (!active || commit !== null) return;
     const index = () => {
       core
-        .indexSymbols(repositoryId, number)
+        .indexSymbols(repositoryId, codeAt)
         .then((status) => {
-          if (number === null) setSeenHead(status.head);
+          if (mainClone) setSeenHead(status.head);
         })
         .catch(() => {});
     };
     index();
-    if (number !== null) return;
+    if (!mainClone) return;
     window.addEventListener("focus", index);
     return () => window.removeEventListener("focus", index);
-  }, [active, repositoryId, number, prHead]);
+  }, [active, repositoryId, codeAt, commit, mainClone, prHead]);
 
   // Search as you type: symbols and text together, or files; a newer query wins.
   const serial = useRef(0);
@@ -224,13 +246,13 @@ export function useSymbolSearch(
     const timer = window.setTimeout(() => {
       void Promise.allSettled([
         kind === "symbols"
-          ? core.searchSymbols(repositoryId, number, text, SYMBOL_LIMIT)
+          ? core.searchSymbols(repositoryId, codeAt, text, SYMBOL_LIMIT)
           : Promise.resolve(null),
         kind === "symbols" && text.length >= MIN_TEXT_QUERY
-          ? core.searchText(repositoryId, number, text)
+          ? core.searchText(repositoryId, codeAt, text)
           : Promise.resolve(null),
         kind === "files"
-          ? core.searchFiles(repositoryId, number, text, FILE_LIMIT)
+          ? core.searchFiles(repositoryId, codeAt, text, FILE_LIMIT)
           : Promise.resolve(null),
       ]).then(([symbols, found, files]) => {
         if (serial.current !== mine) return;
@@ -238,7 +260,7 @@ export function useSymbolSearch(
         const searched =
           (symbols.status === "fulfilled" ? symbols.value?.index.head : undefined) ??
           (files.status === "fulfilled" ? files.value?.head : undefined);
-        if (number === null && searched) setSeenHead(searched);
+        if (mainClone && searched) setSeenHead(searched);
         setResults({
           kind,
           query: text,
@@ -253,7 +275,7 @@ export function useSymbolSearch(
       });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [open, kind, query, repositoryId, number, prHead]);
+  }, [open, kind, query, repositoryId, codeAt, mainClone, prHead]);
 
   const items = useMemo<Item[]>(() => {
     const line = results?.files?.line ?? null;
@@ -453,7 +475,16 @@ export function useSymbolSearch(
             <KindSwitch kind={kind} onSwitch={switchKind} />
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">{list}</div>
-          <Footer kind={kind} mainClone={number === null} />
+          <Footer
+            kind={kind}
+            at={
+              mainClone
+                ? "the main clone's checkout"
+                : commit !== null
+                  ? `commit ${commit.slice(0, 7)}`
+                  : "the reviewed head"
+            }
+          />
         </div>
       </div>
     );
@@ -476,16 +507,22 @@ export function useSymbolSearch(
           </div>
           <KindSwitch kind={kind} onSwitch={switchKind} />
           <span className="truncate text-xs text-muted" data-tauri-drag-region>
-            {number !== null
-              ? `#${number} at ${head?.slice(0, 7) ?? ""}`
-              : `${where}: main clone${mainBranch ? ` on ${mainBranch}` : ""}${head ? ` at ${head.slice(0, 7)}` : ""}`}
+            {source.type === "commit"
+              ? source.label
+              : number !== null
+                ? `#${number} at ${head?.slice(0, 7) ?? ""}`
+                : `${where}: main clone${mainBranch ? ` on ${mainBranch}` : ""}${head ? ` at ${head.slice(0, 7)}` : ""}`}
           </span>
           {canJump && (
             <button
               type="button"
               onClick={jumpNow}
               className="ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-accent hover:bg-accent/10"
-              title={`This file is changed in #${number}: show its change in Changes (⌘J)`}
+              title={
+                commit !== null
+                  ? "This file is changed in this commit: show its change (⌘J)"
+                  : `This file is changed in #${number}: show its change in Changes (⌘J)`
+              }
             >
               <DiffIcon size={14} />
               Jump to change
@@ -513,7 +550,7 @@ export function useSymbolSearch(
           <main className="relative flex min-w-0 flex-1 flex-col">
             <CodePane
               repositoryId={repositoryId}
-              number={number}
+              at={codeAt}
               item={shown}
               query={results?.query ?? ""}
               text={results?.text}
@@ -612,8 +649,7 @@ function KindSwitch({ kind, onSwitch }: { kind: Kind; onSwitch: (kind: Kind) => 
   );
 }
 
-function Footer({ kind, mainClone }: { kind: Kind; mainClone: boolean }) {
-  const at = mainClone ? "the main clone's checkout" : "the reviewed head";
+function Footer({ kind, at }: { kind: Kind; at: string }) {
   return (
     <div className="flex h-8 shrink-0 items-center gap-3 border-t border-separator px-4 text-2xs text-subtle">
       <span>
@@ -1027,7 +1063,7 @@ function firstFromLine(found: FoundInFile, line: number): number {
 
 function CodePane({
   repositoryId,
-  number,
+  at,
   item,
   query,
   text,
@@ -1035,8 +1071,8 @@ function CodePane({
   goTo,
 }: {
   repositoryId: RepositoryId;
-  /** The PR, or null for the main clone. */
-  number: number | null;
+  /** Where the code is read. */
+  at: CodeAt;
   item: Item | null;
   query: string;
   text: TextSearch | null | undefined;
@@ -1083,7 +1119,7 @@ function CodePane({
     let live = true;
     setLoaded({ state: "loading", path });
     core
-      .symbolFile(repositoryId, number, path)
+      .symbolFile(repositoryId, at, path)
       .then((file) => {
         remember(file);
         if (live) setLoaded({ state: "ready", file });
@@ -1094,7 +1130,7 @@ function CodePane({
     return () => {
       live = false;
     };
-  }, [path, repositoryId, number]);
+  }, [path, repositoryId, at]);
 
   const file = loaded?.state === "ready" && loaded.file.path === path ? loaded.file : null;
   const goneTo = goTo !== null && file ? Math.max(1, Math.min(goTo, file.lines.length)) : null;
